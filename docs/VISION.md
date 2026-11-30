@@ -18,6 +18,7 @@
 | Memory | Remembers you, your projects and your decisions, all stored locally and editable |
 | Learning | From feedback · self-made skills/tools · fine-tuning a model later |
 | Knowledge sources | The web (search, Wikipedia, news), **not** your personal files (decided in Phase 2) · code projects only when you point the Coder at one |
+| Operator + Scheduler (Phase 4) | Tray app started at login (no Windows service) · organizer only on a folder you name, never automatic, plan shown and approved, undoable · briefing every day at 08:00: weather (Paris, Limoges), news topics, PC health, coding tasks, today's schedule · scheduled tasks and reminders from your own words |
 | Coder (Phase 3) | Only `local-agents` for now (more added in `config.yaml`) · tests in Docker, or on the PC after approval · own branch + local commits; push and PRs need approval; never merges · local model `qwen3:4b-instruct` (beat `qwen2.5-coder:3b` on our tests) |
 | Automation | File organizer · daily briefing · watchers & schedules · PC control |
 | Runtime | Windows background service with a tray icon |
@@ -141,7 +142,7 @@ agents" button and a hotkey.
 | **1 · Brain + memory + dashboard** ✅ | Orchestrator, model router (local + free cloud), memory layers, feedback lessons, web dashboard, CLI | You chat in the dashboard, Vision remembers you across days, and a 👎 correction changes later answers |
 | **2 · Researcher** ✅ | Web research with cited answers, deep reports, research library, news topic watches | "Who won the last F1 race?" gets a correct, current answer with real sources |
 | **3 · Coder** ✅ | Repo understanding, Docker sandbox, write/test/diff loop, GitHub helper (push / PR), fixing from test errors · *reviewing others' PRs moved to later* | Vision fixes a real bug in one of your repos and the tests pass |
-| **4 · Operator + Scheduler** | Background service + tray, file organizer, PC health, watchers, daily briefing | The morning briefing arrives by itself |
+| **4 · Operator + Scheduler** ✅ | Tray app at login, on-demand file organizer (plan → approval → undo), PC health, scheduled tasks and reminders, daily briefing · *file-change watchers moved to later* | The morning briefing arrives by itself |
 | **5 · Phone + voice** | Telegram bot with approvals, voice with wake word "Vision" | "Vision, what's on today?" works out loud, and approvals work from your phone |
 | **6 · Self-improvement** | Self-made skills, dataset curation, first LoRA fine-tune | Vision uses a tool it wrote, and `vision:latest` runs in Ollama |
 

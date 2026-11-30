@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, streamBriefing, type ChatEvent, type PcHealth, type Today } from "../api";
+import RichText from "../components/RichText";
+import Steps from "../components/Steps";
+
+const KIND_ICON: Record<string, string> = { briefing: "☀", reminder: "⏰", prompt: "⏱" };
+
+export default function TodayPage({ onChange }: { onChange: () => void }) {
+  const [today, setToday] = useState<Today | null>(null);
+  const [pc, setPc] = useState<PcHealth | null>(null);
+  const [request, setRequest] = useState("");
+  const [busy, setBusy] = useState("");
+  const [events, setEvents] = useState<ChatEvent[]>([]);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const t = await api.today();
+    setToday(t);
+    if (t.unread) {
+      await api.readNotifications(); // seen now
+      onChange();
+    }
+  }, [onChange]);
+
+  const loadPc = useCallback(async () => setPc(await api.pc()), []);
+
+  useEffect(() => {
+    load().catch((e) => setError(String(e)));
+    loadPc().catch((e) => setError(String(e)));
+  }, [load, loadPc]);
+
+  const act = async (label: string, fn: () => Promise<unknown>) => {
+    setBusy(label);
+    setError("");
+    try {
+      await fn();
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const briefingNow = () =>
+    act("briefing", async () => {
+      const seen: ChatEvent[] = [];
+      setEvents([]);
+      await streamBriefing((e) => {
+        if (e.type === "error") setError(e.message);
+        seen.push(e);
+        setEvents([...seen]);
+      });
+    });
+
+  const addJob = () =>
+    act("add", async () => {
+      await api.addJob(request.trim());
+      setRequest("");
+    });
+
+  return (
+    <div className="page wide">
+      <div className="row">
+        <h2 className="grow">Today</h2>
+        <label className={`cloud-toggle ${today?.paused ? "on" : ""}`} title="Stop all scheduled tasks and topic checks until you switch this off">
+          <input type="checkbox" checked={!!today?.paused} onChange={(e) => act("pause", () => api.pause(e.target.checked))} />
+          ⏸ Pause scheduled tasks
+        </label>
+        <button className="btn primary" onClick={briefingNow} disabled={!!busy}>
+          {busy === "briefing" ? "Building…" : "☀ Briefing now"}
+        </button>
+      </div>
+      {(busy === "briefing" || events.length > 0) && <Steps events={events} live={busy === "briefing"} />}
+      {error && <div className="error">⚠ {error}</div>}
+
+      <div className="library-layout today-layout">
+        <div className="library-list">
+          <div className="card">
+            <h3>Scheduled tasks</h3>
+            <div className="row">
+              <input className="grow" value={request} disabled={!!busy}
+                placeholder="e.g. “every Monday at 9 check the news about Qt” or “remind me in 20 minutes to stretch”"
+                onChange={(e) => setRequest(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && request.trim().length > 4 && addJob()} />
+              <button className="btn" onClick={addJob} disabled={!!busy || request.trim().length < 5}>
+                {busy === "add" ? "…" : "Add"}
+              </button>
+            </div>
+            {today?.jobs.length === 0 && <p className="muted">Nothing scheduled.</p>}
+            {today?.jobs.map((j) => (
+              <div key={j.id} className={`job ${j.enabled ? "" : "disabled"}`}>
+                <div className="row">
+                  <span title={j.kind}>{KIND_ICON[j.kind]}</span>
+                  <b className="grow ellipsis" title={j.payload}>{j.title}</b>
+                  <input type="checkbox" title="On / off" checked={j.enabled}
+                    onChange={(e) => act("job", () => api.setJob(j.id, e.target.checked))} />
+                  <button className="icon-btn" title="Run now" onClick={() => act("job", () => api.runJob(j.id))}>▶</button>
+                  {j.kind !== "briefing" && (
+                    <button className="icon-btn" title="Delete" onClick={() => confirm(`Delete “${j.title}”?`) && act("job", () => api.deleteJob(j.id))}>🗑</button>
+                  )}
+                </div>
+                <div className="muted small">
+                  {j.when}
+                  {j.enabled && j.next_run ? ` · next ${j.next_run.slice(5, 16)}` : ""}
+                  {j.payload && j.kind !== "briefing" ? ` · “${j.payload}”` : ""}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="card">
+            <div className="row">
+              <h3 className="grow">PC health</h3>
+              <button className="icon-btn" title="Refresh" onClick={() => loadPc()}>↻</button>
+            </div>
+            {pc ? <Health pc={pc} /> : <p className="muted">Loading…</p>}
+          </div>
+
+          <div className="card">
+            <h3>Notifications</h3>
+            {today?.notifications.length === 0 && <p className="muted">None yet.</p>}
+            {today?.notifications.map((n) => (
+              <div key={n.id} className={`notice ${n.read ? "" : "unread"}`}>
+                <div className="row">
+                  <b className="grow">{n.title}</b>
+                  <span className="muted small">{n.created_at.slice(5, 16)}</span>
+                </div>
+                <div className="small pre">{n.body}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="library-view">
+          {today?.briefing ? (
+            <article className="card report">
+              <div className="muted small">{today.briefing.created_at.slice(0, 16)} · {today.briefing.seconds}s</div>
+              <h3>{today.briefing.title}</h3>
+              <RichText text={today.briefing.answer ?? ""} />
+            </article>
+          ) : (
+            <p className="muted">No briefing yet. It arrives every day at the time set in config.yaml, or click “Briefing now”.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Meter({ label, percent, detail }: { label: string; percent: number; detail: string }) {
+  const level = percent >= 90 ? "bad" : percent >= 75 ? "warn" : "ok";
+  return (
+    <div className="meter">
+      <div className="row small">
+        <span className="grow">{label}</span>
+        <span className="muted">{detail}</span>
+      </div>
+      <div className="bar"><div className={`fill ${level}`} style={{ width: `${Math.min(100, percent)}%` }} /></div>
+    </div>
+  );
+}
+
+function Health({ pc }: { pc: PcHealth }) {
+  return (
+    <div className="health">
+      <Meter label="CPU" percent={pc.cpu_percent} detail={`${pc.cpu_percent.toFixed(0)}%`} />
+      <Meter label="Memory" percent={pc.memory.percent} detail={`${pc.memory.used_gb} / ${pc.memory.total_gb} GB`} />
+      {pc.disks.map((d) => (
+        <Meter key={d.drive} label={`Disk ${d.drive}`} percent={d.used_percent} detail={`${d.free_gb} GB free`} />
+      ))}
+      {pc.gpu && (
+        <Meter label={`GPU · ${pc.gpu.temperature_c} °C`} percent={pc.gpu.load_percent}
+          detail={`${pc.gpu.memory_used_gb} / ${pc.gpu.memory_total_gb} GB`} />
+      )}
+      <div className="muted small">
+        {pc.battery ? `🔋 ${pc.battery.percent}% ${pc.battery.plugged_in ? "(plugged in)" : ""} · ` : ""}
+        up {pc.uptime_hours} h · busiest: {pc.top_memory.slice(0, 3).map((p) => `${p.name} ${p.memory_gb} GB`).join(", ")}
+      </div>
+      {pc.warnings.map((w) => (
+        <div key={w} className="warn-text small">⚠ {w}</div>
+      ))}
+    </div>
+  );
+}

@@ -192,3 +192,18 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .diff .d-add { color: #86efac; background: rgba(74, 222, 128, .08); }
 .diff .d-del { color: #fca5a5; background: rgba(248, 113, 113, .08); }
 .diff .d-hunk { color: var(--accent); } .diff .d-file { color: var(--muted); font-weight: 600; }
+
+/* today */
+.today-layout { grid-template-columns: minmax(320px, 430px) 1fr; }
+.today-layout .library-list .card { padding: 12px 14px; }
+.today-layout h3 { margin: 0 0 8px; }
+.job { padding: 8px 0; border-top: 1px solid var(--border); }
+.job.disabled { opacity: .5; }
+.notice { padding: 8px 0; border-top: 1px solid var(--border); }
+.notice.unread b::before { content: "● "; color: var(--accent); }
+.pre { white-space: pre-wrap; }
+.health { display: flex; flex-direction: column; gap: 8px; }
+.bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 3px; }
+.fill { height: 100%; border-radius: 99px; }
+.fill.ok { background: var(--ok); } .fill.warn { background: var(--warn); } .fill.bad { background: var(--bad); }
+.kind-briefing { color: #fbbf24; }

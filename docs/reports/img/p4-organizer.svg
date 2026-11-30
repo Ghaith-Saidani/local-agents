@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="300" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">The organizer: nothing moves until you say so</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="58" width="170" height="130" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="34" y="82" font-size="14" font-weight="600" fill="#111827">1 · You ask</text>
+    <text x="34" y="104">"Range le dossier …"</text><text x="34" y="120">for ONE folder you</text><text x="34" y="136">name; never by itself</text>
+
+    <rect x="210" y="58" width="170" height="130" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="224" y="82" font-size="14" font-weight="600" fill="#111827">2 · Checks</text>
+    <text x="224" y="104">inside your user folder;</text><text x="224" y="120">not AppData, hidden or</text><text x="224" y="136">code projects (.git);</text><text x="224" y="152">skips downloads still</text><text x="224" y="168">in progress</text>
+
+    <rect x="400" y="58" width="170" height="130" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="414" y="82" font-size="14" font-weight="600" fill="#111827">3 · Plan → approval</text>
+    <text x="414" y="104">every file and its</text><text x="414" y="120">new folder, shown in</text><text x="414" y="136">the approval card;</text><text x="414" y="152">deny = nothing moves</text>
+
+    <rect x="590" y="58" width="170" height="130" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="604" y="82" font-size="14" font-weight="600" fill="#111827">4 · Move + record</text>
+    <text x="604" y="104">Images, Documents,</text><text x="604" y="120">Archives, Installers…</text><text x="604" y="136">same name? "(2)"</text><text x="604" y="152">never overwrite,</text><text x="604" y="168">never delete</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="191" y1="123" x2="208" y2="123"/>
+    <line x1="381" y1="123" x2="398" y2="123"/>
+    <line x1="571" y1="123" x2="588" y2="123"/>
+  </g>
+  <path d="M675,190 L675,232 L120,232 L120,194" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#a)"/>
+  <text x="250" y="252" font-size="12.5" fill="#1d4ed8">undo: every file goes back; folders the plan created are removed if empty</text>
+  <text x="24" y="284" font-size="12.5" fill="#374151">Tested with real files in a temp folder: name clashes, partial downloads, recent files, undo, risky folders refused.</text>
+</svg>

@@ -101,6 +101,45 @@ export interface Watch {
   created_at: string;
 }
 
+export interface Job {
+  id: string;
+  kind: "briefing" | "reminder" | "prompt";
+  title: string;
+  payload: string;
+  enabled: boolean;
+  when: string;
+  next_run: string | null;
+  last_run: string | null;
+}
+
+export interface Notice {
+  id: string;
+  title: string;
+  body: string;
+  link: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface Today {
+  briefing: ResearchItem | null;
+  notifications: Notice[];
+  unread: number;
+  jobs: Job[];
+  paused: boolean;
+}
+
+export interface PcHealth {
+  cpu_percent: number;
+  memory: { used_gb: number; total_gb: number; percent: number };
+  disks: { drive: string; free_gb: number; total_gb: number; used_percent: number }[];
+  gpu: { name: string; temperature_c: number; load_percent: number; memory_used_gb: number; memory_total_gb: number } | null;
+  battery: { percent: number; plugged_in: boolean } | null;
+  uptime_hours: number;
+  top_memory: { name: string; memory_gb: number }[];
+  warnings: string[];
+}
+
 export type CodeStatus = "running" | "ready" | "failed" | "untested" | "pushed" | "pr" | "discarded";
 
 export interface CodeTask {
@@ -134,7 +173,8 @@ export type CodeEvent =
   | { type: "code_step"; step: string; detail: string }
   | { type: "code_test"; ok: boolean; where: string; seconds: number; output: string }
   | { type: "code_done"; task: CodeTask }
-  | { type: "code_answer"; content: string };
+  | { type: "code_answer"; content: string }
+  | { type: "briefing"; step: string };
 
 export type ResearchEvent =
   | { type: "research"; stage: "plan"; queries: string[] }
@@ -229,7 +269,21 @@ export const api = {
   pushTask: (id: string) => req<{ message: string }>("POST", `/api/code/tasks/${id}/push`),
   openPr: (id: string) => req<{ url: string }>("POST", `/api/code/tasks/${id}/pr`),
   discardTask: (id: string) => req("DELETE", `/api/code/tasks/${id}`),
+
+  today: () => req<Today>("GET", "/api/today"),
+  readNotifications: () => req("POST", "/api/notifications/read"),
+  pc: () => req<PcHealth>("GET", "/api/pc"),
+  addJob: (request: string) => req<Job>("POST", "/api/jobs", { request }),
+  setJob: (id: string, enabled: boolean) => req<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
+  deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
+  runJob: (id: string) => req("POST", `/api/jobs/${id}/run`),
+  pause: (paused: boolean) => req<{ paused: boolean }>("POST", "/api/pause", { paused }),
 };
+
+/** Build the daily briefing now, with live steps. */
+export function streamBriefing(onEvent: (e: ChatEvent) => void): Promise<void> {
+  return streamEvents("/api/briefing", {}, onEvent);
+}
 
 /** Run a coding task (change code) or a code question, with live events. */
 export function streamCode(

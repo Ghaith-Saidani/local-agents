@@ -3,6 +3,7 @@
 
 user:
   name: Ghaith                   # how Vision addresses you
+  weather_cities: [Paris, Limoges]   # daily briefing weather (only these names go to Open-Meteo)
 
 ollama:
   host: http://127.0.0.1:11434   # local only - never expose this to the network
@@ -121,8 +122,11 @@ coder:
     timeout_seconds: 300
     allow_host_fallback: true    # Docker off: run on this PC, but only after your approval
 
+briefing:
+  time: "08:00"                  # daily; if the PC was off then, it runs when Vision starts
+
 news:
-  check_every_seconds: 60        # how often the scheduler looks for due topic watches
+  check_every_seconds: 60        # how often the scheduler looks for due watches and jobs
   default_interval_hours: 24
   articles_per_digest: 6
 

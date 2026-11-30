@@ -6,11 +6,13 @@ import CodePage from "./pages/Code";
 import LibraryPage from "./pages/Library";
 import MemoryPage from "./pages/Memory";
 import NewsPage from "./pages/News";
+import TodayPage from "./pages/Today";
 import UsagePage from "./pages/Usage";
 
-type Page = "chat" | "code" | "library" | "news" | "memory" | "approvals" | "usage";
+type Page = "today" | "chat" | "code" | "library" | "news" | "memory" | "approvals" | "usage";
 
 const NAV: { id: Page; label: string; icon: string }[] = [
+  { id: "today", label: "Today", icon: "☀" },
   { id: "chat", label: "Chat", icon: "💬" },
   { id: "code", label: "Code", icon: "🛠" },
   { id: "library", label: "Library", icon: "📚" },
@@ -21,18 +23,22 @@ const NAV: { id: Page; label: string; icon: string }[] = [
 ];
 
 export default function App() {
-  const [page, setPage] = useState<Page>("chat");
+  const [page, setPage] = useState<Page>("today");
   const [health, setHealth] = useState<Health | null>(null);
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
   const [unread, setUnread] = useState(0);
+  const [notices, setNotices] = useState(0);
 
   const tick = useCallback(async () => {
     try {
-      const [h, a, w] = await Promise.all([api.health(), api.approvals("pending"), api.watches()]);
+      const [h, a, w, t] = await Promise.all([
+        api.health(), api.approvals("pending"), api.watches(), api.today(),
+      ]);
       setHealth(h);
       setPending(a.length);
       setUnread(w.unread);
+      setNotices(t.unread);
       setOnline(true);
     } catch {
       setOnline(false);
@@ -46,7 +52,7 @@ export default function App() {
   }, [tick]);
 
   const cloudCount = health?.providers.filter((p) => !p.local && p.available).length ?? 0;
-  const badge: Partial<Record<Page, number>> = { approvals: pending, news: unread };
+  const badge: Partial<Record<Page, number>> = { approvals: pending, news: unread, today: notices };
 
   return (
     <div className="app">
@@ -73,6 +79,7 @@ export default function App() {
       </nav>
       <main className="main">
         {page === "chat" && <ChatPage user={health?.user ?? ""} cloudReady={cloudCount > 0} />}
+        {page === "today" && <TodayPage onChange={tick} />}
         {page === "code" && <CodePage cloudReady={cloudCount > 0} />}
         {page === "library" && <LibraryPage cloudReady={cloudCount > 0} />}
         {page === "news" && <NewsPage onRead={tick} />}
