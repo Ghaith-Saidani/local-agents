@@ -1,0 +1,24 @@
+# Central configuration for the local agent system.
+# Every agent reads from here, so swapping a model is a one-line change.
+
+ollama:
+  host: http://127.0.0.1:11434   # local only - never expose this to the network
+  timeout_seconds: 300           # 7-8B models on a 4 GB GPU can be slow
+  max_retries: 3
+
+models:
+  default: qwen3:4b              # main agent model (fits fully in 4 GB VRAM)
+  embedding: nomic-embed-text    # used for memory / document search
+  think: false                   # qwen3 "thinking" mode: better reasoning, much slower
+
+agent:
+  max_steps: 10                  # hard stop so an agent can never loop forever
+  temperature: 0.2               # low = more reliable tool calling
+
+safety:
+  workspace_dir: workspace       # the ONLY folder agents may write to
+  confirm_dangerous_tools: true  # ask before running tools marked dangerous
+
+paths:
+  logs_dir: logs
+  memory_dir: memory

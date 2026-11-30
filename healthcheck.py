@@ -1,0 +1,101 @@
+"""Checks the whole foundation. Run:  .venv\\Scripts\\python healthcheck.py"""
+import subprocess
+import sys
+import time
+
+import ollama
+
+import tools  # noqa: F401  (registers tools)
+from core.agent import Agent
+from core.config import load_config, workspace_dir
+from core.tools import REGISTRY
+
+results = []
+
+
+def check(name, fn):
+    try:
+        detail = fn()
+        results.append(True)
+        print(f"  [OK]   {name}" + (f" - {detail}" if detail else ""))
+    except Exception as e:
+        results.append(False)
+        print(f"  [FAIL] {name} - {e}")
+
+
+cfg = load_config()
+client = ollama.Client(host=cfg["ollama"]["host"], timeout=cfg["ollama"]["timeout_seconds"])
+
+
+def ollama_running():
+    return f"{len(client.list().models)} model(s) installed"
+
+
+def models_present():
+    have = {m.model for m in client.list().models}
+    want = [cfg["models"]["default"], cfg["models"]["embedding"]]
+    missing = [w for w in want if not any(h == w or h.startswith(w + ":") for h in have)]
+    if missing:
+        raise RuntimeError(f"missing {missing} - run: ollama pull <name>")
+    return ", ".join(want)
+
+
+def generation_speed():
+    r = client.generate(model=cfg["models"]["default"], think=False,
+                        prompt="Count from 1 to 30 separated by commas.")
+    tps = r.eval_count / (r.eval_duration / 1e9)
+    return f"{tps:.1f} tokens/sec"
+
+
+def gpu_used():
+    loaded = client.ps().models
+    m = next(m for m in loaded if m.model.startswith(cfg["models"]["default"]))
+    pct = 100 * m.size_vram / m.size if m.size else 0
+    if pct < 50:
+        raise RuntimeError(f"only {pct:.0f}% of model on GPU - running mostly on CPU")
+    return f"{pct:.0f}% of model in GPU memory"
+
+
+def embeddings():
+    v = client.embed(model=cfg["models"]["embedding"], input=["hello"]).embeddings[0]
+    return f"vector size {len(v)}"
+
+
+def tools_ok():
+    return ", ".join(sorted(REGISTRY))
+
+
+def agent_end_to_end():
+    agent = Agent("healthcheck", "You are a file assistant. Use tools to do the task.",
+                  tools=["write_file", "read_file"])
+    start = time.perf_counter()
+    agent.run("Write the text 'foundation ok' into a file named healthcheck.txt.",
+              verbose=False)
+    p = workspace_dir() / "healthcheck.txt"
+    if not p.exists():
+        raise RuntimeError("agent did not create the file (tool calling failed)")
+    text = p.read_text(encoding="utf-8")
+    p.unlink()
+    return f"agent wrote '{text.strip()}' in {time.perf_counter() - start:.1f}s"
+
+
+def unit_tests():
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stdout.strip().splitlines()[-1])
+    return r.stdout.strip().splitlines()[-1]
+
+
+print("Local agents - health check\n")
+check("Unit tests", unit_tests)
+check("Ollama server reachable", ollama_running)
+check("Required models present", models_present)
+check("Generation speed", generation_speed)
+check("Model running on GPU", gpu_used)
+check("Embeddings", embeddings)
+check("Tools registered", tools_ok)
+check("Agent end-to-end (tool calling)", agent_end_to_end)
+
+print(f"\n{sum(results)}/{len(results)} checks passed")
+sys.exit(0 if all(results) else 1)
