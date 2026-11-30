@@ -1,60 +1,183 @@
-"""The basic agent loop: think -> call a tool -> read the result -> repeat."""
+"""The agent loop: think -> call a tool -> read the result -> repeat.
+
+Every step is reported through ctx.emit(...) so the dashboard can show it live.
+Tools at or above the approval tier wait for the user's decision.
+"""
+
 from __future__ import annotations
 
+import asyncio
+import inspect
 import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
+from typing import Any
 
 from .config import load_config
-from .llm import LLM
 from .logger import log_event
-from .safety import SafetyError, confirm
+from .safety import SafetyError
 from .tools import Tool, get_tools
+
+Emit = Callable[[dict], Awaitable[None]]
+
+
+async def _no_emit(event: dict) -> None:
+    return None
+
+
+@dataclass
+class RunContext:
+    router: Any  # core.router.Router
+    emit: Emit = _no_emit
+    approvals: Any = None  # core.approvals.ApprovalManager
+    store: Any = None  # core.memory.MemoryStore
+    conversation_id: str | None = None
+    allow_cloud: bool = False  # may this run use cloud models?
+    depth: int = 0  # delegation depth (orchestrator = 0)
 
 
 class Agent:
-    def __init__(self, name: str, instructions: str, tools: list[str] | None = None,
-                 model: str | None = None, max_steps: int | None = None):
+    def __init__(
+        self,
+        name: str,
+        instructions: str,
+        tools: list[str] | None = None,
+        extra_tools: list[Tool] | None = None,
+        profile: str = "general",
+        max_steps: int | None = None,
+    ):
+        cfg = load_config()
         self.name = name
         self.instructions = instructions
         self.tools: dict[str, Tool] = {t.name: t for t in get_tools(tools or [])}
-        self.llm = LLM(model)
-        self.max_steps = max_steps or load_config()["agent"]["max_steps"]
+        for t in extra_tools or []:
+            self.tools[t.name] = t
+        self.profile = profile
+        self.max_steps = max_steps or cfg["agent"]["max_steps"]
+        self.approval_tier = cfg["safety"]["approval_tier"]
 
-    def _run_tool(self, name: str, args: dict) -> str:
+    async def _run_tool(self, name: str, args: dict, ctx: RunContext) -> str:
         t = self.tools.get(name)
         if t is None:
             return f"ERROR: unknown tool '{name}'. Available: {list(self.tools)}"
-        if t.dangerous and not confirm(name, args):
-            return "ERROR: the user refused to run this tool."
+        args = {k: v for k, v in args.items() if k != "ctx"}
+        if t.tier >= self.approval_tier:
+            if ctx.approvals is None:
+                return "ERROR: this action needs the user's approval, but no approver is available."
+            ok = await ctx.approvals.request(
+                tool=name,
+                args=args,
+                tier=t.tier,
+                agent=self.name,
+                conversation_id=ctx.conversation_id,
+                emit=ctx.emit,
+            )
+            if not ok:
+                return (
+                    "DENIED: the user did not approve this action. Do not retry it; "
+                    "tell the user it was not done."
+                )
+        if t.wants_ctx:
+            args["ctx"] = ctx
         try:
-            result = t.func(**args)
-            return result if isinstance(result, str) else json.dumps(result, default=str)
+            if inspect.iscoroutinefunction(t.func):
+                result = await t.func(**args)
+            else:
+                result = await asyncio.to_thread(t.func, **args)
         except SafetyError as e:
             return f"BLOCKED: {e}"
         except Exception as e:  # report errors back so the model can recover
             return f"ERROR: {type(e).__name__}: {e}"
+        return (
+            result
+            if isinstance(result, str)
+            else json.dumps(result, default=str, ensure_ascii=False)
+        )
 
-    def run(self, task: str, verbose: bool = True) -> str:
-        messages = [{"role": "system", "content": self.instructions},
-                    {"role": "user", "content": task}]
+    async def run(self, task: str | list[dict], ctx: RunContext) -> str:
+        history = [{"role": "user", "content": task}] if isinstance(task, str) else task
+        messages = [{"role": "system", "content": self.instructions}, *history]
         schemas = [t.schema() for t in self.tools.values()]
-        log_event("agent_start", agent=self.name, task=task)
+        log_event("agent_start", agent=self.name, task=history[-1]["content"][:500])
 
         for step in range(1, self.max_steps + 1):
-            msg = self.llm.chat(messages, tools=schemas)
-            messages.append(msg)
+            await ctx.emit({"type": "thinking", "agent": self.name, "step": step})
+            res = await ctx.router.chat(
+                messages, profile=self.profile, tools=schemas, allow_cloud=ctx.allow_cloud
+            )
+            await ctx.emit(
+                {
+                    "type": "model",
+                    "agent": self.name,
+                    "provider": res.provider,
+                    "model": res.model,
+                    "seconds": res.seconds,
+                }
+            )
+            if res.thinking:
+                await ctx.emit(
+                    {"type": "reasoning", "agent": self.name, "text": res.thinking[:4000]}
+                )
+            messages.append(res.as_message())
 
-            if not msg.tool_calls:  # no tool requested -> final answer
+            if not res.tool_calls:
                 log_event("agent_done", agent=self.name, steps=step)
-                return msg.content
+                return res.content.strip()
 
-            for call in msg.tool_calls:
-                name, args = call.function.name, dict(call.function.arguments or {})
-                if verbose:
-                    print(f"[{self.name}] step {step}: {name}({args})")
-                result = self._run_tool(name, args)
-                log_event("tool_call", agent=self.name, tool=name, args=args,
-                          result=result[:2000])
-                messages.append({"role": "tool", "tool_name": name, "content": result})
+            for call in res.tool_calls:
+                await ctx.emit(
+                    {
+                        "type": "tool_call",
+                        "agent": self.name,
+                        "id": call.id,
+                        "tool": call.name,
+                        "args": call.args,
+                    }
+                )
+                result = await self._run_tool(call.name, dict(call.args), ctx)
+                log_event(
+                    "tool_call",
+                    agent=self.name,
+                    tool=call.name,
+                    args=call.args,
+                    result=result[:2000],
+                )
+                await ctx.emit(
+                    {
+                        "type": "tool_result",
+                        "agent": self.name,
+                        "id": call.id,
+                        "tool": call.name,
+                        "result": result[:1500],
+                    }
+                )
+                messages.append(
+                    {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": result}
+                )
 
         log_event("agent_max_steps", agent=self.name)
-        return f"[{self.name}] stopped after {self.max_steps} steps without finishing."
+        return f"I stopped after {self.max_steps} steps without finishing the task."
+
+
+def delegate_tool(agent: Agent, description: str) -> Tool:
+    """Expose a specialist agent as a tool the orchestrator can call."""
+
+    async def delegate(task: str, ctx: RunContext) -> str:
+        if ctx.depth >= 2:
+            return "ERROR: delegation too deep."
+        return await agent.run(task, replace(ctx, depth=ctx.depth + 1))
+
+    return Tool(
+        name=f"ask_{agent.name}",
+        func=delegate,
+        description=description,
+        parameters={
+            "type": "object",
+            "properties": {
+                "task": {"type": "string", "description": "Complete, self-contained task"}
+            },
+            "required": ["task"],
+        },
+        tier=0,
+        wants_ctx=True,
+    )

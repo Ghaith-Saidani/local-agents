@@ -1,4 +1,5 @@
 """JSON-lines logging of every model call and tool call (one file per day)."""
+
 from __future__ import annotations
 
 import json

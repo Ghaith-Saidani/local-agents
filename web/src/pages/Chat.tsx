@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, streamChat, type ChatEvent, type Conversation, type Message } from "../api";
+import Steps from "../components/Steps";
+
+interface Props {
+  user: string;
+  cloudReady: boolean;
+}
+
+export default function ChatPage({ user, cloudReady }: Props) {
+  const [convs, setConvs] = useState<Conversation[]>([]);
+  const [current, setCurrent] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [liveEvents, setLiveEvents] = useState<ChatEvent[]>([]);
+  const [stepsByMessage, setStepsByMessage] = useState<Record<string, ChatEvent[]>>({});
+  const [newCloud, setNewCloud] = useState(false);
+  const [error, setError] = useState("");
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const loadConvs = useCallback(async () => setConvs(await api.conversations()), []);
+
+  useEffect(() => {
+    loadConvs().catch(() => {});
+  }, [loadConvs]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, liveEvents]);
+
+  const open = async (c: Conversation | null) => {
+    if (busy) return;
+    setCurrent(c);
+    setLiveEvents([]);
+    setError("");
+    setMessages(c ? await api.messages(c.id) : []);
+  };
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || busy) return;
+    setInput("");
+    setBusy(true);
+    setError("");
+    setLiveEvents([]);
+    const tempUser: Message = {
+      id: "pending-user", conversation_id: current?.id ?? "", role: "user", content: text,
+      meta: {}, created_at: "", rating: null, correction: null,
+    };
+    setMessages((m) => [...m, tempUser]);
+    const events: ChatEvent[] = [];
+    let cid = current?.id;
+    let answerId: string | null = null; // steps (incl. memories saved after it) belong to this answer
+    try {
+      await streamChat(
+        { message: text, conversation_id: current?.id, allow_cloud: current ? undefined : newCloud },
+        (e) => {
+          if (e.type === "conversation") {
+            cid = e.id;
+            return;
+          }
+          if (e.type === "error") setError(e.message);
+          events.push(e);
+          setLiveEvents([...events]);
+          if (e.type === "answer") {
+            answerId = e.message_id;
+            setMessages((m) => [
+              ...m,
+              {
+                id: e.message_id, conversation_id: cid ?? "", role: "assistant", content: e.content,
+                meta: { models: e.models }, created_at: "", rating: null, correction: null,
+              },
+            ]);
+          }
+          if (answerId) {
+            const id = answerId;
+            setStepsByMessage((s) => ({ ...s, [id]: [...events] }));
+          }
+        },
+      );
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+      setLiveEvents([]);
+      if (cid) {
+        const list = await api.conversations();
+        setConvs(list);
+        const conv = list.find((c) => c.id === cid) ?? null;
+        setCurrent(conv);
+        setMessages(await api.messages(cid));
+      }
+    }
+  };
+
+  const toggleCloud = async () => {
+    if (!current) {
+      setNewCloud((v) => !v);
+      return;
+    }
+    const c = await api.patchConversation(current.id, { allow_cloud: !current.allow_cloud });
+    setCurrent(c);
+    setConvs((cs) => cs.map((x) => (x.id === c.id ? c : x)));
+  };
+
+  const remove = async (c: Conversation) => {
+    if (!confirm(`Delete conversation "${c.title}"? This cannot be undone.`)) return;
+    await api.deleteConversation(c.id);
+    if (current?.id === c.id) open(null);
+    loadConvs();
+  };
+
+  const cloudOn = current ? current.allow_cloud : newCloud;
+  const answered = liveEvents.some((e) => e.type === "answer");
+
+  return (
+    <div className="chat-layout">
+      <aside className="conv-list">
+        <button className="btn primary full" onClick={() => open(null)} disabled={busy}>
+          + New conversation
+        </button>
+        {convs.map((c) => (
+          <div key={c.id} className={`conv ${current?.id === c.id ? "active" : ""}`} onClick={() => open(c)}>
+            <span className="conv-title">
+              {c.allow_cloud && <span title="Cloud allowed">☁ </span>}
+              {c.title}
+            </span>
+            <button className="icon-btn" title="Delete" onClick={(e) => { e.stopPropagation(); remove(c); }}>
+              ✕
+            </button>
+          </div>
+        ))}
+      </aside>
+
+      <section className="chat">
+        <header className="chat-header">
+          <h2>{current?.title ?? "New conversation"}</h2>
+          <label className={`cloud-toggle ${cloudOn ? "on" : ""}`} title={
+            cloudReady
+              ? "When on, Vision may use free cloud models for this conversation. Your personal memories are never sent."
+              : "Add API keys to .env to enable free cloud models."
+          }>
+            <input type="checkbox" checked={cloudOn} onChange={toggleCloud} disabled={busy} />
+            ☁ Cloud {cloudOn ? "allowed" : "off"}
+            {cloudOn && !cloudReady && <span className="muted"> (no keys - local only)</span>}
+          </label>
+        </header>
+
+        <div className="messages">
+          {messages.length === 0 && !busy && (
+            <div className="empty">
+              <div className="logo big">◉</div>
+              <p>Hi{user ? ` ${user}` : ""}, I'm Vision. Ask me anything, tell me about yourself, or give me a file task.</p>
+              <p className="muted">Everything runs on your PC. I remember what matters and learn from your 👍 / 👎.</p>
+            </div>
+          )}
+          {messages.map((m) => (
+            <MessageView key={m.id} m={m} steps={stepsByMessage[m.id]} />
+          ))}
+          {busy && !answered && (
+            <div className="msg assistant">
+              <div className="bubble live">
+                <Steps events={liveEvents} live />
+              </div>
+            </div>
+          )}
+          {error && <div className="error">⚠ {error}</div>}
+          <div ref={bottom} />
+        </div>
+
+        <footer className="composer">
+          <textarea
+            value={input}
+            placeholder={busy ? "Vision is working…" : "Message Vision (Enter to send, Shift+Enter for a new line)"}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            rows={2}
+            disabled={busy}
+          />
+          <button className="btn primary" onClick={send} disabled={busy || !input.trim()}>
+            {busy ? "…" : "Send"}
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+function MessageView({ m, steps }: { m: Message; steps?: ChatEvent[] }) {
+  const [rating, setRating] = useState<number | null>(m.rating);
+  const [correcting, setCorrecting] = useState(false);
+  const [correction, setCorrection] = useState("");
+  const [note, setNote] = useState(m.correction ? `Your correction: ${m.correction}` : "");
+
+  const rate = async (r: 1 | -1, text?: string) => {
+    try {
+      const res = await api.feedback(m.id, r, text);
+      setRating(r);
+      setCorrecting(false);
+      setNote(res.lesson ? `Learned: ${res.lesson.content}` : r === 1 ? "Thanks!" : "Noted.");
+    } catch (e) {
+      setNote(`Could not save feedback: ${e}`);
+    }
+  };
+
+  if (m.role === "user") {
+    return (
+      <div className="msg user">
+        <div className="bubble">{m.content}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="msg assistant">
+      <div className="bubble">
+        {steps && <Steps events={steps} />}
+        <div className="content">{m.content}</div>
+        <div className="msg-footer">
+          {m.meta.models && m.meta.models.length > 0 && <span className="muted small">{m.meta.models.join(", ")}</span>}
+          <span className="spacer" />
+          <button className={`icon-btn ${rating === 1 ? "chosen" : ""}`} title="Good answer" onClick={() => rate(1)}>
+            👍
+          </button>
+          <button className={`icon-btn ${rating === -1 ? "chosen" : ""}`} title="Bad answer - teach Vision"
+            onClick={() => setCorrecting((v) => !v)}>
+            👎
+          </button>
+        </div>
+        {correcting && (
+          <div className="correction">
+            <textarea value={correction} rows={2} placeholder="What should Vision have done? (it will learn a lesson from this)"
+              onChange={(e) => setCorrection(e.target.value)} />
+            <div className="row">
+              <button className="btn" onClick={() => rate(-1)}>Just 👎</button>
+              <button className="btn primary" disabled={!correction.trim()} onClick={() => rate(-1, correction)}>
+                Teach Vision
+              </button>
+            </div>
+          </div>
+        )}
+        {note && <div className="note">{note}</div>}
+      </div>
+    </div>
+  );
+}

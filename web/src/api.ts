@@ -1,0 +1,163 @@
+// Typed client for the Vision Core API (server/app.py).
+
+export type Kind = "profile" | "episode" | "lesson" | "skill";
+export const KINDS: Kind[] = ["profile", "episode", "lesson", "skill"];
+
+export interface Conversation {
+  id: string;
+  title: string;
+  allow_cloud: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Message {
+  id: string;
+  conversation_id: string;
+  role: "user" | "assistant";
+  content: string;
+  meta: { models?: string[]; memories_used?: string[] };
+  created_at: string;
+  rating: number | null;
+  correction: string | null;
+}
+
+export interface Memory {
+  id: string;
+  kind: Kind;
+  content: string;
+  source: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+  distance?: number;
+}
+
+export interface Approval {
+  id: string;
+  conversation_id: string | null;
+  agent: string;
+  tool: string;
+  args: Record<string, unknown>;
+  tier: number;
+  status: "pending" | "approved" | "denied" | "expired";
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface ProviderStatus {
+  name: string;
+  local: boolean;
+  available: boolean;
+  cooldown_seconds: number;
+}
+
+export interface Health {
+  ollama: boolean;
+  local_models: string[];
+  providers: ProviderStatus[];
+  user: string;
+}
+
+export interface UsageRow {
+  provider: string;
+  model: string;
+  calls: number;
+  ok_calls: number;
+  today: number;
+  tokens_in: number;
+  tokens_out: number;
+  avg_seconds: number | null;
+  last_used: string;
+}
+
+// Events streamed by /api/chat (see core/agent.py and core/orchestrator.py).
+export type ChatEvent =
+  | { type: "conversation"; id: string }
+  | { type: "memories_used"; items: Pick<Memory, "id" | "kind" | "content">[] }
+  | { type: "thinking"; agent: string; step: number }
+  | { type: "model"; agent: string; provider: string; model: string; seconds: number }
+  | { type: "reasoning"; agent: string; text: string }
+  | { type: "tool_call"; agent: string; id: string; tool: string; args: Record<string, unknown> }
+  | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
+  | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
+  | { type: "approval_decided"; id: string; status: string }
+  | { type: "answer"; message_id: string; content: string; models: string[] }
+  | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) {
+    let detail = `${r.status} ${r.statusText}`;
+    try {
+      detail = (await r.json()).detail ?? detail;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(detail);
+  }
+  return r.json() as Promise<T>;
+}
+
+export const api = {
+  health: () => req<Health>("GET", "/api/health"),
+  usage: () => req<{ models: UsageRow[]; providers: ProviderStatus[] }>("GET", "/api/usage"),
+
+  conversations: () => req<Conversation[]>("GET", "/api/conversations"),
+  messages: (cid: string) => req<Message[]>("GET", `/api/conversations/${cid}/messages`),
+  patchConversation: (cid: string, patch: Partial<Pick<Conversation, "title" | "allow_cloud">>) =>
+    req<Conversation>("PATCH", `/api/conversations/${cid}`, patch),
+  deleteConversation: (cid: string) => req("DELETE", `/api/conversations/${cid}`),
+
+  feedback: (message_id: string, rating: 1 | -1, correction?: string) =>
+    req<{ ok: boolean; lesson: Memory | null }>("POST", "/api/feedback", { message_id, rating, correction }),
+
+  memories: (kind?: Kind, q?: string) => {
+    const p = new URLSearchParams();
+    if (kind) p.set("kind", kind);
+    if (q) p.set("q", q);
+    return req<Memory[]>("GET", `/api/memories?${p}`);
+  },
+  addMemory: (m: { kind: Kind; content: string; pinned: boolean }) => req<Memory>("POST", "/api/memories", m),
+  patchMemory: (id: string, patch: Partial<Pick<Memory, "kind" | "content" | "pinned">>) =>
+    req<Memory>("PATCH", `/api/memories/${id}`, patch),
+  deleteMemory: (id: string) => req("DELETE", `/api/memories/${id}`),
+
+  approvals: (status?: string) => req<Approval[]>("GET", `/api/approvals${status ? `?status=${status}` : ""}`),
+  decide: (id: string, approved: boolean) => req("POST", `/api/approvals/${id}`, { approved }),
+};
+
+/** Send a chat message and receive the run's events as they happen. */
+export async function streamChat(
+  body: { message: string; conversation_id?: string; allow_cloud?: boolean },
+  onEvent: (e: ChatEvent) => void,
+): Promise<void> {
+  const r = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok || !r.body) throw new Error(`chat failed: ${r.status}`);
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf("\n\n")) >= 0) {
+      const chunk = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      for (const line of chunk.split("\n")) {
+        if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice(6)) as ChatEvent);
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="760" height="400" rx="10" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="600" fill="#111827">Phase 0 — the foundation, layer by layer</text>
+  <text x="30" y="58" font-size="13" fill="#6b7280">Each layer only uses the one below it. Everything runs on this PC.</text>
+
+  <g font-size="14">
+    <rect x="30" y="80" width="600" height="52" rx="8" fill="#eef2ff" stroke="#c7d2fe"/>
+    <text x="48" y="103" font-weight="600" fill="#111827">Tools + safety</text>
+    <text x="48" y="122" font-size="12.5" fill="#4b5563">file tools locked inside workspace/ · logs of every step · tests · health check</text>
+
+    <rect x="30" y="142" width="600" height="52" rx="8" fill="#eef2ff" stroke="#c7d2fe"/>
+    <text x="48" y="165" font-weight="600" fill="#111827">Python core</text>
+    <text x="48" y="184" font-size="12.5" fill="#4b5563">config.yaml · model client · @tool registry · agent loop (max 10 steps)</text>
+
+    <rect x="30" y="204" width="600" height="52" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="48" y="227" font-weight="600" fill="#111827">Models</text>
+    <text x="48" y="246" font-size="12.5" fill="#4b5563">qwen3:4b (chat + tool calling, 2.5 GB) · nomic-embed-text (meaning search, 274 MB)</text>
+
+    <rect x="30" y="266" width="600" height="52" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="48" y="289" font-weight="600" fill="#111827">Ollama</text>
+    <text x="48" y="308" font-size="12.5" fill="#4b5563">runs the models on the GPU · listens only on 127.0.0.1:11434</text>
+
+    <rect x="30" y="328" width="600" height="52" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="48" y="351" font-weight="600" fill="#111827">Your PC</text>
+    <text x="48" y="370" font-size="12.5" fill="#4b5563">i7-10750H · 24 GB RAM · GTX 1650 with 4 GB VRAM · Windows 11</text>
+  </g>
+
+  <g font-size="12.5" fill="#374151">
+    <line x1="660" y1="372" x2="660" y2="92" stroke="#3b6fe0" stroke-width="2" marker-end="url(#a)"/>
+    <text x="672" y="214">builds</text>
+    <text x="672" y="230">upward</text>
+  </g>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3b6fe0"/>
+    </marker>
+  </defs>
+</svg>

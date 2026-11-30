@@ -1,4 +1,6 @@
 """Checks the whole foundation. Run:  .venv\\Scripts\\python healthcheck.py"""
+
+import asyncio
 import subprocess
 import sys
 import time
@@ -6,9 +8,13 @@ import time
 import ollama
 
 import tools  # noqa: F401  (registers tools)
-from core.agent import Agent
+from core.agent import Agent, RunContext
 from core.config import load_config, workspace_dir
+from core.router import Router
 from core.tools import REGISTRY
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 results = []
 
@@ -41,8 +47,11 @@ def models_present():
 
 
 def generation_speed():
-    r = client.generate(model=cfg["models"]["default"], think=False,
-                        prompt="Count from 1 to 30 separated by commas.")
+    r = client.generate(
+        model=cfg["models"]["default"],
+        options={"num_ctx": cfg["ollama"].get("num_ctx", 4096)},
+        prompt="Count from 1 to 30 separated by commas.",
+    )
     tps = r.eval_count / (r.eval_duration / 1e9)
     return f"{tps:.1f} tokens/sec"
 
@@ -66,11 +75,18 @@ def tools_ok():
 
 
 def agent_end_to_end():
-    agent = Agent("healthcheck", "You are a file assistant. Use tools to do the task.",
-                  tools=["write_file", "read_file"])
+    agent = Agent(
+        "healthcheck",
+        "You are a file assistant. Use tools to do the task.",
+        tools=["write_file", "read_file"],
+    )
     start = time.perf_counter()
-    agent.run("Write the text 'foundation ok' into a file named healthcheck.txt.",
-              verbose=False)
+    asyncio.run(
+        agent.run(
+            "Write the text 'foundation ok' into a file named healthcheck.txt.",
+            RunContext(router=Router()),
+        )
+    )
     p = workspace_dir() / "healthcheck.txt"
     if not p.exists():
         raise RuntimeError("agent did not create the file (tool calling failed)")
@@ -80,14 +96,15 @@ def agent_end_to_end():
 
 
 def unit_tests():
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests"],
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "tests"], capture_output=True, text=True
+    )
     if r.returncode:
         raise RuntimeError(r.stdout.strip().splitlines()[-1])
     return r.stdout.strip().splitlines()[-1]
 
 
-print("Local agents - health check\n")
+print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
 check("Required models present", models_present)

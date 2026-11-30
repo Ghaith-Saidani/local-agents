@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="760" height="360" rx="10" fill="#ffffff"/>
+  <text x="30" y="34" font-size="18" font-weight="600" fill="#111827">Seconds to finish — same tasks, two models</text>
+  <text x="30" y="56" font-size="13" fill="#6b7280">Measured on the GTX 1650. Shorter is better.</text>
+
+  <!-- legend -->
+  <g font-size="12.5" fill="#374151">
+    <rect x="430" y="70" width="12" height="12" rx="2" fill="#9ca3af"/><text x="448" y="80">qwen3:4b (thinking)</text>
+    <rect x="590" y="70" width="12" height="12" rx="2" fill="#3b6fe0"/><text x="608" y="80">qwen3:4b-instruct</text>
+  </g>
+
+  <!-- axis: x 60..730, y baseline 300, top 100 = 300 s -> 0.667 px per s -->
+  <g stroke="#e5e7eb">
+    <line x1="60" y1="300" x2="730" y2="300" stroke="#9ca3af"/>
+    <line x1="60" y1="233" x2="730" y2="233"/>
+    <line x1="60" y1="167" x2="730" y2="167"/>
+    <line x1="60" y1="100" x2="730" y2="100"/>
+  </g>
+  <g font-size="11.5" fill="#6b7280" text-anchor="end">
+    <text x="52" y="304">0</text><text x="52" y="237">100</text><text x="52" y="171">200</text><text x="52" y="104">300 s</text>
+  </g>
+
+  <!-- group 1: introduce yourself: 87 vs 19 -->
+  <rect x="110" y="242" width="50" height="58" rx="4" fill="#9ca3af"/>
+  <rect x="164" y="287.3" width="50" height="12.7" rx="4" fill="#3b6fe0"/>
+  <!-- group 2: recall: 63 vs 6 -->
+  <rect x="330" y="258" width="50" height="42" rx="4" fill="#9ca3af"/>
+  <rect x="384" y="296" width="50" height="4" rx="2" fill="#3b6fe0"/>
+  <!-- group 3: memory step: 300 (timeout) vs 2 -->
+  <rect x="550" y="100" width="50" height="200" rx="4" fill="#9ca3af"/>
+  <rect x="604" y="298.7" width="50" height="1.3" rx="1" fill="#3b6fe0"/>
+
+  <g font-size="12.5" fill="#111827" text-anchor="middle">
+    <text x="135" y="236">87 s</text><text x="189" y="281">19 s</text>
+    <text x="355" y="252">63 s</text><text x="409" y="290">6 s</text>
+    <text x="575" y="94">300 s+ (timed out)</text><text x="629" y="292">2 s</text>
+  </g>
+  <g font-size="12.5" fill="#374151" text-anchor="middle">
+    <text x="162" y="322">Introduce yourself (FR)</text>
+    <text x="382" y="322">Recall your languages</text>
+    <text x="602" y="322">Memory reflection step</text>
+  </g>
+</svg>

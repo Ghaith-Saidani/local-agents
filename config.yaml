@@ -1,23 +1,87 @@
-# Central configuration for the local agent system.
+# Central configuration for Vision.
 # Every agent reads from here, so swapping a model is a one-line change.
+
+user:
+  name: Ghaith                   # how Vision addresses you
 
 ollama:
   host: http://127.0.0.1:11434   # local only - never expose this to the network
   timeout_seconds: 300           # 7-8B models on a 4 GB GPU can be slow
-  max_retries: 3
+  num_ctx: 4096                  # context window; smaller = more of the model fits on the GPU
+                                 # (measured on GTX 1650: 2048->72% GPU, 4096->66%, 8192->55%)
 
 models:
-  default: qwen3:4b              # main agent model (fits fully in 4 GB VRAM)
-  embedding: nomic-embed-text    # used for memory / document search
-  think: false                   # qwen3 "thinking" mode: better reasoning, much slower
+  default: qwen3:4b-instruct     # main local model: fast, no thinking, good tool calling
+  embedding: nomic-embed-text    # memory / document search (always local)
+  thinking:                      # models that always reason before answering; their reasoning
+    - qwen3:4b                   # is kept OUT of the answer (slow: use only for deep tasks)
+
+# Model providers. Cloud ones are used only if their API key is set in .env.
+providers:
+  ollama:
+    type: ollama
+  gemini:
+    type: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+  groq:
+    type: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  openrouter:
+    type: openai
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+
+# Profiles: ordered fallback lists of "provider/model".
+# The router tries each in order, skipping cloud ones when cloud is not allowed,
+# when no key is set, or while a provider is rate-limited.
+# Cloud model names change often - check each provider's model list if one fails.
+# Speed first, quality where it matters:
+#   fast    - memory reflection, lessons, small JSON jobs (local, private)
+#   general - everyday chat + tools when cloud is OFF (local, private)
+#   reason  - chat + tools when cloud is ON: strongest free models, fastest local fallback
+#   deep    - hard problems: big free models, then the local thinking model (slow but careful)
+#   code    - coding specialist (phase 3)
+profiles:
+  fast:
+    - ollama/qwen3:4b-instruct
+  general:
+    - ollama/qwen3:4b-instruct
+  reason:
+    - gemini/gemini-2.5-flash
+    - groq/llama-3.3-70b-versatile
+    - openrouter/meta-llama/llama-3.3-70b-instruct:free
+    - ollama/qwen3:4b-instruct
+  deep:
+    - gemini/gemini-2.5-pro
+    - groq/qwen/qwen3-32b
+    - ollama/qwen3:4b
+  code:
+    - groq/qwen/qwen3-32b
+    - gemini/gemini-2.5-flash
+    - openrouter/qwen/qwen-2.5-coder-32b-instruct:free
+    - ollama/qwen3:4b-instruct
 
 agent:
   max_steps: 10                  # hard stop so an agent can never loop forever
   temperature: 0.2               # low = more reliable tool calling
+  history_messages: 12           # past messages of a conversation sent to the model
+
+memory:
+  retrieve_k: 6                  # relevant memories added to each request
+  dedupe_distance: 0.18          # cosine distance below which a new memory counts as a duplicate
+                                 # (measured: rewording ~0.15, different related fact ~0.22+)
+  reflection: true               # extract new memories after each answer
 
 safety:
   workspace_dir: workspace       # the ONLY folder agents may write to
-  confirm_dangerous_tools: true  # ask before running tools marked dangerous
+  approval_tier: 2               # tools at this tier or above need your approval
+  approval_timeout_seconds: 300  # unanswered approvals are denied after this
+
+server:
+  host: 127.0.0.1                # local only
+  port: 8765
 
 paths:
   logs_dir: logs
