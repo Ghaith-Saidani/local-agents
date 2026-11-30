@@ -18,6 +18,7 @@
 | Memory | Remembers you, your projects and your decisions, all stored locally and editable |
 | Learning | From feedback · self-made skills/tools · fine-tuning a model later |
 | Knowledge sources | The web (search, Wikipedia, news), **not** your personal files (decided in Phase 2) · code projects only when you point the Coder at one |
+| Coder (Phase 3) | Only `local-agents` for now (more added in `config.yaml`) · tests in Docker, or on the PC after approval · own branch + local commits; push and PRs need approval; never merges · local model `qwen3:4b-instruct` (beat `qwen2.5-coder:3b` on our tests) |
 | Automation | File organizer · daily briefing · watchers & schedules · PC control |
 | Runtime | Windows background service with a tray icon |
 | First phase | Brain + memory + dashboard |
@@ -40,7 +41,7 @@
 │         │           └──────────────┘           │          │
 │  ┌──────▼───────────────────────────────────────▼───────┐ │
 │  │ Memory: profile · episodes · knowledge · lessons ·   │ │
-│  │ skills       (SQLite + ChromaDB, all local)          │ │
+│  │ skills       (SQLite + NumPy vectors, all local)     │ │
 │  └──────────────────────────────────────────────────────┘ │
 │  ┌────────────────────┐  ┌──────────────────────────────┐ │
 │  │ Model Router       │  │ Safety: permission tiers,    │ │
@@ -58,7 +59,7 @@ which keeps small models reliable.
 ### 2.2 Specialists
 | Agent | Does | Key tools |
 |---|---|---|
-| **Coder** | Understands your repos, writes and fixes code, runs tests in a Docker sandbox, reviews PRs, writes commit messages (no Claude credit), diagnoses errors | code index, git, gh, docker runner, diff viewer |
+| **Coder** | Understands your repos, writes and fixes code, runs tests in a Docker sandbox, writes commit messages (no AI credit), pushes and opens PRs on approval | project map, git worktrees, gh, docker runner, diff viewer |
 | **Researcher** | Searches the web, reads pages, answers with numbered sources; deep reports; follows news topics | web search (5 engines), Wikipedia, safe page reader, research library |
 | **Operator** | Organises files, checks PC health, opens apps, runs scripts | filesystem, PowerShell (approval), system stats |
 | **Scheduler** | Daily briefing, watchers (new file, build failed), timed jobs | scheduler, event triggers, notifications |
@@ -139,7 +140,7 @@ agents" button and a hotkey.
 | **0 · Foundation** ✅ | Ollama, core loop, tools, sandbox, health check | 8/8 health checks pass |
 | **1 · Brain + memory + dashboard** ✅ | Orchestrator, model router (local + free cloud), memory layers, feedback lessons, web dashboard, CLI | You chat in the dashboard, Vision remembers you across days, and a 👎 correction changes later answers |
 | **2 · Researcher** ✅ | Web research with cited answers, deep reports, research library, news topic watches | "Who won the last F1 race?" gets a correct, current answer with real sources |
-| **3 · Coder** | Repo understanding, Docker sandbox, write/test/diff loop, GitHub helper, error doctor | Vision fixes a real bug in one of your repos and the tests pass |
+| **3 · Coder** ✅ | Repo understanding, Docker sandbox, write/test/diff loop, GitHub helper (push / PR), fixing from test errors · *reviewing others' PRs moved to later* | Vision fixes a real bug in one of your repos and the tests pass |
 | **4 · Operator + Scheduler** | Background service + tray, file organizer, PC health, watchers, daily briefing | The morning briefing arrives by itself |
 | **5 · Phone + voice** | Telegram bot with approvals, voice with wake word "Vision" | "Vision, what's on today?" works out loud, and approvals work from your phone |
 | **6 · Self-improvement** | Self-made skills, dataset curation, first LoRA fine-tune | Vision uses a tool it wrote, and `vision:latest` runs in Ollama |

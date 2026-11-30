@@ -8,6 +8,10 @@ python vision.py library ["search words"]   list or search saved research
 python vision.py watch "topic"              follow news on a topic (--hours 24)
 python vision.py news                       list topic watches and check them now
 python vision.py unwatch <id>               stop following a topic
+python vision.py code "task"                change code in a project, in its own branch (tests run)
+python vision.py code-ask "question"        explain code from a project (read-only)
+python vision.py tasks                      list coding tasks
+python vision.py diff|push|pr|discard <id>  review, push, open a PR for, or drop a coding task
 python vision.py memory [--kind K]          list memories
 python vision.py remember "fact"            add a memory yourself
 python vision.py forget <id>                delete a memory
@@ -60,6 +64,13 @@ async def _print_event(ev: dict) -> None:
             print(f"  · {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
         elif stage == "section":
             print(f"  · section {ev['index']}/{ev['total']}: {ev['question']}")
+    elif t == "code_task":
+        print(f"  · task {ev['id']} on branch {ev['branch']}")
+    elif t == "code_step":
+        print(f"  · {ev['step']}: {ev['detail']}")
+    elif t == "code_test":
+        verdict = "pass" if ev["ok"] else "FAIL"
+        print(f"  · tests {verdict} ({ev['where']}, {ev['seconds']}s): {ev['output'][-150:]}")
 
 
 async def _ask(vision, cid: str, text: str) -> None:
@@ -84,6 +95,28 @@ def _news(vision) -> None:
         print(item["answer"] if item else "Nothing new since last check.")
 
 
+def _code(vision, args) -> None:
+    coder = vision.coder
+    if args.cmd == "code":
+        t = asyncio.run(vision.run_code(args.task, args.project, _print_event, args.cloud))
+        print(f"\n{t['status'].upper()}: {t['summary']} ({t['diff_stat'] or 'no changes'})")
+        print(f"Task {t['id']} on branch {t['branch']}. Review: python vision.py diff {t['id']}")
+    elif args.cmd == "code-ask":
+        print("\n" + asyncio.run(coder.ask(args.question, args.project, _print_event, args.cloud)))
+    elif args.cmd == "tasks":
+        for t in coder.tasks.recent():
+            print(f"{t['id']}  {t['created_at'][:16]}  {t['status']:9} {t['summary'] or t['task']}")
+    elif args.cmd == "diff":
+        print(coder.diff(args.id) or "(no changes)")
+    elif args.cmd == "push":  # typing the command is the approval
+        print(coder.push(args.id))
+    elif args.cmd == "pr":
+        print(coder.open_pr(args.id))
+    elif args.cmd == "discard":
+        coder.discard(args.id)
+        print("Discarded (copy and branch removed).")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="vision", description="Vision local agent system")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -106,6 +139,21 @@ def main() -> None:
     sub.add_parser("news", help="check followed topics now")
     uw = sub.add_parser("unwatch", help="stop following a topic")
     uw.add_argument("id")
+    cd = sub.add_parser("code", help="change code in a project (own branch, tests run)")
+    cd.add_argument("task")
+    cq = sub.add_parser("code-ask", help="explain code from a project (read-only)")
+    cq.add_argument("question")
+    for sp in (cd, cq):
+        sp.add_argument("--project", help="project name from config.yaml (default: first)")
+        sp.add_argument("--cloud", action="store_true", help="allow free cloud models")
+    sub.add_parser("tasks", help="list coding tasks")
+    for name, text in [
+        ("diff", "show a coding task's changes"),
+        ("push", "push a coding task's branch to GitHub"),
+        ("pr", "push and open a pull request"),
+        ("discard", "delete a coding task's copy and branch"),
+    ]:
+        sub.add_parser(name, help=text).add_argument("id")
     m = sub.add_parser("memory", help="list memories")
     m.add_argument("--kind", choices=KINDS)
     r = sub.add_parser("remember", help="add a memory")
@@ -153,6 +201,8 @@ def main() -> None:
         _news(vision)
     elif args.cmd == "unwatch":
         print("Stopped." if lib.delete_watch(args.id) else "No watch with that id.")
+    elif args.cmd in ("code", "code-ask", "tasks", "diff", "push", "pr", "discard"):
+        _code(vision, args)
     elif args.cmd == "memory":
         for item in store.list_memories(args.kind):
             pin = "*" if item["pinned"] else " "

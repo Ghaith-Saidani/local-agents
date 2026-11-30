@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 290" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="780" height="290" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Choosing the coding model: 4 small code-edit tasks</text>
+  <text x="24" y="56" font-size="13" fill="#6b7280">Each task: fix or add code, answer as JSON edits, then the result is executed and checked.</text>
+
+  <!-- correct -->
+  <text x="40" y="96" font-size="14" font-weight="600" fill="#111827">Correct edits (higher is better)</text>
+  <g font-size="12.5" fill="#374151">
+    <text x="40" y="128">qwen3:4b-instruct</text>
+    <rect x="190" y="114" width="300" height="20" rx="4" fill="#3b6fe0"/>
+    <text x="498" y="129" font-weight="600">3 / 4</text>
+    <text x="40" y="160">qwen2.5-coder:3b</text>
+    <rect x="190" y="146" width="200" height="20" rx="4" fill="#9ca3af"/>
+    <text x="398" y="161" font-weight="600">2 / 4</text>
+  </g>
+
+  <!-- time -->
+  <text x="40" y="202" font-size="14" font-weight="600" fill="#111827">Time for all 4 tasks (lower is better)</text>
+  <g font-size="12.5" fill="#374151">
+    <text x="40" y="234">qwen3:4b-instruct</text>
+    <rect x="190" y="220" width="282" height="20" rx="4" fill="#3b6fe0"/>
+    <text x="480" y="235" font-weight="600">47 s · ~12 tok/s · 66% on GPU</text>
+    <text x="40" y="266">qwen2.5-coder:3b</text>
+    <rect x="190" y="252" width="72" height="20" rx="4" fill="#9ca3af"/>
+    <text x="270" y="267" font-weight="600">12 s · ~38 tok/s · 100% on GPU</text>
+  </g>
+  <text x="560" y="128" font-size="12.5" fill="#15803d" font-weight="600">→ kept for code:</text>
+  <text x="560" y="146" font-size="12.5" fill="#15803d">a wrong edit costs a</text>
+  <text x="560" y="162" font-size="12.5" fill="#15803d">whole test round</text>
+</svg>

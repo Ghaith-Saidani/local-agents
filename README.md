@@ -2,15 +2,16 @@
 
 A personal, local-first AI agent system: it runs on this PC with Ollama, remembers you,
 learns from your corrections, researches the web with real sources, follows the news,
-and asks before doing anything risky.
+works on your code in a safe copy with tests in Docker, and asks before doing anything risky.
 See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
 **Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
-Phase 2 (web researcher + news) ✅
+Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
 [Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
-[Phase 2: web researcher and news](docs/reports/phase-2-researcher.md)
+[Phase 2: web researcher and news](docs/reports/phase-2-researcher.md) ·
+[Phase 3: the Coder](docs/reports/phase-3-coder.md)
 
 ## Quick start
 ```powershell
@@ -25,9 +26,12 @@ python vision.py research "question"        # web research with sources (--deep 
 python vision.py library ["search words"]   # list or search saved research
 python vision.py watch "AI agents"          # follow news on a topic (--hours 24)
 python vision.py news                       # check followed topics now
+python vision.py code "fix the failing test" # change code in its own branch, tests run in Docker
+python vision.py code-ask "how does X work?" # explain code from the project (read-only)
+python vision.py tasks                      # list coding tasks; then: diff | push | pr | discard <id>
 python vision.py memory                     # list what Vision remembers
 python vision.py remember "The user prefers French" --pin
-python healthcheck.py                       # check everything works (10 checks)
+python healthcheck.py                       # check everything works (12 checks)
 python -m pytest -q                         # offline tests (no Ollama or internet needed)
 ```
 
@@ -46,10 +50,13 @@ personal memories are never sent; only lessons are.
 | Researcher | `core/research.py` | Plan → search → filter → read → rank → write with [n] citations; deep reports; news digests |
 | Web access | `core/web.py` | 5 search engines tried in turn, Wikipedia, safe page reader (public addresses only) |
 | Library | `core/library.py` | Saved research (full-text search) and topic watches |
+| Coder | `core/coder.py` | Finds the code (project map + BM25), edits, tests, retries, commits on its branch |
+| Projects | `core/projects.py` | Enabled repos, one git worktree per task, safe edits, diff/commit/push/PR |
+| Sandbox | `core/sandbox.py` | Tests in a throwaway Docker container (no network, capped); PC only with approval |
 | Approvals | `core/approvals.py` | Permission tiers 0–3; tier 2+ waits for you (dashboard or terminal) |
 | Tools | `tools/` | Workspace files (sandboxed) and memory tools |
 | API | `server/app.py` | FastAPI + Server-Sent Events for live steps; news scheduler |
-| Dashboard | `web/` | React + Vite: chat, Library, News, memory editor, approvals, model usage |
+| Dashboard | `web/` | React + Vite: chat, Code, Library, News, memory editor, approvals, model usage |
 
 ## Models (set in `config.yaml`)
 | Profile | Used for | Models (in order) |
@@ -58,11 +65,11 @@ personal memories are never sent; only lessons are.
 | `general` | chat and research writing, cloud off | local `qwen3:4b-instruct` |
 | `reason` | chat and research writing, cloud on | Gemini Flash → Groq Llama 70B → OpenRouter free → local |
 | `deep` | hard problems (later phases) | Gemini Pro → Groq Qwen3 32B → local `qwen3:4b` (thinking) |
-| `code` | coding agent (phase 3) | Groq Qwen3 32B → Gemini Flash → OpenRouter coder → local |
+| `code` | the Coder, cloud on (cloud off: `general`) | Groq Qwen3 32B → Gemini Flash → OpenRouter coder → local |
 
 On the GTX 1650: chat steps take about 2–15 s, a quick web answer about 35–90 s,
-a deep report about 2–3 minutes. The embedding model runs on the CPU (~60 ms) so the
-chat model keeps the GPU.
+a deep report about 2–3 minutes, a coding task about 1–3 minutes. The embedding model
+runs on the CPU (~60 ms) so the chat model keeps the GPU.
 
 ## Developing the dashboard
 ```powershell
@@ -79,6 +86,11 @@ cd web; npm run build      # rebuild what `vision.py serve` serves
 - Page fetching only reaches public internet addresses (never localhost, your network,
   or `file://`), with size and time limits.
 - Source lists Vision writes without a real search are removed and flagged.
+- **Code:** the Coder only sees projects listed in `config.yaml`, works in its own copy on
+  a `vision/...` branch (never in your folder), and runs tests in Docker with no network.
+  If Docker is off, running anything on the PC needs your approval. It commits only when
+  the tests pass, as you (no AI credit lines). Pushing and pull requests happen only when
+  you click or ask, and it never merges.
 - Ollama and the dashboard listen on `127.0.0.1` only. Every step is logged in `logs/`.
 
 ## Notes

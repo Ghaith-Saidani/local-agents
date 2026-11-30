@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type Health } from "./api";
 import ApprovalsPage from "./pages/Approvals";
 import ChatPage from "./pages/Chat";
+import CodePage from "./pages/Code";
 import LibraryPage from "./pages/Library";
 import MemoryPage from "./pages/Memory";
 import NewsPage from "./pages/News";
 import UsagePage from "./pages/Usage";
 
-type Page = "chat" | "library" | "news" | "memory" | "approvals" | "usage";
+type Page = "chat" | "code" | "library" | "news" | "memory" | "approvals" | "usage";
 
 const NAV: { id: Page; label: string; icon: string }[] = [
   { id: "chat", label: "Chat", icon: "💬" },
+  { id: "code", label: "Code", icon: "🛠" },
   { id: "library", label: "Library", icon: "📚" },
   { id: "news", label: "News", icon: "📰" },
   { id: "memory", label: "Memory", icon: "🧠" },
@@ -71,6 +73,7 @@ export default function App() {
       </nav>
       <main className="main">
         {page === "chat" && <ChatPage user={health?.user ?? ""} cloudReady={cloudCount > 0} />}
+        {page === "code" && <CodePage cloudReady={cloudCount > 0} />}
         {page === "library" && <LibraryPage cloudReady={cloudCount > 0} />}
         {page === "news" && <NewsPage onRead={tick} />}
         {page === "memory" && <MemoryPage />}
