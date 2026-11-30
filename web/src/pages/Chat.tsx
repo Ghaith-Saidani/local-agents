@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, streamChat, type ChatEvent, type Conversation, type Message } from "../api";
+import RichText, { sourcesFromText } from "../components/RichText";
 import Steps from "../components/Steps";
 
 interface Props {
@@ -220,7 +221,9 @@ function MessageView({ m, steps }: { m: Message; steps?: ChatEvent[] }) {
     <div className="msg assistant">
       <div className="bubble">
         {steps && <Steps events={steps} />}
-        <div className="content">{m.content}</div>
+        <div className="content">
+          <RichText text={m.content} sources={sourcesFromText(m.content)} />
+        </div>
         <div className="msg-footer">
           {m.meta.models && m.meta.models.length > 0 && <span className="muted small">{m.meta.models.join(", ")}</span>}
           <span className="spacer" />

@@ -71,7 +71,44 @@ export interface UsageRow {
   last_used: string;
 }
 
-// Events streamed by /api/chat (see core/agent.py and core/orchestrator.py).
+export interface Source {
+  n: number;
+  title: string;
+  url: string;
+  date: string;
+}
+
+export interface ResearchItem {
+  id: string;
+  kind: "quick" | "deep" | "digest";
+  question: string;
+  title: string;
+  answer?: string; // only when fetched by id
+  sources: Source[];
+  watch_id: string | null;
+  seconds: number;
+  read: boolean;
+  created_at: string;
+  snippet?: string; // search results
+}
+
+export interface Watch {
+  id: string;
+  topic: string;
+  interval_hours: number;
+  enabled: boolean;
+  last_run: string | null;
+  created_at: string;
+}
+
+export type ResearchEvent =
+  | { type: "research"; stage: "plan"; queries: string[] }
+  | { type: "research"; stage: "search"; query: string; news: boolean; hits: number }
+  | { type: "research"; stage: "read"; url: string; title: string; ok: boolean }
+  | { type: "research"; stage: "section"; index: number; total: number; question: string }
+  | { type: "research"; stage: "write"; part: string };
+
+// Events streamed by /api/chat and /api/research (see core/agent.py, core/research.py).
 export type ChatEvent =
   | { type: "conversation"; id: string }
   | { type: "memories_used"; items: Pick<Memory, "id" | "kind" | "content">[] }
@@ -82,8 +119,10 @@ export type ChatEvent =
   | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
   | { type: "approval_decided"; id: string; status: string }
-  | { type: "answer"; message_id: string; content: string; models: string[] }
+  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean }
   | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
+  | ResearchEvent
+  | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -131,19 +170,47 @@ export const api = {
 
   approvals: (status?: string) => req<Approval[]>("GET", `/api/approvals${status ? `?status=${status}` : ""}`),
   decide: (id: string, approved: boolean) => req("POST", `/api/approvals/${id}`, { approved }),
+
+  library: (q?: string, kind?: string) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (kind) p.set("kind", kind);
+    return req<ResearchItem[]>("GET", `/api/library?${p}`);
+  },
+  libraryItem: (id: string) => req<ResearchItem>("GET", `/api/library/${id}`),
+  deleteResearch: (id: string) => req("DELETE", `/api/library/${id}`),
+
+  watches: () => req<{ watches: Watch[]; unread: number; running: string[] }>("GET", "/api/watches"),
+  addWatch: (topic: string, interval_hours: number) => req<Watch>("POST", "/api/watches", { topic, interval_hours }),
+  patchWatch: (id: string, patch: Partial<Pick<Watch, "topic" | "interval_hours" | "enabled">>) =>
+    req<Watch>("PATCH", `/api/watches/${id}`, patch),
+  deleteWatch: (id: string) => req("DELETE", `/api/watches/${id}`),
+  runWatch: (id: string) => req("POST", `/api/watches/${id}/run`),
 };
 
 /** Send a chat message and receive the run's events as they happen. */
-export async function streamChat(
+export function streamChat(
   body: { message: string; conversation_id?: string; allow_cloud?: boolean },
   onEvent: (e: ChatEvent) => void,
 ): Promise<void> {
-  const r = await fetch("/api/chat", {
+  return streamEvents("/api/chat", body, onEvent);
+}
+
+/** Run a web research (quick answer or deep report) and receive its events live. */
+export function streamResearch(
+  body: { question: string; deep: boolean; allow_cloud?: boolean },
+  onEvent: (e: ChatEvent) => void,
+): Promise<void> {
+  return streamEvents("/api/research", body, onEvent);
+}
+
+async function streamEvents(url: string, body: unknown, onEvent: (e: ChatEvent) => void): Promise<void> {
+  const r = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!r.ok || !r.body) throw new Error(`chat failed: ${r.status}`);
+  if (!r.ok || !r.body) throw new Error(`request failed: ${r.status}`);
   const reader = r.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

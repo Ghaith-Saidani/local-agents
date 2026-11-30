@@ -66,8 +66,11 @@ def gpu_used():
 
 
 def embeddings():
-    v = client.embed(model=cfg["models"]["embedding"], input=["hello"]).embeddings[0]
-    return f"vector size {len(v)}"
+    # same settings as Vision's memory: on the CPU, so the GPU stays free for chat
+    options = {"num_gpu": 0} if cfg["models"].get("embed_on_cpu", True) else None
+    t = time.perf_counter()
+    v = client.embed(model=cfg["models"]["embedding"], input=["hello"], options=options)
+    return f"vector size {len(v.embeddings[0])}, {1000 * (time.perf_counter() - t):.0f} ms"
 
 
 def tools_ok():
@@ -104,6 +107,28 @@ def unit_tests():
     return r.stdout.strip().splitlines()[-1]
 
 
+def web_search():
+    from core.web import WebClient
+
+    t = time.perf_counter()
+    hits = WebClient().search("Python programming language", n=3)
+    if not hits:
+        raise RuntimeError("no search backend returned results (offline or rate-limited?)")
+    return f"{len(hits)} results in {time.perf_counter() - t:.1f}s"
+
+
+def web_safety():
+    from core.web import BlockedURL, check_url
+
+    for url in ("http://127.0.0.1:11434/api/tags", "http://localhost:8765/", "file:///C:/"):
+        try:
+            check_url(url)
+        except BlockedURL:
+            continue
+        raise RuntimeError(f"{url} was NOT blocked")
+    return "local and file addresses blocked"
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -113,6 +138,8 @@ check("Model running on GPU", gpu_used)
 check("Embeddings", embeddings)
 check("Tools registered", tools_ok)
 check("Agent end-to-end (tool calling)", agent_end_to_end)
+check("Web search", web_search)
+check("Web safety (no local addresses)", web_safety)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

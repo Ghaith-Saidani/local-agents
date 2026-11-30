@@ -70,7 +70,12 @@ def _ollama_embedder() -> Callable[[list[str]], list[list[float]]]:
     cfg = load_config()
     client = ollama.Client(host=cfg["ollama"]["host"], timeout=cfg["ollama"]["timeout_seconds"])
     model = cfg["models"]["embedding"]
-    return lambda texts: [list(v) for v in client.embed(model=model, input=texts).embeddings]
+    # The embedding model is small: on the CPU it is as fast as on this GPU (~60 ms per
+    # query) and leaves all GPU memory to the chat model, which makes chat much faster.
+    options = {"num_gpu": 0} if cfg["models"].get("embed_on_cpu", True) else None
+    return lambda texts: [
+        list(v) for v in client.embed(model=model, input=texts, options=options).embeddings
+    ]
 
 
 class MemoryStore:
@@ -85,6 +90,7 @@ class MemoryStore:
         cfg = load_config()
         base = Path(base_dir) if base_dir else project_path(cfg["paths"]["memory_dir"])
         base.mkdir(parents=True, exist_ok=True)
+        self.base_dir = base
         self.dedupe_distance = (
             dedupe_distance if dedupe_distance is not None else cfg["memory"]["dedupe_distance"]
         )

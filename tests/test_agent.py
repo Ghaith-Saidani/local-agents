@@ -84,6 +84,7 @@ def test_orchestrator_memory_reflection_and_privacy(store):
         ]
     )
     vision = Vision(store, router=router)
+    vision.auto_route = False  # web routing is tested in test_research.py
     cid = store.create_conversation("hi")["id"]
     out = run(vision.handle(cid, "Salut, je construis Vision"))
     assert out["answer"] == "Bonjour Ghaith!"
@@ -100,6 +101,7 @@ def test_cloud_conversation_hides_personal_memory(store):
     router = FakeRouter([say("ok"), say('{"facts": []}')])
     router.cloud_available = lambda: True
     vision = Vision(store, router=router)
+    vision.auto_route = False  # web routing is tested in test_research.py
     cid = store.create_conversation("q", allow_cloud=True)["id"]
     run(vision.handle(cid, "question"))
     system = router.calls[0]["messages"][0]["content"]
@@ -111,6 +113,7 @@ def test_cloud_conversation_hides_personal_memory(store):
 def test_feedback_creates_lesson(store):
     router = FakeRouter([say('{"lesson": "Answer arithmetic carefully"}')])
     vision = Vision(store, router=router)
+    vision.auto_route = False  # web routing is tested in test_research.py
     cid = store.create_conversation("m")["id"]
     store.add_message(cid, "user", "2+2?")
     mid = store.add_message(cid, "assistant", "5")

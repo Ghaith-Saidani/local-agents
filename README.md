@@ -1,13 +1,16 @@
 # Vision
 
 A personal, local-first AI agent system: it runs on this PC with Ollama, remembers you,
-learns from your corrections, and asks before doing anything risky.
+learns from your corrections, researches the web with real sources, follows the news,
+and asks before doing anything risky.
 See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
-**Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅
+**Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
+Phase 2 (web researcher + news) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
-[Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md)
+[Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
+[Phase 2: web researcher and news](docs/reports/phase-2-researcher.md)
 
 ## Quick start
 ```powershell
@@ -16,13 +19,16 @@ python vision.py serve            # dashboard at http://127.0.0.1:8765
 ```
 Other commands:
 ```powershell
-python vision.py chat             # chat in the terminal
-python vision.py ask "question"   # one-off question
-python vision.py memory           # list what Vision remembers
+python vision.py chat                       # chat in the terminal
+python vision.py ask "question"             # one-off question
+python vision.py research "question"        # web research with sources (--deep for a report)
+python vision.py library ["search words"]   # list or search saved research
+python vision.py watch "AI agents"          # follow news on a topic (--hours 24)
+python vision.py news                       # check followed topics now
+python vision.py memory                     # list what Vision remembers
 python vision.py remember "The user prefers French" --pin
-python vision.py forget <id>
-python healthcheck.py             # check everything works
-python -m pytest -q tests         # offline tests (no Ollama needed)
+python healthcheck.py                       # check everything works (10 checks)
+python -m pytest -q                         # offline tests (no Ollama or internet needed)
 ```
 
 ## Free cloud models (optional)
@@ -33,26 +39,30 @@ personal memories are never sent; only lessons are.
 ## How it works
 | Part | File | What it does |
 |---|---|---|
-| Orchestrator | `core/orchestrator.py` | Loads memories, answers, delegates to specialists, reflects, learns from feedback |
+| Orchestrator | `core/orchestrator.py` | Loads memories, decides if the web is needed, answers, delegates, reflects, learns |
 | Agent loop | `core/agent.py` | Think → tool → result → repeat; streams every step; asks approval for risky tools |
 | Model router | `core/router.py` | Picks a model per task profile; local first, free cloud fallbacks, cooldown on rate limits |
 | Memory | `core/memory.py` | SQLite + embedding vectors: conversations, memories, feedback, approvals, usage |
+| Researcher | `core/research.py` | Plan → search → filter → read → rank → write with [n] citations; deep reports; news digests |
+| Web access | `core/web.py` | 5 search engines tried in turn, Wikipedia, safe page reader (public addresses only) |
+| Library | `core/library.py` | Saved research (full-text search) and topic watches |
 | Approvals | `core/approvals.py` | Permission tiers 0–3; tier 2+ waits for you (dashboard or terminal) |
 | Tools | `tools/` | Workspace files (sandboxed) and memory tools |
-| API | `server/app.py` | FastAPI + Server-Sent Events for live steps |
-| Dashboard | `web/` | React + Vite: chat, live steps, 👍/👎 teaching, memory editor, approvals, model usage |
+| API | `server/app.py` | FastAPI + Server-Sent Events for live steps; news scheduler |
+| Dashboard | `web/` | React + Vite: chat, Library, News, memory editor, approvals, model usage |
 
 ## Models (set in `config.yaml`)
 | Profile | Used for | Models (in order) |
 |---|---|---|
-| `fast` | memory reflection, lessons | local `qwen3:4b-instruct` |
-| `general` | chat with cloud off | local `qwen3:4b-instruct` |
-| `reason` | chat with cloud on | Gemini Flash → Groq Llama 70B → OpenRouter free → local |
+| `fast` | routing, planning, reflection, lessons | local `qwen3:4b-instruct` |
+| `general` | chat and research writing, cloud off | local `qwen3:4b-instruct` |
+| `reason` | chat and research writing, cloud on | Gemini Flash → Groq Llama 70B → OpenRouter free → local |
 | `deep` | hard problems (later phases) | Gemini Pro → Groq Qwen3 32B → local `qwen3:4b` (thinking) |
 | `code` | coding agent (phase 3) | Groq Qwen3 32B → Gemini Flash → OpenRouter coder → local |
 
-Measured on the GTX 1650: the fast model answers in about 2–15 s per step. The thinking
-model takes 30–90+ s per step, so it is reserved for `deep`.
+On the GTX 1650: chat steps take about 2–15 s, a quick web answer about 35–90 s,
+a deep report about 2–3 minutes. The embedding model runs on the CPU (~60 ms) so the
+chat model keeps the GPU.
 
 ## Developing the dashboard
 ```powershell
@@ -64,9 +74,14 @@ cd web; npm run build      # rebuild what `vision.py serve` serves
 - Agents only touch files inside `workspace/` (path escapes are blocked and tested).
 - Tools have tiers: 0 read, 1 workspace write, 2 change your things, 3 irreversible.
   Tier 2+ needs your approval; unanswered requests are denied after 5 minutes.
-- Ollama and the dashboard listen on `127.0.0.1` only.
-- Every model call, tool call and approval is logged in `logs/`.
+- **Web content is untrusted:** after research, any write action in that run needs your
+  approval, reflection ignores web text, and pages are fenced as data in every prompt.
+- Page fetching only reaches public internet addresses (never localhost, your network,
+  or `file://`), with size and time limits.
+- Source lists Vision writes without a real search are removed and flagged.
+- Ollama and the dashboard listen on `127.0.0.1` only. Every step is logged in `logs/`.
 
 ## Notes
 - ChromaDB was dropped: Windows Application Control blocks its `grpc` DLL. Memory
   vectors live in SQLite and are searched with NumPy, which is plenty for personal memory.
+- Your personal files are **not** indexed (your decision in Phase 2).

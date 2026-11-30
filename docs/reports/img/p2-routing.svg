@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 360" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="360" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">How a chat message reaches the web, safely</text>
+
+  <g font-size="13" text-anchor="middle">
+    <rect x="24" y="70" width="130" height="56" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="89" y="95" font-weight="600" fill="#111827">Your message</text>
+    <text x="89" y="113" font-size="11.5" fill="#4b5563">"Last F1 winner?"</text>
+
+    <rect x="196" y="70" width="170" height="56" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-dasharray="4 3"/>
+    <text x="281" y="94" font-weight="600" fill="#111827">Needs the web?</text>
+    <text x="281" y="112" font-size="11.5" fill="#4b5563">quick check in code (~2–6 s)</text>
+
+    <rect x="410" y="70" width="160" height="56" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="490" y="94" font-weight="600" fill="#111827">Research first</text>
+    <text x="490" y="112" font-size="11.5" fill="#4b5563">real pages, real sources</text>
+
+    <rect x="612" y="70" width="146" height="56" rx="8" fill="#3b6fe0"/>
+    <text x="685" y="94" font-weight="600" fill="#ffffff">Brain answers</text>
+    <text x="685" y="112" font-size="11.5" fill="#e0e7ff">from the result</text>
+
+    <rect x="196" y="170" width="170" height="56" rx="8" fill="#3b6fe0"/>
+    <text x="281" y="194" font-weight="600" fill="#ffffff">Brain answers</text>
+    <text x="281" y="212" font-size="11.5" fill="#e0e7ff">from what it knows</text>
+
+    <rect x="196" y="262" width="170" height="64" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="281" y="286" font-weight="600" fill="#111827">Invented sources?</text>
+    <text x="281" y="304" font-size="11.5" fill="#4b5563">a "Sources" list with links</text>
+    <text x="281" y="318" font-size="11.5" fill="#4b5563">is removed and flagged</text>
+
+    <rect x="410" y="170" width="348" height="156" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="584" y="196" font-weight="600" fill="#111827">Run marked "untrusted" (web text inside)</text>
+  </g>
+  <g font-size="12.5" fill="#374151">
+    <text x="426" y="222">• saving a memory or writing a file now needs</text>
+    <text x="438" y="240">your approval (a page could hide instructions)</text>
+    <text x="426" y="264">• reflection learns only from your message,</text>
+    <text x="438" y="282">never from web text</text>
+    <text x="426" y="306">• page fetching refuses localhost and private</text>
+    <text x="438" y="324">network addresses (Ollama, Vision, router)</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <line x1="154" y1="98" x2="194" y2="98"/>
+    <line x1="366" y1="98" x2="408" y2="98"/>
+    <line x1="570" y1="98" x2="610" y2="98"/>
+    <line x1="281" y1="126" x2="281" y2="168"/>
+    <line x1="281" y1="226" x2="281" y2="260"/>
+    <line x1="490" y1="126" x2="490" y2="168"/>
+  </g>
+  <g font-size="12" fill="#374151">
+    <text x="374" y="90">yes</text>
+    <text x="288" y="152">no</text>
+  </g>
+</svg>

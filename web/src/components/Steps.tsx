@@ -9,10 +9,17 @@ export default function Steps({ events, live = false }: { events: ChatEvent[]; l
   const models = events.filter((e) => e.type === "model");
   const seconds = models.reduce((s, e) => s + (e.type === "model" ? e.seconds : 0), 0);
 
+  const pagesRead = events.filter((e) => e.type === "research" && e.stage === "read" && e.ok).length;
+
   if (!live && visible.length === 0) return null;
   const summary = live
     ? "Working…"
-    : `${models.length} model call${models.length === 1 ? "" : "s"} · ${toolCalls} tool call${toolCalls === 1 ? "" : "s"} · ${seconds.toFixed(1)}s`;
+    : [
+        `${models.length} model call${models.length === 1 ? "" : "s"}`,
+        `${toolCalls} tool call${toolCalls === 1 ? "" : "s"}`,
+        ...(pagesRead ? [`🌐 ${pagesRead} page${pagesRead === 1 ? "" : "s"} read`] : []),
+        `${seconds.toFixed(1)}s`,
+      ].join(" · ");
 
   return (
     <div className="steps">
@@ -103,6 +110,31 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
           💾 Remembered: {e.items.map((m) => m.content).join(" · ")}
         </span>
       );
+    case "research":
+      switch (e.stage) {
+        case "plan":
+          return <span>🔎 Plan: {e.queries.map((q) => `“${q}”`).join(" · ")}</span>;
+        case "search":
+          return (
+            <span className={e.hits ? "" : "muted"}>
+              {e.news ? "📰" : "🔎"} {e.news ? "News" : "Search"} “{e.query}” → {e.hits} result{e.hits === 1 ? "" : "s"}
+            </span>
+          );
+        case "read":
+          return (
+            <span className={e.ok ? "" : "muted"}>
+              {e.ok ? "📄 Read" : "⤫ Skipped"}{" "}
+              <a href={e.url} target="_blank" rel="noopener noreferrer">{e.title || e.url}</a>
+            </span>
+          );
+        case "section":
+          return <span>📑 Section {e.index}/{e.total}: {e.question}</span>;
+        case "write":
+          return live && isLast ? <span className="pulse">✍ Writing the {e.part}…</span> : null;
+      }
+      return null;
+    case "research_saved":
+      return <span>📚 Saved to Library: {e.title} ({e.sources} source{e.sources === 1 ? "" : "s"})</span>;
     case "error":
       return <span className="error-text">⚠ {e.message}</span>;
     default:

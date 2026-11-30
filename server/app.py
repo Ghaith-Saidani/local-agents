@@ -1,7 +1,8 @@
 """Vision Core API. Run with:  python vision.py serve
 
-Chat replies stream as Server-Sent Events so the dashboard can show every
-agent step (model used, tool calls, approvals, memories) as it happens.
+Chat replies and research stream as Server-Sent Events so the dashboard can show
+every agent step (model used, tool calls, approvals, searches, pages read) live.
+A background scheduler checks topic watches and saves news digests.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from pydantic import BaseModel, Field
 from core import memory as mem
 from core.approvals import ApprovalManager
 from core.config import PROJECT_ROOT, load_config
+from core.library import Library
 from core.logger import log_event
 from core.memory import MemoryStore
 from core.orchestrator import Vision
@@ -36,14 +38,19 @@ async def lifespan(app: FastAPI):
     store.expire_stale_approvals()
     router = Router(on_usage=store.record_usage)
     approvals = ApprovalManager(store, cfg["safety"]["approval_timeout_seconds"])
+    library = Library()
     state.update(
         store=store,
         router=router,
         approvals=approvals,
-        vision=Vision(store, router, approvals),
+        library=library,
+        vision=Vision(store, router, approvals, library=library),
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
+    scheduler = asyncio.create_task(_news_scheduler())
     yield
+    scheduler.cancel()
+    library.close()
     store.close()
 
 
@@ -52,6 +59,10 @@ app = FastAPI(title="Vision", lifespan=lifespan)
 
 def _store() -> MemoryStore:
     return state["store"]
+
+
+def _library() -> Library:
+    return state["library"]
 
 
 def _spawn(coro) -> asyncio.Task:
@@ -93,6 +104,23 @@ class MemoryPatch(BaseModel):
 
 class Decision(BaseModel):
     approved: bool
+
+
+class ResearchIn(BaseModel):
+    question: str = Field(min_length=3)
+    deep: bool = False
+    allow_cloud: bool = False
+
+
+class WatchIn(BaseModel):
+    topic: str = Field(min_length=2)
+    interval_hours: float | None = Field(default=None, ge=1, le=24 * 30)
+
+
+class WatchPatch(BaseModel):
+    topic: str | None = None
+    interval_hours: float | None = Field(default=None, ge=1, le=24 * 30)
+    enabled: bool | None = None
 
 
 # ---------- status ----------
@@ -159,6 +187,15 @@ async def chat(body: ChatIn):
     else:
         cid = store.create_conversation(body.message, allow_cloud=body.allow_cloud)["id"]
 
+    return _stream_run(
+        lambda emit: state["vision"].handle(cid, body.message, emit),
+        first={"type": "conversation", "id": cid},
+    )
+
+
+def _stream_run(start, first: dict | None = None) -> StreamingResponse:
+    """Run `start(emit)` in the background and stream its events as SSE.
+    The run continues even if the browser disconnects."""
     queue: asyncio.Queue = asyncio.Queue()
 
     async def emit(event: dict) -> None:
@@ -166,17 +203,18 @@ async def chat(body: ChatIn):
 
     async def run() -> None:
         try:
-            await state["vision"].handle(cid, body.message, emit)
+            await start(emit)
         except Exception as e:
-            log_event("chat_error", error=repr(e))
+            log_event("run_error", error=repr(e))
             await queue.put({"type": "error", "message": f"{type(e).__name__}: {e}"})
         finally:
             await queue.put({"type": "done"})
 
-    _spawn(run())  # keeps running even if the browser disconnects
+    _spawn(run())
 
     async def stream():
-        yield _sse({"type": "conversation", "id": cid})
+        if first:
+            yield _sse(first)
         while True:
             event = await queue.get()
             yield _sse(event)
@@ -252,6 +290,121 @@ async def decide_approval(aid: str, body: Decision):
     if not state["approvals"].decide(aid, body.approved):
         raise HTTPException(409, "approval is not pending (already decided or expired)")
     return {"ok": True}
+
+
+# ---------- research library ----------
+@app.post("/api/research")
+async def research(body: ResearchIn):
+    async def start(emit):
+        rid, result = await state["vision"].run_research(
+            body.question, body.deep, emit, allow_cloud=body.allow_cloud
+        )
+        await emit(
+            {
+                "type": "research_saved",
+                "id": rid,
+                "title": result.title,
+                "kind": result.kind,
+                "sources": len(result.sources),
+            }
+        )
+
+    return _stream_run(start)
+
+
+@app.get("/api/library")
+async def library_list(q: str | None = None, kind: str | None = None):
+    lib = _library()
+    if q:
+        return await asyncio.to_thread(lib.search, q, 30)
+    return lib.recent(kind)
+
+
+@app.get("/api/library/{rid}")
+async def library_get(rid: str):
+    item = _library().get(rid)
+    if not item:
+        raise HTTPException(404, "research not found")
+    _library().mark_read(rid)
+    return item
+
+
+@app.delete("/api/library/{rid}")
+async def library_delete(rid: str):
+    if not _library().delete(rid):
+        raise HTTPException(404, "research not found")
+    return {"ok": True}
+
+
+# ---------- topic watches (news) ----------
+@app.get("/api/watches")
+async def list_watches():
+    return {
+        "watches": _library().list_watches(),
+        "unread": _library().unread_count(),
+        "running": sorted(_running_watches),
+    }
+
+
+@app.post("/api/watches")
+async def add_watch(body: WatchIn):
+    hours = body.interval_hours or load_config()["news"]["default_interval_hours"]
+    return _library().add_watch(body.topic, hours)
+
+
+@app.patch("/api/watches/{wid}")
+async def patch_watch(wid: str, body: WatchPatch):
+    w = _library().update_watch(
+        wid, topic=body.topic, interval_hours=body.interval_hours, enabled=body.enabled
+    )
+    if not w:
+        raise HTTPException(404, "watch not found")
+    return w
+
+
+@app.delete("/api/watches/{wid}")
+async def delete_watch(wid: str):
+    if not _library().delete_watch(wid):
+        raise HTTPException(404, "watch not found")
+    return {"ok": True}
+
+
+@app.post("/api/watches/{wid}/run")
+async def run_watch_now(wid: str):
+    w = _library().get_watch(wid)
+    if not w:
+        raise HTTPException(404, "watch not found")
+    if wid in _running_watches:
+        raise HTTPException(409, "this watch is already running")
+    _running_watches.add(wid)  # claim it now so the scheduler can't start it twice
+    _spawn(_run_watch(w))
+    return {"ok": True}
+
+
+_running_watches: set[str] = set()
+
+
+async def _run_watch(watch: dict) -> None:
+    _running_watches.add(watch["id"])
+    try:
+        await state["vision"].run_watch(watch)
+    except Exception as e:
+        log_event("watch_error", topic=watch["topic"], error=repr(e))
+    finally:
+        _running_watches.discard(watch["id"])
+
+
+async def _news_scheduler() -> None:
+    """Every minute: run topic watches that are due, one at a time."""
+    every = load_config()["news"]["check_every_seconds"]
+    while True:
+        try:
+            for w in await asyncio.to_thread(_library().due_watches):
+                if w["id"] not in _running_watches:
+                    await _run_watch(w)
+        except Exception as e:  # the scheduler must never die
+            log_event("scheduler_error", error=repr(e))
+        await asyncio.sleep(every)
 
 
 # ---------- dashboard ----------
