@@ -146,10 +146,14 @@ class OllamaProvider:
     def available(self) -> bool:
         return True
 
-    async def chat(self, model, messages, tools, json_schema, temperature) -> ChatResult:
+    async def chat(
+        self, model, messages, tools, json_schema, temperature, max_tokens=None
+    ) -> ChatResult:
         options = {"temperature": temperature}
         if self.num_ctx:
             options["num_ctx"] = self.num_ctx
+        if max_tokens:
+            options["num_predict"] = max_tokens
         # Thinking models get think=True so their reasoning is returned separately
         # instead of leaking into the answer; other models must not receive `think`.
         extra = {"think": True} if model in self.thinking_models else {}
@@ -193,8 +197,12 @@ class OpenAICompatibleProvider:
     def available(self) -> bool:
         return bool(self.key)
 
-    async def chat(self, model, messages, tools, json_schema, temperature) -> ChatResult:
+    async def chat(
+        self, model, messages, tools, json_schema, temperature, max_tokens=None
+    ) -> ChatResult:
         body = {"model": model, "messages": to_openai(messages), "temperature": temperature}
+        if max_tokens:
+            body["max_tokens"] = max_tokens
         if tools:
             body["tools"] = tools
         if json_schema:
@@ -298,6 +306,7 @@ class Router:
         allow_cloud: bool = False,
         json_schema: dict | None = None,
         temperature: float | None = None,
+        max_tokens: int | None = None,
     ) -> ChatResult:
         cands = self.candidates(profile, allow_cloud)
         if not cands:
@@ -309,7 +318,7 @@ class Router:
             for _ in range(attempts):
                 start = time.perf_counter()
                 try:
-                    res = await provider.chat(model, messages, tools, json_schema, temp)
+                    res = await provider.chat(model, messages, tools, json_schema, temp, max_tokens)
                 except ProviderError as e:
                     secs = round(time.perf_counter() - start, 2)
                     errors.append(f"{provider.name}/{model}: {e}")

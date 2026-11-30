@@ -1,11 +1,16 @@
 """Vision command-line interface.
 
-python vision.py serve                 start the dashboard + API (http://127.0.0.1:8765)
-python vision.py ask "message"         one-off question in the terminal
-python vision.py chat                  interactive chat in the terminal
-python vision.py memory [--kind K]     list memories
-python vision.py remember "fact"       add a memory yourself
-python vision.py forget <id>           delete a memory
+python vision.py serve                      start the dashboard + API (http://127.0.0.1:8765)
+python vision.py ask "message"              one-off question in the terminal
+python vision.py chat                       interactive chat in the terminal
+python vision.py research "question"        web research with sources (--deep for a report)
+python vision.py library ["search words"]   list or search saved research
+python vision.py watch "topic"              follow news on a topic (--hours 24)
+python vision.py news                       list topic watches and check them now
+python vision.py unwatch <id>               stop following a topic
+python vision.py memory [--kind K]          list memories
+python vision.py remember "fact"            add a memory yourself
+python vision.py forget <id>                delete a memory
 """
 
 from __future__ import annotations
@@ -19,6 +24,8 @@ from core.config import load_config
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+
+KINDS = ["profile", "episode", "lesson", "skill"]
 
 
 def _cli_setup():
@@ -43,11 +50,38 @@ async def _print_event(ev: dict) -> None:
     elif t == "memories_saved":
         for m in ev["items"]:
             print(f"  · remembered [{m['kind']}] {m['content']}")
+    elif t == "research":
+        stage = ev["stage"]
+        if stage == "plan":
+            print(f"  · plan: {' | '.join(ev['queries'])}")
+        elif stage == "search":
+            print(f"  · {'news' if ev['news'] else 'search'}: {ev['query']} ({ev['hits']} hits)")
+        elif stage == "read":
+            print(f"  · {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
+        elif stage == "section":
+            print(f"  · section {ev['index']}/{ev['total']}: {ev['question']}")
 
 
 async def _ask(vision, cid: str, text: str) -> None:
     result = await vision.handle(cid, text, _print_event)
     print(f"\nVision: {result['answer']}\n")
+
+
+def _research(vision, question: str, deep: bool, cloud: bool) -> None:
+    rid, result = asyncio.run(vision.run_research(question, deep, _print_event, cloud))
+    print(f"\n{result.as_text()}\n\n(saved to library: {rid}, {result.seconds}s)")
+
+
+def _news(vision) -> None:
+    watches = vision.library.list_watches()
+    if not watches:
+        print('No topics followed yet. Add one with: python vision.py watch "topic"')
+        return
+    for w in watches:
+        print(f"\n== {w['topic']} ({w['id']}, every {w['interval_hours']:g} h) ==")
+        rid = asyncio.run(vision.run_watch(w, _print_event))
+        item = vision.library.get(rid) if rid else None
+        print(item["answer"] if item else "Nothing new since last check.")
 
 
 def main() -> None:
@@ -60,11 +94,23 @@ def main() -> None:
     a.add_argument("--cloud", action="store_true", help="allow free cloud models")
     c = sub.add_parser("chat", help="interactive terminal chat")
     c.add_argument("--cloud", action="store_true", help="allow free cloud models")
+    rs = sub.add_parser("research", help="web research with sources")
+    rs.add_argument("question")
+    rs.add_argument("--deep", action="store_true", help="full report (a few minutes)")
+    rs.add_argument("--cloud", action="store_true", help="allow free cloud models")
+    lb = sub.add_parser("library", help="list or search saved research")
+    lb.add_argument("query", nargs="?")
+    w = sub.add_parser("watch", help="follow news on a topic")
+    w.add_argument("topic")
+    w.add_argument("--hours", type=float, help="check interval (default from config)")
+    sub.add_parser("news", help="check followed topics now")
+    uw = sub.add_parser("unwatch", help="stop following a topic")
+    uw.add_argument("id")
     m = sub.add_parser("memory", help="list memories")
-    m.add_argument("--kind", choices=["profile", "episode", "lesson", "skill"])
+    m.add_argument("--kind", choices=KINDS)
     r = sub.add_parser("remember", help="add a memory")
     r.add_argument("fact")
-    r.add_argument("--kind", default="profile", choices=["profile", "episode", "lesson", "skill"])
+    r.add_argument("--kind", default="profile", choices=KINDS)
     r.add_argument("--pin", action="store_true", help="always include it")
     f = sub.add_parser("forget", help="delete a memory")
     f.add_argument("id")
@@ -79,6 +125,7 @@ def main() -> None:
         return
 
     store, vision = _cli_setup()
+    lib = vision.library
     if args.cmd == "ask":
         cid = store.create_conversation(args.message, allow_cloud=args.cloud)["id"]
         asyncio.run(_ask(vision, cid, args.message))
@@ -92,6 +139,20 @@ def main() -> None:
 
         with contextlib.suppress(KeyboardInterrupt, EOFError):
             asyncio.run(loop())
+    elif args.cmd == "research":
+        _research(vision, args.question, args.deep, args.cloud)
+    elif args.cmd == "library":
+        items = lib.search(args.query) if args.query else lib.recent(limit=30)
+        for it in items:
+            print(f"{it['id']}  {it['created_at'][:16]}  [{it['kind']:6}] {it['title'][:70]}")
+    elif args.cmd == "watch":
+        hours = args.hours or load_config()["news"]["default_interval_hours"]
+        wt = lib.add_watch(args.topic, hours)
+        print(f"Following '{wt['topic']}' every {hours:g} h (id {wt['id']}).")
+    elif args.cmd == "news":
+        _news(vision)
+    elif args.cmd == "unwatch":
+        print("Stopped." if lib.delete_watch(args.id) else "No watch with that id.")
     elif args.cmd == "memory":
         for item in store.list_memories(args.kind):
             pin = "*" if item["pinned"] else " "

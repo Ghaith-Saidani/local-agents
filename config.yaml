@@ -13,6 +13,7 @@ ollama:
 models:
   default: qwen3:4b-instruct     # main local model: fast, no thinking, good tool calling
   embedding: nomic-embed-text    # memory / document search (always local)
+  embed_on_cpu: true             # ~60 ms per query on CPU; keeps the GPU free for chat
   thinking:                      # models that always reason before answering; their reasoning
     - qwen3:4b                   # is kept OUT of the answer (slow: use only for deep tasks)
 
@@ -78,6 +79,32 @@ safety:
   workspace_dir: workspace       # the ONLY folder agents may write to
   approval_tier: 2               # tools at this tier or above need your approval
   approval_timeout_seconds: 300  # unanswered approvals are denied after this
+
+research:
+  auto_route: true               # decide in code if a chat message needs the web (the small
+                                 # model alone often skips research and invents answers)
+  pages_quick: 4                 # pages read for a quick answer
+  subquestions_deep: 4           # sub-questions planned for a deep report
+  pages_per_subquestion: 3
+  chunks_per_answer: 4           # best passages given to the model; fewer = much faster on
+                                 # this GPU (2.3k-token prompt: ~60 s, ~1k tokens: ~20 s)
+  chunk_chars: 900
+  answer_max_tokens: 450         # cap on answer length (sections and digests too)
+  search_pause_seconds: 1.0      # search engines return nothing to parallel bursts
+  search_backends:               # tried in order until one returns results (no keys needed);
+    - yahoo                      # each one alone answered only 0-2 of 3 test queries
+    - duckduckgo
+    - google
+    - bing
+    - brave
+  fetch_timeout_seconds: 15
+  max_page_bytes: 3000000        # pages bigger than ~3 MB are cut
+  user_agent: "VisionResearch/0.1 (personal local assistant)"
+
+news:
+  check_every_seconds: 60        # how often the scheduler looks for due topic watches
+  default_interval_hours: 24
+  articles_per_digest: 6
 
 server:
   host: 127.0.0.1                # local only

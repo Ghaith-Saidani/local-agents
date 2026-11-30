@@ -10,7 +10,7 @@ import asyncio
 import inspect
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .config import load_config
@@ -34,6 +34,9 @@ class RunContext:
     conversation_id: str | None = None
     allow_cloud: bool = False  # may this run use cloud models?
     depth: int = 0  # delegation depth (orchestrator = 0)
+    # Shared by the whole run, including delegated agents (dataclasses.replace keeps the
+    # same dict). "untrusted" is set once web content has entered the run.
+    flags: dict = field(default_factory=dict)
 
 
 class Agent:
@@ -61,13 +64,18 @@ class Agent:
         if t is None:
             return f"ERROR: unknown tool '{name}'. Available: {list(self.tools)}"
         args = {k: v for k, v in args.items() if k != "ctx"}
-        if t.tier >= self.approval_tier:
+        tier = t.tier
+        if ctx.flags.get("untrusted") and tier >= 1:
+            # Web text could contain injected instructions: after reading the web,
+            # every write action in this run needs the user's explicit OK.
+            tier = max(tier, self.approval_tier)
+        if tier >= self.approval_tier:
             if ctx.approvals is None:
                 return "ERROR: this action needs the user's approval, but no approver is available."
             ok = await ctx.approvals.request(
                 tool=name,
                 args=args,
-                tier=t.tier,
+                tier=tier,
                 agent=self.name,
                 conversation_id=ctx.conversation_id,
                 emit=ctx.emit,

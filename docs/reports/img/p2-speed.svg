@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="760" height="270" rx="10" fill="#ffffff"/>
+  <text x="30" y="34" font-size="18" font-weight="600" fill="#111827">Quick answer time: "What is new in Qt 6.10?"</text>
+  <text x="30" y="56" font-size="13" fill="#6b7280">Same question, same PC. Shorter is better.</text>
+
+  <!-- scale: 0..120 s over x 250..690 (3.667 px per s) -->
+  <g stroke="#e5e7eb">
+    <line x1="250" y1="72" x2="250" y2="225" stroke="#9ca3af"/>
+    <line x1="433" y1="72" x2="433" y2="225"/>
+    <line x1="617" y1="72" x2="617" y2="225"/>
+  </g>
+  <g font-size="11.5" fill="#6b7280" text-anchor="middle">
+    <text x="250" y="243">0 s</text><text x="433" y="243">50 s</text><text x="617" y="243">100 s</text>
+  </g>
+  <g font-size="13" fill="#111827">
+    <text x="30" y="95">First version</text>
+    <text x="30" y="111" font-size="11.5" fill="#6b7280">6 long passages, GPU shared</text>
+    <rect x="250" y="84" width="381" height="24" rx="4" fill="#9ca3af"/>
+    <text x="639" y="101">104 s</text>
+
+    <text x="30" y="149">Smaller prompt</text>
+    <text x="30" y="165" font-size="11.5" fill="#6b7280">4 short passages, capped answer</text>
+    <rect x="250" y="138" width="158" height="24" rx="4" fill="#9ca3af"/>
+    <text x="416" y="155">43 s</text>
+
+    <text x="30" y="203" font-weight="600">Final</text>
+    <text x="30" y="219" font-size="11.5" fill="#6b7280">+ embeddings on CPU, GPU free</text>
+    <rect x="250" y="192" width="147" height="24" rx="4" fill="#3b6fe0"/>
+    <text x="405" y="209" font-weight="600">~40–55 s typical</text>
+  </g>
+</svg>

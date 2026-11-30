@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="300" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">The research pipeline (quick answer)</text>
+  <text x="24" y="56" font-size="13" fill="#6b7280">Steps run in code; the model is only used where language is needed (purple).</text>
+
+  <g font-size="12" fill="#4b5563">
+    <g>
+      <rect x="20" y="80" width="112" height="150" rx="8" fill="#ede9fe" stroke="#c4b5fd"/>
+      <text x="32" y="105" font-size="14" font-weight="600" fill="#111827">1 · Plan</text>
+      <text x="32" y="128">model writes 1–3</text><text x="32" y="144">short queries,</text><text x="32" y="160">adds the year for</text><text x="32" y="176">"latest" questions</text>
+    </g>
+    <g>
+      <rect x="146" y="80" width="112" height="150" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+      <text x="158" y="105" font-size="14" font-weight="600" fill="#111827">2 · Search</text>
+      <text x="158" y="128">one query at a</text><text x="158" y="144">time; 5 engines</text><text x="158" y="160">tried in turn;</text><text x="158" y="176">+ Wikipedia</text>
+    </g>
+    <g>
+      <rect x="272" y="80" width="112" height="150" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+      <text x="284" y="105" font-size="14" font-weight="600" fill="#111827">3 · Filter</text>
+      <text x="284" y="128">drop duplicates,</text><text x="284" y="144">video/social sites</text><text x="284" y="160">and results that</text><text x="284" y="176">don't match</text>
+    </g>
+    <g>
+      <rect x="398" y="80" width="112" height="150" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+      <text x="410" y="105" font-size="14" font-weight="600" fill="#111827">4 · Read</text>
+      <text x="410" y="128">fetch ~4 pages</text><text x="410" y="144">safely (public</text><text x="410" y="160">addresses only),</text><text x="410" y="176">keep main text</text>
+    </g>
+    <g>
+      <rect x="524" y="80" width="112" height="150" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+      <text x="536" y="105" font-size="14" font-weight="600" fill="#111827">5 · Rank</text>
+      <text x="536" y="128">cut into passages;</text><text x="536" y="144">keyword score</text><text x="536" y="160">(BM25) keeps the</text><text x="536" y="176">best 4</text>
+    </g>
+    <g>
+      <rect x="650" y="80" width="112" height="150" rx="8" fill="#ede9fe" stroke="#c4b5fd"/>
+      <text x="662" y="105" font-size="14" font-weight="600" fill="#111827">6 · Write</text>
+      <text x="662" y="128">answer in your</text><text x="662" y="144">language with</text><text x="662" y="160">[n] citations;</text><text x="662" y="176">saved to Library</text>
+    </g>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="133" y1="155" x2="144" y2="155"/>
+    <line x1="259" y1="155" x2="270" y2="155"/>
+    <line x1="385" y1="155" x2="396" y2="155"/>
+    <line x1="511" y1="155" x2="522" y2="155"/>
+    <line x1="637" y1="155" x2="648" y2="155"/>
+  </g>
+  <text x="24" y="270" font-size="12.5" fill="#374151">Deep report: the plan makes 4 sub-questions → steps 2–6 run for each → a final summary of key findings.</text>
+  <text x="24" y="288" font-size="12.5" fill="#374151">News digest: news search → only articles not seen before → 3–6 cited bullets + "Why it matters".</text>
+</svg>

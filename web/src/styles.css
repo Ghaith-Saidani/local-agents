@@ -105,6 +105,10 @@ textarea { resize: vertical; }
   display: flex; flex-direction: column; gap: 4px; }
 .step:empty { display: none; }
 .result { display: block; white-space: pre-wrap; word-break: break-word; }
+.step a { color: var(--accent); text-decoration: none; }
+.step a:hover { text-decoration: underline; }
+.rich h3, .report h3, .report h4 { text-transform: none; letter-spacing: 0; color: var(--text); }
+.rich h4 { color: var(--accent); }
 .reasoning { max-height: 200px; }
 .pulse { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .4; } }
@@ -125,6 +129,41 @@ textarea { resize: vertical; }
 .grow { flex: 1; }
 .kind { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--panel-2); min-width: 64px; text-align: center; }
 .kind-profile { color: #7c9cff; } .kind-episode { color: #c084fc; } .kind-lesson { color: #fbbf24; } .kind-skill { color: #4ade80; }
+
+/* rich text (answers, reports) */
+.rich { line-height: 1.55; }
+.rich h3 { font-size: 17px; margin: 6px 0 8px; }
+.rich h4 { font-size: 14.5px; margin: 14px 0 6px; color: var(--accent); }
+.rich .bullet { padding-left: 4px; margin: 3px 0; }
+.rich .gap { height: 8px; }
+.rich a { color: var(--accent); text-decoration: none; }
+.rich a:hover { text-decoration: underline; }
+.cite { font-size: 11.5px; vertical-align: super; padding: 0 1px; color: var(--accent); }
+.content .rich { white-space: normal; }
+
+/* library & news */
+.page.wide { max-width: 1400px; }
+.research-box { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 18px; }
+.research-box textarea { width: 100%; }
+.library-layout { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 18px; align-items: start; }
+.library-list { display: flex; flex-direction: column; gap: 6px; }
+.library-list .toolbar { margin: 0 0 6px; }
+.library-list .search { width: 100%; }
+.lib-item { cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.lib-item:hover, .lib-item.active { border-color: var(--accent); }
+.lib-item.unread b::after { content: " •"; color: var(--accent); }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-view { position: sticky; top: 0; }
+.report { padding: 18px 22px; max-height: calc(100vh - 80px); overflow: auto; }
+.report h4 { margin-top: 18px; }
+.sources { padding-left: 22px; margin: 6px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.sources a { color: var(--accent); text-decoration: none; }
+.kind-quick { color: #7c9cff; } .kind-deep { color: #c084fc; } .kind-digest { color: #fbbf24; }
+.digest { margin-bottom: 8px; }
+.digest-body { margin-top: 10px; }
+.clickable { cursor: pointer; }
+.badge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.memory.disabled { opacity: .55; }
 
 /* approvals & usage */
 .approval { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 8px; }
