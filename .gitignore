@@ -8,3 +8,8 @@ memory/*
 !memory/.gitkeep
 workspace/*
 !workspace/.gitkeep
+
+.env
+web/node_modules/
+web/dist/
+.claude/

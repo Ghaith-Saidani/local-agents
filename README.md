@@ -1,53 +1,72 @@
-# Local Agents
+# Vision
 
-A local AI agent system running entirely on this PC with Ollama. No cloud, no API keys.
+A personal, local-first AI agent system: it runs on this PC with Ollama, remembers you,
+learns from your corrections, and asks before doing anything risky.
+See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
-## Hardware notes
-- GPU: GTX 1650 (4 GB VRAM). Models up to ~4B fit fully on the GPU; 7–8B models
-  partly spill to RAM and run slower. Avoid models above ~14B.
-- RAM: 24 GB.
+**Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅
 
-## Layout
-| Path | Purpose |
-|---|---|
-| `config.yaml` | Models, Ollama address, step limits, safety switches |
-| `core/llm.py` | Ollama client with retries + logging |
-| `core/tools.py` | `@tool` decorator: turns a Python function into a tool the model can call |
-| `core/agent.py` | The agent loop (think → tool → result → repeat, capped at `max_steps`) |
-| `core/safety.py` | Workspace sandbox + confirmation for dangerous tools |
-| `tools/` | Built-in tools (files so far) |
-| `agents/` | One file per agent |
-| `workspace/` | The only folder agents can write to |
-| `logs/` | One JSON-lines file per day with every model and tool call |
-| `memory/` | Local vector database (later) |
+**Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
+[Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md)
 
-## Everyday commands
+## Quick start
 ```powershell
-.\.venv\Scripts\Activate.ps1        # activate the Python environment
-python healthcheck.py               # verify everything works
-python -m pytest -q tests           # offline tests only
-ollama list                         # installed models
-ollama ps                           # loaded models and GPU/CPU split
+.\.venv\Scripts\Activate.ps1
+python vision.py serve            # dashboard at http://127.0.0.1:8765
+```
+Other commands:
+```powershell
+python vision.py chat             # chat in the terminal
+python vision.py ask "question"   # one-off question
+python vision.py memory           # list what Vision remembers
+python vision.py remember "The user prefers French" --pin
+python vision.py forget <id>
+python healthcheck.py             # check everything works
+python -m pytest -q tests         # offline tests (no Ollama needed)
 ```
 
-## Adding a tool
-```python
-# tools/math_tools.py   (then import it in tools/__init__.py)
-from core.tools import tool
+## Free cloud models (optional)
+Copy `.env.example` to `.env` and add any keys you have (Gemini, Groq, OpenRouter).
+Cloud is only used in conversations where you switch **☁ Cloud** on, and your
+personal memories are never sent; only lessons are.
 
-@tool
-def add(a: int, b: int) -> int:
-    """Add two numbers."""
-    return a + b
+## How it works
+| Part | File | What it does |
+|---|---|---|
+| Orchestrator | `core/orchestrator.py` | Loads memories, answers, delegates to specialists, reflects, learns from feedback |
+| Agent loop | `core/agent.py` | Think → tool → result → repeat; streams every step; asks approval for risky tools |
+| Model router | `core/router.py` | Picks a model per task profile; local first, free cloud fallbacks, cooldown on rate limits |
+| Memory | `core/memory.py` | SQLite + embedding vectors: conversations, memories, feedback, approvals, usage |
+| Approvals | `core/approvals.py` | Permission tiers 0–3; tier 2+ waits for you (dashboard or terminal) |
+| Tools | `tools/` | Workspace files (sandboxed) and memory tools |
+| API | `server/app.py` | FastAPI + Server-Sent Events for live steps |
+| Dashboard | `web/` | React + Vite: chat, live steps, 👍/👎 teaching, memory editor, approvals, model usage |
 
-@tool(dangerous=True)          # asks you before running
-def delete_file(path: str) -> str:
-    """Delete a file from the workspace."""
-    ...
+## Models (set in `config.yaml`)
+| Profile | Used for | Models (in order) |
+|---|---|---|
+| `fast` | memory reflection, lessons | local `qwen3:4b-instruct` |
+| `general` | chat with cloud off | local `qwen3:4b-instruct` |
+| `reason` | chat with cloud on | Gemini Flash → Groq Llama 70B → OpenRouter free → local |
+| `deep` | hard problems (later phases) | Gemini Pro → Groq Qwen3 32B → local `qwen3:4b` (thinking) |
+| `code` | coding agent (phase 3) | Groq Qwen3 32B → Gemini Flash → OpenRouter coder → local |
+
+Measured on the GTX 1650: the fast model answers in about 2–15 s per step. The thinking
+model takes 30–90+ s per step, so it is reserved for `deep`.
+
+## Developing the dashboard
+```powershell
+cd web; npm run dev        # hot-reload UI at http://localhost:5173 (needs `vision.py serve` running)
+cd web; npm run build      # rebuild what `vision.py serve` serves
 ```
 
 ## Safety rules
-- Agents can only read and write inside `workspace/` (path escapes are blocked and tested).
-- Tools marked `dangerous=True` require a typed "y" before running.
-- Ollama listens on `127.0.0.1` only.
-- Every step stops after `agent.max_steps`.
+- Agents only touch files inside `workspace/` (path escapes are blocked and tested).
+- Tools have tiers: 0 read, 1 workspace write, 2 change your things, 3 irreversible.
+  Tier 2+ needs your approval; unanswered requests are denied after 5 minutes.
+- Ollama and the dashboard listen on `127.0.0.1` only.
+- Every model call, tool call and approval is logged in `logs/`.
+
+## Notes
+- ChromaDB was dropped: Windows Application Control blocks its `grpc` DLL. Memory
+  vectors live in SQLite and are searched with NumPy, which is plenty for personal memory.

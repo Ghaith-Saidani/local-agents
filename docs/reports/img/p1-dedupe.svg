@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="760" height="300" rx="10" fill="#ffffff"/>
+  <text x="30" y="34" font-size="18" font-weight="600" fill="#111827">How far apart are two memories? (meaning distance)</text>
+  <text x="30" y="56" font-size="13" fill="#6b7280">Compared with "The user is a software engineering student who codes in Qt/QML and Python".</text>
+
+  <!-- scale: x0=330 is 0, 0.5 -> 330+400 = 730 ; 800 px per 1.0 -->
+  <g stroke="#e5e7eb">
+    <line x1="330" y1="75" x2="330" y2="250" stroke="#9ca3af"/>
+    <line x1="490" y1="75" x2="490" y2="250"/>
+    <line x1="650" y1="75" x2="650" y2="250"/>
+  </g>
+  <g font-size="11.5" fill="#6b7280" text-anchor="middle">
+    <text x="330" y="268">0 (identical)</text><text x="490" y="268">0.2</text><text x="650" y="268">0.4</text>
+  </g>
+
+  <g font-size="13" fill="#111827">
+    <text x="30" y="98">Same fact, reworded</text>
+    <rect x="330" y="84" width="120" height="20" rx="4" fill="#3b6fe0"/>
+    <text x="484" y="99">0.15 → duplicate, not saved</text>
+
+    <text x="30" y="138">Different fact (Qt exam soon)</text>
+    <rect x="330" y="124" width="176" height="20" rx="4" fill="#9ca3af"/>
+    <text x="514" y="139">0.22 → kept</text>
+
+    <text x="30" y="178">Same fact, written in French</text>
+    <rect x="330" y="164" width="200" height="20" rx="4" fill="#9ca3af"/>
+    <text x="538" y="179">0.25 → solved: all in English</text>
+
+    <text x="30" y="218">Unrelated fact (lives in Tunis)</text>
+    <rect x="330" y="204" width="320" height="20" rx="4" fill="#9ca3af"/>
+    <text x="658" y="219">0.40 → kept</text>
+  </g>
+
+  <!-- threshold 0.18 -> 330 + 144 = 474 -->
+  <line x1="474" y1="72" x2="474" y2="250" stroke="#dc2626" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="478" y="288" font-size="12" fill="#dc2626">duplicate threshold = 0.18</text>
+</svg>

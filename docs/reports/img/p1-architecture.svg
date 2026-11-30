@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 480" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="760" height="480" rx="10" fill="#ffffff"/>
+  <text x="30" y="32" font-size="18" font-weight="600" fill="#111827">Phase 1 architecture</text>
+
+  <g font-size="13.5" text-anchor="middle">
+    <!-- interfaces -->
+    <rect x="30" y="52" width="210" height="48" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="135" y="74" font-weight="600" fill="#111827">Web dashboard</text>
+    <text x="135" y="91" font-size="11.5" fill="#4b5563">React + Vite</text>
+    <rect x="270" y="52" width="210" height="48" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="375" y="74" font-weight="600" fill="#111827">Terminal</text>
+    <text x="375" y="91" font-size="11.5" fill="#4b5563">vision.py chat / ask / memory</text>
+    <rect x="510" y="52" width="220" height="48" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-dasharray="4 3"/>
+    <text x="620" y="74" fill="#6b7280">Later: phone · voice</text>
+    <text x="620" y="91" font-size="11.5" fill="#9ca3af">phase 5</text>
+
+    <!-- api -->
+    <rect x="30" y="130" width="700" height="44" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="380" y="157" font-weight="600" fill="#111827">Vision Core API — FastAPI on 127.0.0.1:8765 · streams every step live</text>
+
+    <!-- middle row -->
+    <rect x="30" y="210" width="190" height="64" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="125" y="236" font-weight="600" fill="#111827">Memory</text>
+    <text x="125" y="255" font-size="11.5" fill="#4b5563">SQLite + meaning vectors</text>
+    <text x="125" y="269" font-size="11.5" fill="#4b5563">profile · episode · lesson</text>
+
+    <rect x="250" y="210" width="260" height="64" rx="8" fill="#3b6fe0"/>
+    <text x="380" y="236" font-weight="600" fill="#ffffff">Vision — the orchestrator</text>
+    <text x="380" y="257" font-size="12" fill="#e0e7ff">recall · answer · delegate · reflect</text>
+
+    <rect x="540" y="210" width="190" height="64" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="635" y="236" font-weight="600" fill="#111827">Approvals</text>
+    <text x="635" y="255" font-size="11.5" fill="#4b5563">risky actions (tier 2+)</text>
+    <text x="635" y="269" font-size="11.5" fill="#4b5563">wait for your OK</text>
+
+    <!-- specialist -->
+    <rect x="250" y="310" width="260" height="52" rx="8" fill="#eef2ff" stroke="#c7d2fe"/>
+    <text x="380" y="333" font-weight="600" fill="#111827">Workspace agent (specialist)</text>
+    <text x="380" y="351" font-size="11.5" fill="#4b5563">list · read · write · delete files in workspace/</text>
+
+    <!-- router row -->
+    <rect x="250" y="400" width="260" height="56" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="380" y="424" font-weight="600" fill="#111827">Model router</text>
+    <text x="380" y="443" font-size="11.5" fill="#4b5563">picks a model for each task</text>
+
+    <rect x="30" y="400" width="190" height="56" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="125" y="424" font-weight="600" fill="#111827">Local (default)</text>
+    <text x="125" y="443" font-size="11.5" fill="#4b5563">Ollama · qwen3:4b-instruct</text>
+
+    <rect x="540" y="400" width="190" height="56" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-dasharray="4 3"/>
+    <text x="635" y="424" font-weight="600" fill="#374151">Free cloud (optional)</text>
+    <text x="635" y="443" font-size="11.5" fill="#6b7280">Gemini · Groq · OpenRouter</text>
+  </g>
+
+  <g stroke="#4b5563" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <line x1="135" y1="100" x2="135" y2="128"/>
+    <line x1="375" y1="100" x2="375" y2="128"/>
+    <line x1="380" y1="174" x2="380" y2="208"/>
+    <line x1="248" y1="242" x2="222" y2="242" marker-start="url(#a)"/>
+    <line x1="512" y1="242" x2="538" y2="242" marker-start="url(#a)"/>
+    <line x1="380" y1="274" x2="380" y2="308"/>
+    <line x1="380" y1="362" x2="380" y2="398"/>
+    <line x1="250" y1="428" x2="222" y2="428"/>
+    <line x1="510" y1="428" x2="538" y2="428" stroke-dasharray="4 3"/>
+  </g>
+  <text x="635" y="392" font-size="11" fill="#6b7280" text-anchor="middle">only if ☁ is on · never personal memory</text>
+</svg>

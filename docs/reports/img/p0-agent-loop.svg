@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="760" height="320" rx="10" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="600" fill="#111827">The agent loop</text>
+  <text x="30" y="58" font-size="13" fill="#6b7280">Think → use a tool → read the result → repeat. Hard stop after 10 steps.</text>
+
+  <g font-size="14" text-anchor="middle">
+    <rect x="30" y="110" width="120" height="60" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="90" y="136" font-weight="600" fill="#111827">Task</text>
+    <text x="90" y="155" font-size="12" fill="#4b5563">from you</text>
+
+    <rect x="200" y="110" width="160" height="60" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="280" y="136" font-weight="600" fill="#111827">Model decides</text>
+    <text x="280" y="155" font-size="12" fill="#4b5563">answer, or call a tool?</text>
+
+    <rect x="410" y="110" width="140" height="60" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-dasharray="4 3"/>
+    <text x="480" y="145" font-weight="600" fill="#111827">Tool needed?</text>
+
+    <rect x="600" y="110" width="130" height="60" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="665" y="136" font-weight="600" fill="#111827">Final answer</text>
+    <text x="665" y="155" font-size="12" fill="#4b5563">back to you</text>
+
+    <rect x="410" y="225" width="140" height="60" rx="8" fill="#eef2ff" stroke="#c7d2fe"/>
+    <text x="480" y="251" font-weight="600" fill="#111827">Run the tool</text>
+    <text x="480" y="270" font-size="12" fill="#4b5563">inside workspace/ only</text>
+  </g>
+
+  <g stroke="#4b5563" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <line x1="150" y1="140" x2="198" y2="140"/>
+    <line x1="360" y1="140" x2="408" y2="140"/>
+    <line x1="550" y1="140" x2="598" y2="140"/>
+    <line x1="480" y1="170" x2="480" y2="223"/>
+    <path d="M410,255 H280 V172"/>
+  </g>
+  <g font-size="12" fill="#374151">
+    <text x="560" y="130">no</text>
+    <text x="488" y="202">yes</text>
+    <text x="292" y="246">result goes back</text>
+  </g>
+</svg>

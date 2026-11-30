@@ -1,0 +1,98 @@
+"""Approval queue for risky tool calls.
+
+Permission tiers (see docs/VISION.md):
+  0 read                 - automatic
+  1 workspace write      - automatic, logged
+  2 change your things   - needs approval
+  3 irreversible/outward - needs approval
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+
+from .logger import log_event
+from .memory import MemoryStore
+
+Emit = Callable[[dict], Awaitable[None]]
+
+
+class ApprovalManager:
+    """Approvals answered from the dashboard (or any API client)."""
+
+    def __init__(self, store: MemoryStore, timeout: float = 300):
+        self.store = store
+        self.timeout = timeout
+        self.pending: dict[str, asyncio.Future] = {}
+
+    async def request(
+        self,
+        *,
+        tool: str,
+        args: dict,
+        tier: int,
+        agent: str,
+        conversation_id: str | None,
+        emit: Emit,
+    ) -> bool:
+        aid = self.store.create_approval(
+            tool=tool, args=args, tier=tier, agent=agent, conversation_id=conversation_id
+        )
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[aid] = fut
+        await emit(
+            {
+                "type": "approval",
+                "id": aid,
+                "tool": tool,
+                "args": args,
+                "tier": tier,
+                "agent": agent,
+            }
+        )
+        status = "denied"
+        try:
+            approved = await asyncio.wait_for(fut, self.timeout)
+            status = "approved" if approved else "denied"
+        except TimeoutError:
+            approved, status = False, "expired"
+        finally:
+            self.pending.pop(aid, None)
+        self.store.set_approval(aid, status)
+        log_event("approval", id=aid, tool=tool, args=args, status=status)
+        await emit({"type": "approval_decided", "id": aid, "status": status})
+        return approved
+
+    def decide(self, aid: str, approved: bool) -> bool:
+        fut = self.pending.get(aid)
+        if fut is None or fut.done():
+            return False
+        fut.set_result(approved)
+        return True
+
+
+class ConsoleApprovalManager(ApprovalManager):
+    """Asks in the terminal (used by the CLI)."""
+
+    async def request(
+        self,
+        *,
+        tool: str,
+        args: dict,
+        tier: int,
+        agent: str,
+        conversation_id: str | None,
+        emit: Emit,
+    ) -> bool:
+        aid = self.store.create_approval(
+            tool=tool, args=args, tier=tier, agent=agent, conversation_id=conversation_id
+        )
+        answer = await asyncio.to_thread(
+            input, f"\n[approval] {agent} wants to run {tool}({args}) [tier {tier}]. Allow? [y/N] "
+        )
+        approved = answer.strip().lower() in {"y", "yes", "o", "oui"}
+        status = "approved" if approved else "denied"
+        self.store.set_approval(aid, status)
+        log_event("approval", id=aid, tool=tool, args=args, status=status)
+        return approved

@@ -8,16 +8,31 @@ A tool is a plain Python function with type hints and a docstring. The
         \"\"\"Add two numbers.\"\"\"
         return a + b
 
-Mark risky tools with @tool(dangerous=True); they require confirmation.
+Permission tiers: 0 read, 1 workspace write, 2 change your things,
+3 irreversible/outward. Tiers at or above `safety.approval_tier` need approval:
+
+    @tool(tier=3)
+    def delete_file(path: str) -> str: ...
+
+A tool that needs the run context (memory store, conversation...) declares a
+`ctx` parameter; it is injected automatically and hidden from the model.
 """
+
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, get_type_hints
+from typing import get_type_hints
 
-_PY_TO_JSON = {str: "string", int: "integer", float: "number", bool: "boolean",
-               list: "array", dict: "object"}
+_PY_TO_JSON = {
+    str: "string",
+    int: "integer",
+    float: "number",
+    bool: "boolean",
+    list: "array",
+    dict: "object",
+}
 
 
 @dataclass
@@ -26,22 +41,30 @@ class Tool:
     func: Callable
     description: str
     parameters: dict
-    dangerous: bool = False
+    tier: int = 0
+    wants_ctx: bool = False
 
     def schema(self) -> dict:
-        return {"type": "function", "function": {
-            "name": self.name, "description": self.description,
-            "parameters": self.parameters}}
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.parameters,
+            },
+        }
 
 
 REGISTRY: dict[str, Tool] = {}
 
 
-def _build_parameters(func: Callable) -> dict:
+def build_parameters(func: Callable) -> dict:
     hints = get_type_hints(func)
     sig = inspect.signature(func)
     props, required = {}, []
     for name, param in sig.parameters.items():
+        if name == "ctx":
+            continue
         json_type = _PY_TO_JSON.get(hints.get(name, str), "string")
         props[name] = {"type": json_type}
         if param.default is inspect.Parameter.empty:
@@ -51,13 +74,27 @@ def _build_parameters(func: Callable) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
 
-def tool(func: Callable | None = None, *, dangerous: bool = False):
+def make_tool(
+    func: Callable, *, name: str | None = None, description: str | None = None, tier: int = 0
+) -> Tool:
+    return Tool(
+        name=name or func.__name__,
+        func=func,
+        description=description or inspect.getdoc(func) or func.__name__,
+        parameters=build_parameters(func),
+        tier=tier,
+        wants_ctx="ctx" in inspect.signature(func).parameters,
+    )
+
+
+def tool(func: Callable | None = None, *, tier: int = 0, dangerous: bool = False):
+    if dangerous:
+        tier = max(tier, 2)
+
     def register(f: Callable) -> Callable:
-        doc = inspect.getdoc(f) or f.__name__
-        REGISTRY[f.__name__] = Tool(
-            name=f.__name__, func=f, description=doc,
-            parameters=_build_parameters(f), dangerous=dangerous)
+        REGISTRY[f.__name__] = make_tool(f, tier=tier)
         return f
+
     return register(func) if func else register
 
 

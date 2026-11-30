@@ -137,7 +137,7 @@ agents" button and a hotkey.
 | Phase | Goal | Done when |
 |---|---|---|
 | **0 · Foundation** ✅ | Ollama, core loop, tools, sandbox, health check | 8/8 health checks pass |
-| **1 · Brain + memory + dashboard** | Orchestrator, model router (local + free cloud), memory layers, feedback lessons, web dashboard, CLI | You chat in the dashboard, Vision remembers you across days, and a 👎 correction changes later answers |
+| **1 · Brain + memory + dashboard** ✅ | Orchestrator, model router (local + free cloud), memory layers, feedback lessons, web dashboard, CLI | You chat in the dashboard, Vision remembers you across days, and a 👎 correction changes later answers |
 | **2 · Librarian** | Index Documents/OneDrive/code, live re-indexing, cited answers | "What did my ST project need?" gets an answer with file links |
 | **3 · Coder** | Repo understanding, Docker sandbox, write/test/diff loop, GitHub helper, error doctor | Vision fixes a real bug in one of your repos and the tests pass |
 | **4 · Operator + Scheduler** | Background service + tray, file organizer, PC health, watchers, daily briefing | The morning briefing arrives by itself |

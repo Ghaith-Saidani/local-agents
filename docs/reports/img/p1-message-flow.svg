@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 230" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="230" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">What happens when you send a message</text>
+
+  <g font-size="12" fill="#4b5563">
+    <!-- six cards: x = 20 + i*126, width 108 -->
+    <g>
+      <rect x="20" y="60" width="108" height="140" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+      <text x="32" y="86" font-size="20" font-weight="700" fill="#111827">1</text>
+      <text x="32" y="110" font-size="14" font-weight="600" fill="#111827">Recall</text>
+      <text x="32" y="132">finds memories</text><text x="32" y="148">and lessons</text><text x="32" y="164">related to the</text><text x="32" y="180">message</text>
+    </g>
+    <g>
+      <rect x="146" y="60" width="108" height="140" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+      <text x="158" y="86" font-size="20" font-weight="700" fill="#111827">2</text>
+      <text x="158" y="110" font-size="14" font-weight="600" fill="#111827">Think</text>
+      <text x="158" y="132">the model</text><text x="158" y="148">answers or</text><text x="158" y="164">picks a tool</text>
+    </g>
+    <g>
+      <rect x="272" y="60" width="108" height="140" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+      <text x="284" y="86" font-size="20" font-weight="700" fill="#111827">3</text>
+      <text x="284" y="110" font-size="14" font-weight="600" fill="#111827">Act</text>
+      <text x="284" y="132">delegates to a</text><text x="284" y="148">specialist; risky</text><text x="284" y="164">actions wait</text><text x="284" y="180">for your OK</text>
+    </g>
+    <g>
+      <rect x="398" y="60" width="108" height="140" rx="8" fill="#dcfce7" stroke="#86efac"/>
+      <text x="410" y="86" font-size="20" font-weight="700" fill="#111827">4</text>
+      <text x="410" y="110" font-size="14" font-weight="600" fill="#111827">Answer</text>
+      <text x="410" y="132">shown with</text><text x="410" y="148">every step it</text><text x="410" y="164">took</text>
+    </g>
+    <g>
+      <rect x="524" y="60" width="108" height="140" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+      <text x="536" y="86" font-size="20" font-weight="700" fill="#111827">5</text>
+      <text x="536" y="110" font-size="14" font-weight="600" fill="#111827">Reflect</text>
+      <text x="536" y="132">saves new facts</text><text x="536" y="148">about you; skips</text><text x="536" y="164">duplicates and</text><text x="536" y="180">small talk</text>
+    </g>
+    <g>
+      <rect x="650" y="60" width="110" height="140" rx="8" fill="#eef2ff" stroke="#c7d2fe"/>
+      <text x="662" y="86" font-size="20" font-weight="700" fill="#111827">6</text>
+      <text x="662" y="110" font-size="14" font-weight="600" fill="#111827">Learn</text>
+      <text x="662" y="132">your 👎 + a</text><text x="662" y="148">correction</text><text x="662" y="164">becomes a</text><text x="662" y="180">lesson</text>
+    </g>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="129" y1="130" x2="144" y2="130"/>
+    <line x1="255" y1="130" x2="270" y2="130"/>
+    <line x1="381" y1="130" x2="396" y2="130"/>
+    <line x1="507" y1="130" x2="522" y2="130"/>
+    <line x1="633" y1="130" x2="648" y2="130"/>
+  </g>
+</svg>

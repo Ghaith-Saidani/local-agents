@@ -1,0 +1,56 @@
+import hashlib
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import tools  # noqa: E402,F401  (registers tools)
+from core.memory import MemoryStore  # noqa: E402
+from core.router import ChatResult, ToolCall  # noqa: E402
+
+
+def fake_embed(texts):
+    """Deterministic bag-of-words vectors: similar texts -> similar vectors."""
+    out = []
+    for t in texts:
+        v = [0.0] * 1024
+        for w in t.lower().split():
+            v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 1024] += 1
+        n = math.sqrt(sum(x * x for x in v)) or 1
+        out.append([x / n for x in v])
+    return out
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = MemoryStore(base_dir=tmp_path, embed_fn=fake_embed, dedupe_distance=0.05)
+    yield s
+    s.close()
+
+
+class FakeRouter:
+    """Returns scripted ChatResults in order; records every request."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def cloud_available(self):
+        return False
+
+    async def chat(self, messages, **kw):
+        self.calls.append({"messages": list(messages), **kw})
+        item = self.script.pop(0)
+        return item if isinstance(item, ChatResult) else ChatResult(item, [], "fake", "m")
+
+
+def say(text):
+    return ChatResult(text, [], "fake", "m")
+
+
+def call(name, **args):
+    return ChatResult("", [ToolCall("c_" + name, name, args)], "fake", "m")
