@@ -30,9 +30,12 @@ from .coder import Approve, Coder, CodeTasks
 from .config import load_config
 from .library import Library
 from .logger import log_event
+from .operator import Organizer
+from .operator_tools import make_operator_tools
 from .projects import load_projects
-from .research import Researcher, ResearchResult
+from .research import FRENCH_HINTS, Researcher, ResearchResult
 from .router import NoModelAvailable, Router
+from .scheduler import Scheduler
 from .tools import Tool, make_tool
 
 PERSONA = """You are Vision, the personal AI assistant of {user}, running locally on their PC.
@@ -59,6 +62,10 @@ How you work:
   for you before you answer (you then see the result). Report it plainly: status, branch,
   what changed, and whether the tests pass. Call `push_code` or `open_pull_request` only when
   the user explicitly asks to push or open a pull request for a coding task.
+- Reminders and recurring tasks ("remind me...", "every morning...", "in 20 minutes..."):
+  call `schedule_task` with the user's words. PC state: `check_pc_health`. Sorting a folder
+  the user names: `organize_folder` (it asks the user before moving anything).
+  The daily briefing on request: `daily_briefing`.
 """
 
 WORKSPACE_AGENT = """You are Vision's workspace specialist. You manage files inside the
@@ -188,6 +195,7 @@ class Vision:
         library: Library | None = None,
         researcher: Researcher | None = None,
         coder: Coder | None = None,
+        scheduler: Scheduler | None = None,
     ):
         self.cfg = load_config()
         self.store = store
@@ -198,6 +206,9 @@ class Vision:
         self.research_tools = self._make_research_tools()
         self.coder = coder or Coder(self.router, CodeTasks(store.base_dir))
         self.code_tools = self._make_code_tools()
+        self.scheduler = scheduler or Scheduler(store.base_dir)
+        self.organizer = Organizer(store.base_dir)
+        self.operator_tools = make_operator_tools(self)
         self.auto_route = self.cfg["research"].get("auto_route", True)
         workspace = Agent(
             "workspace",
@@ -474,6 +485,8 @@ class Vision:
         )
         if block:
             system += "\n" + block
+        if FRENCH_HINTS.search(user_text):  # tool results are in English and pull the
+            system += "\n\nThe user wrote in French: answer in French."  # answer along
         brain = Agent(
             "vision",
             system,
@@ -482,7 +495,8 @@ class Vision:
             # them for general coding questions, wasting minutes); push and PR stay available
             extra_tools=self.specialist_tools
             + self.research_tools
-            + [t for t in self.code_tools if t.name in ("push_code", "open_pull_request")],
+            + [t for t in self.code_tools if t.name in ("push_code", "open_pull_request")]
+            + self.operator_tools,
             profile="reason" if allow_cloud else "general",
         )
         ctx = RunContext(

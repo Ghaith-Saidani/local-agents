@@ -16,16 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import re
-import sqlite3
-import threading
-import time
-import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from .agent import Emit, _no_emit
-from .config import load_config, project_path
+from .config import load_config
+from .db import SQLiteStore, new_id, now_str
 from .logger import log_event
 from .projects import CodeWorkspace, GitError, Project, get_project
 from .research import FRENCH_HINTS, bm25_rank
@@ -130,10 +127,6 @@ class Snippet:
     start: int  # 1-based, inclusive
     end: int
     text: str
-
-
-def _now() -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S")
 
 
 # ---------- finding the relevant code ----------
@@ -265,50 +258,37 @@ def render(snippets: list[Snippet]) -> str:
 # ---------- task history ----------
 
 
-class CodeTasks:
+class CodeTasks(SQLiteStore):
     """Coding tasks and their state (memory/vision.db)."""
 
-    def __init__(self, base_dir: Path | None = None):
-        base = Path(base_dir) if base_dir else project_path(load_config()["paths"]["memory_dir"])
-        base.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.RLock()
-        self.db = sqlite3.connect(base / "vision.db", check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.executescript(SCHEMA)
-
-    def close(self) -> None:
-        self.db.close()
+    SCHEMA = SCHEMA
 
     def create(self, project: str, task: str, ws: CodeWorkspace, tid: str) -> None:
-        with self.lock, self.db:
-            self.db.execute(
+        self._write(
+            (
                 "INSERT INTO code_tasks (id, project, task, branch, path, status, created_at,"
                 " updated_at) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)",
-                (tid, project, task, ws.branch, str(ws.path), _now(), _now()),
+                (tid, project, task, ws.branch, str(ws.path), now_str(), now_str()),
             )
+        )
 
     def update(self, tid: str, **fields) -> None:
         if not fields:
             return
-        cols = ", ".join(f"{k} = ?" for k in fields)
-        with self.lock, self.db:
-            self.db.execute(
+        cols = ", ".join(f"{k} = ?" for k in fields)  # keys come from code, never from users
+        self._write(
+            (
                 f"UPDATE code_tasks SET {cols}, updated_at = ? WHERE id = ?",
-                (*fields.values(), _now(), tid),
+                (*fields.values(), now_str(), tid),
             )
+        )
 
     def get(self, tid: str) -> dict | None:
-        with self.lock:
-            row = self.db.execute("SELECT * FROM code_tasks WHERE id = ?", (tid,)).fetchone()
-        return dict(row) if row else None
+        rows = self._all("SELECT * FROM code_tasks WHERE id = ?", (tid,))
+        return rows[0] if rows else None
 
     def recent(self, limit: int = 30) -> list[dict]:
-        with self.lock:
-            rows = self.db.execute(
-                "SELECT * FROM code_tasks ORDER BY created_at DESC LIMIT ?", (limit,)
-            ).fetchall()
-        return [dict(r) for r in rows]
+        return self._all("SELECT * FROM code_tasks ORDER BY created_at DESC LIMIT ?", (limit,))
 
     def workspace(self, task: dict) -> CodeWorkspace:
         return CodeWorkspace(get_project(task["project"]), task["branch"], Path(task["path"]))
@@ -429,7 +409,7 @@ class Coder:
     ) -> dict:
         """Do a coding task in a new worktree; returns the task record."""
         proj: Project = get_project(project)
-        tid = uuid.uuid4().hex[:12]
+        tid = new_id()
         ws = await asyncio.to_thread(CodeWorkspace.create, proj, task, tid)
         await asyncio.to_thread(self.tasks.create, proj.name, task, ws, tid)
         await emit({"type": "code_task", "id": tid, "branch": ws.branch, "project": proj.name})

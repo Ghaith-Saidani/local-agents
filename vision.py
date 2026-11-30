@@ -1,6 +1,14 @@
 """Vision command-line interface.
 
 python vision.py serve                      start the dashboard + API (http://127.0.0.1:8765)
+python vision.py tray                       run in the background with an icon by the clock
+python vision.py autostart on|off           start the tray app when you log in
+python vision.py briefing                   build today's briefing now
+python vision.py schedule "every day at 18:00 remind me to ..."   add a scheduled task
+python vision.py jobs                       list scheduled tasks (unschedule <id> to delete)
+python vision.py pc                         PC health
+python vision.py organize "<folder>"        sort a folder's loose files (shows the plan first)
+python vision.py undo-organize <id>         put those files back
 python vision.py ask "message"              one-off question in the terminal
 python vision.py chat                       interactive chat in the terminal
 python vision.py research "question"        web research with sources (--deep for a report)
@@ -64,6 +72,8 @@ async def _print_event(ev: dict) -> None:
             print(f"  · {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
         elif stage == "section":
             print(f"  · section {ev['index']}/{ev['total']}: {ev['question']}")
+    elif t == "briefing":
+        print(f"  · briefing: {ev['step']}")
     elif t == "code_task":
         print(f"  · task {ev['id']} on branch {ev['branch']}")
     elif t == "code_step":
@@ -117,11 +127,88 @@ def _code(vision, args) -> None:
         print("Discarded (copy and branch removed).")
 
 
+def _operator(vision, args) -> None:
+    from core.briefing import build_briefing
+    from core.operator import OrganizeError, health_text, pc_health
+    from core.operator_tools import parse_schedule
+    from core.scheduler import ScheduleError
+
+    sched, organizer = vision.scheduler, vision.organizer
+    if args.cmd == "briefing":
+        result = asyncio.run(build_briefing(vision, _print_event))
+        rid = vision.library.save(result)
+        print(f"\n# {result.title}\n\n{result.answer}\n\n(saved to library: {rid})")
+    elif args.cmd == "schedule":
+        try:
+            spec = asyncio.run(parse_schedule(vision, args.request))
+            job = sched.add_job(spec["kind"], spec["title"], spec["schedule"], spec["message"])
+        except (ScheduleError, ValueError, KeyError) as e:
+            print(f"Could not understand the schedule: {e}")
+            return
+        print(f"Scheduled {job['id']}: {job['title']} ({job['kind']}), {job['when']}")
+        print(f"Next run: {job['next_run'][:16]} (runs while Vision is running)")
+    elif args.cmd == "jobs":
+        for j in sched.list_jobs():
+            state = (j["next_run"] or "")[:16] if j["enabled"] else "off"
+            print(f"{j['id']}  {j['kind']:8} {state:16}  {j['title']} ({j['when']})")
+    elif args.cmd == "unschedule":
+        print("Deleted." if sched.delete_job(args.id) else "No scheduled task with that id.")
+    elif args.cmd == "pc":
+        print(health_text(pc_health()))
+    elif args.cmd == "organize":
+        try:
+            plan = organizer.plan(args.folder)
+        except OrganizeError as e:
+            print(f"Cannot organize that folder: {e}")
+            return
+        if not plan["moves"]:
+            print("Nothing to organize.")
+            return
+        for m in plan["moves"]:
+            print(f"  {m['file']}  ->  {m['to']}/")
+        print(
+            f"\n{len(plan['moves'])} files: {plan['summary']}. Nothing is deleted or overwritten."
+        )
+        if input("Move them? [y/N] ").strip().lower() in {"y", "yes", "o", "oui"}:
+            out = organizer.apply(plan["id"])
+            print(f"Moved {out['moved']} files. Undo: python vision.py undo-organize {plan['id']}")
+        else:
+            organizer.set_status(plan["id"], "cancelled")
+            print("Nothing moved.")
+    elif args.cmd == "undo-organize":
+        try:
+            print(f"Restored {organizer.undo(args.id)['restored']} files.")
+        except OrganizeError as e:
+            print(f"Cannot undo: {e}")
+
+
+OPERATOR_COMMANDS = (
+    "briefing",
+    "schedule",
+    "jobs",
+    "unschedule",
+    "pc",
+    "organize",
+    "undo-organize",
+)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="vision", description="Vision local agent system")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="start the dashboard and API")
     s.add_argument("--port", type=int)
+    sub.add_parser("tray", help="run in the background with a tray icon")
+    au = sub.add_parser("autostart", help="start the tray app when you log in")
+    au.add_argument("state", choices=["on", "off"])
+    sub.add_parser("briefing", help="build today's briefing now")
+    sc = sub.add_parser("schedule", help="add a scheduled task from your own words")
+    sc.add_argument("request")
+    sub.add_parser("jobs", help="list scheduled tasks")
+    sub.add_parser("unschedule", help="delete a scheduled task").add_argument("id")
+    sub.add_parser("pc", help="PC health")
+    sub.add_parser("organize", help="sort a folder's loose files by type").add_argument("folder")
+    sub.add_parser("undo-organize", help="put organized files back").add_argument("id")
     a = sub.add_parser("ask", help="ask one question")
     a.add_argument("message")
     a.add_argument("--cloud", action="store_true", help="allow free cloud models")
@@ -171,6 +258,17 @@ def main() -> None:
         print(f"Vision dashboard: http://{cfg['host']}:{args.port or cfg['port']}")
         uvicorn.run("server.app:app", host=cfg["host"], port=args.port or cfg["port"])
         return
+    if args.cmd == "tray":
+        from server.tray import run_tray
+
+        run_tray()
+        return
+    if args.cmd == "autostart":
+        from server.tray import STARTUP_LINK, set_autostart
+
+        set_autostart(args.state == "on")
+        print(f"Start at login: {args.state} ({STARTUP_LINK})")
+        return
 
     store, vision = _cli_setup()
     lib = vision.library
@@ -203,6 +301,8 @@ def main() -> None:
         print("Stopped." if lib.delete_watch(args.id) else "No watch with that id.")
     elif args.cmd in ("code", "code-ask", "tasks", "diff", "push", "pr", "discard"):
         _code(vision, args)
+    elif args.cmd in OPERATOR_COMMANDS:
+        _operator(vision, args)
     elif args.cmd == "memory":
         for item in store.list_memories(args.kind):
             pin = "*" if item["pinned"] else " "

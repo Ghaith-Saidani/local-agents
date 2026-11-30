@@ -10,3 +10,6 @@ trafilatura==2.4.0
 pypdf==7.2.0
 pytest==9.2.0
 ruff==0.17.6
+psutil==7.2.2
+pystray==0.19.5
+pillow==13.0.0

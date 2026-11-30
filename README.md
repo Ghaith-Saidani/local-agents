@@ -6,17 +6,20 @@ works on your code in a safe copy with tests in Docker, and asks before doing an
 See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
 **Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
-Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅
+Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅ · Phase 4 (operator + scheduler) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
 [Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
 [Phase 2: web researcher and news](docs/reports/phase-2-researcher.md) ·
-[Phase 3: the Coder](docs/reports/phase-3-coder.md)
+[Phase 3: the Coder](docs/reports/phase-3-coder.md) ·
+[Phase 4: Operator and Scheduler](docs/reports/phase-4-operator.md)
 
 ## Quick start
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python vision.py serve            # dashboard at http://127.0.0.1:8765
+python vision.py tray             # same, in the background with an icon next to the clock
+python vision.py autostart on     # start the tray app when you log in
 ```
 Other commands:
 ```powershell
@@ -29,9 +32,14 @@ python vision.py news                       # check followed topics now
 python vision.py code "fix the failing test" # change code in its own branch, tests run in Docker
 python vision.py code-ask "how does X work?" # explain code from the project (read-only)
 python vision.py tasks                      # list coding tasks; then: diff | push | pr | discard <id>
+python vision.py briefing                   # today's briefing now (it also runs daily at 08:00)
+python vision.py schedule "every day at 18:30 remind me to drink water"
+python vision.py jobs                       # scheduled tasks (unschedule <id> to delete)
+python vision.py pc                         # PC health
+python vision.py organize "C:\Users\me\Downloads"   # sort loose files (shows the plan first)
 python vision.py memory                     # list what Vision remembers
 python vision.py remember "The user prefers French" --pin
-python healthcheck.py                       # check everything works (12 checks)
+python healthcheck.py                       # check everything works (14 checks)
 python -m pytest -q                         # offline tests (no Ollama or internet needed)
 ```
 
@@ -53,10 +61,14 @@ personal memories are never sent; only lessons are.
 | Coder | `core/coder.py` | Finds the code (project map + BM25), edits, tests, retries, commits on its branch |
 | Projects | `core/projects.py` | Enabled repos, one git worktree per task, safe edits, diff/commit/push/PR |
 | Sandbox | `core/sandbox.py` | Tests in a throwaway Docker container (no network, capped); PC only with approval |
+| Scheduler | `core/scheduler.py` | Scheduled jobs (briefing, reminders, your tasks), catch-up after the PC was off, notifications |
+| Briefing | `core/briefing.py` | Daily briefing (weather, news topics, PC health, coding, today) and the job runner |
+| Operator | `core/operator.py` | PC health, weather (Open-Meteo), folder organizer with plan, approval and undo |
+| Tray | `server/tray.py` | Background server + icon by the clock, Windows notifications, start at login |
 | Approvals | `core/approvals.py` | Permission tiers 0–3; tier 2+ waits for you (dashboard or terminal) |
 | Tools | `tools/` | Workspace files (sandboxed) and memory tools |
 | API | `server/app.py` | FastAPI + Server-Sent Events for live steps; news scheduler |
-| Dashboard | `web/` | React + Vite: chat, Code, Library, News, memory editor, approvals, model usage |
+| Dashboard | `web/` | React + Vite: Today, chat, Code, Library, News, memory editor, approvals, model usage |
 
 ## Models (set in `config.yaml`)
 | Profile | Used for | Models (in order) |
@@ -91,6 +103,10 @@ cd web; npm run build      # rebuild what `vision.py serve` serves
   If Docker is off, running anything on the PC needs your approval. It commits only when
   the tests pass, as you (no AI credit lines). Pushing and pull requests happen only when
   you click or ask, and it never merges.
+- **Your files:** the organizer works only on a folder you name, never automatically, and
+  never on system folders, app data or code projects. It shows the full plan and waits for
+  your approval; nothing is deleted or overwritten, and every run can be undone.
+- Scheduled tasks you create can be paused all at once (tray menu or Today page).
 - Ollama and the dashboard listen on `127.0.0.1` only. Every step is logged in `logs/`.
 
 ## Notes

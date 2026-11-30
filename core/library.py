@@ -10,13 +10,11 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
-import threading
-import time
-import uuid
 from datetime import datetime, timedelta
-from pathlib import Path
 
+from .db import TIME_FMT, SQLiteStore
+from .db import new_id as _id
+from .db import now_str as _now
 from .research import ResearchResult, normalize_url
 
 SCHEMA = """
@@ -35,16 +33,6 @@ CREATE TABLE IF NOT EXISTS watch_seen (
     PRIMARY KEY (watch_id, url));
 """
 
-TIME_FMT = "%Y-%m-%d %H:%M:%S"
-
-
-def _now() -> str:
-    return time.strftime(TIME_FMT)
-
-
-def _id() -> str:
-    return uuid.uuid4().hex[:12]
-
 
 def fts_query(text: str) -> str:
     """Turn free text into a safe FTS5 query: every word as a prefix, any order."""
@@ -52,33 +40,8 @@ def fts_query(text: str) -> str:
     return " OR ".join(f'"{w}"*' for w in words[:12])
 
 
-class Library:
-    def __init__(self, base_dir: Path | None = None):
-        from .config import load_config, project_path
-
-        base = Path(base_dir) if base_dir else project_path(load_config()["paths"]["memory_dir"])
-        base.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.RLock()
-        self.db = sqlite3.connect(base / "vision.db", check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=NORMAL")
-        self.db.executescript(SCHEMA)
-
-    def close(self) -> None:
-        self.db.close()
-
-    def _all(self, sql: str, params: tuple = ()) -> list[dict]:
-        with self.lock:
-            return [dict(r) for r in self.db.execute(sql, params).fetchall()]
-
-    def _write(self, *statements: tuple[str, tuple]) -> int:
-        """Run statements in one transaction; returns rows changed by the last one."""
-        with self.lock, self.db:
-            cur = None
-            for sql, params in statements:
-                cur = self.db.execute(sql, params)
-            return cur.rowcount if cur else 0
+class Library(SQLiteStore):
+    SCHEMA = SCHEMA
 
     @staticmethod
     def _decode(row: dict) -> dict:

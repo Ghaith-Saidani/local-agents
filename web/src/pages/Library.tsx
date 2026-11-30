@@ -3,7 +3,7 @@ import { api, streamResearch, type ChatEvent, type ResearchItem } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
 
-const KIND_LABEL: Record<string, string> = { quick: "Answer", deep: "Report", digest: "News" };
+const KIND_LABEL: Record<string, string> = { quick: "Answer", deep: "Report", digest: "News", briefing: "Briefing" };
 
 export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
   const [items, setItems] = useState<ResearchItem[]>([]);
@@ -105,7 +105,7 @@ export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
         <div className="library-list">
           <div className="toolbar">
             <div className="tabs">
-              {["", "quick", "deep", "digest"].map((k) => (
+              {["", "quick", "deep", "digest", "briefing"].map((k) => (
                 <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
                   {k ? KIND_LABEL[k] : "All"}
                 </button>

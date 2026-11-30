@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 330" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="330" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Vision in the background</text>
+  <text x="24" y="56" font-size="13" fill="#6b7280">One program started at login: the server, the dashboard and the scheduler, with an icon by the clock.</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="78" width="150" height="120" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="34" y="102" font-size="14" font-weight="600" fill="#111827">Login</text>
+    <text x="34" y="124">shortcut in your</text><text x="34" y="140">Startup folder</text><text x="34" y="156">(no admin, no</text><text x="34" y="172">service to install)</text>
+
+    <rect x="200" y="78" width="170" height="120" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="214" y="102" font-size="14" font-weight="600" fill="#111827">Tray icon ◉</text>
+    <text x="214" y="124">open dashboard</text><text x="214" y="140">briefing now</text><text x="214" y="156">pause scheduled tasks</text><text x="214" y="172">start at login · quit</text>
+
+    <rect x="400" y="78" width="170" height="120" rx="8" fill="#ede9fe" stroke="#c4b5fd"/>
+    <text x="414" y="102" font-size="14" font-weight="600" fill="#111827">Scheduler loop</text>
+    <text x="414" y="124">every minute:</text><text x="414" y="140">due jobs, then</text><text x="414" y="156">due news topics;</text><text x="414" y="172">missed runs: once</text>
+
+    <rect x="600" y="78" width="160" height="120" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="614" y="102" font-size="14" font-weight="600" fill="#111827">Notification</text>
+    <text x="614" y="124">Windows toast from</text><text x="614" y="140">the icon + kept in</text><text x="614" y="156">the Today page</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="171" y1="138" x2="198" y2="138"/>
+    <line x1="371" y1="138" x2="398" y2="138"/>
+    <line x1="571" y1="138" x2="598" y2="138"/>
+  </g>
+
+  <text x="24" y="232" font-size="14" font-weight="600" fill="#111827">What a job can do</text>
+  <g font-size="12.5" fill="#374151">
+    <text x="24" y="256">☀ briefing · every day at 08:00: weather (Paris, Limoges), news on your topics, PC health, coding tasks, today's schedule</text>
+    <text x="24" y="278">⏰ reminder · shows your text at the time ("remind me in 20 minutes…", "every day at 18:30…")</text>
+    <text x="24" y="300">⏱ prompt · Vision does something and reports back ("every Monday at 9, check the news on Qt")</text>
+    <text x="24" y="320" fill="#6b7280">Jobs are created from your own words in chat, on the Today page or in the terminal.</text>
+  </g>
+</svg>

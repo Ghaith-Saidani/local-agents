@@ -2,7 +2,8 @@
 
 Chat replies and research stream as Server-Sent Events so the dashboard can show
 every agent step (model used, tool calls, approvals, searches, pages read) live.
-A background scheduler checks topic watches and saves news digests.
+A background loop runs scheduled jobs (daily briefing, reminders, your tasks) and
+checks topic watches for news digests.
 """
 
 from __future__ import annotations
@@ -20,14 +21,18 @@ from pydantic import BaseModel, Field
 
 from core import memory as mem
 from core.approvals import ApprovalManager
+from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
 from core.library import Library
 from core.logger import log_event
 from core.memory import MemoryStore
+from core.operator import pc_health
+from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
 from core.projects import GitError, load_projects
 from core.router import Router
 from core.safety import SafetyError
+from core.scheduler import ScheduleError
 
 state: dict = {}
 _background: set[asyncio.Task] = set()
@@ -46,13 +51,23 @@ async def lifespan(app: FastAPI):
         router=router,
         approvals=approvals,
         library=library,
-        vision=Vision(store, router, approvals, library=library),
+        # the tray app passes its own Scheduler so it can show notifications
+        vision=Vision(
+            store,
+            router,
+            approvals,
+            library=library,
+            scheduler=getattr(app.state, "scheduler", None),
+        ),
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
-    scheduler = asyncio.create_task(_news_scheduler())
+    state["vision"].scheduler.ensure_briefing(cfg["briefing"]["time"])
+    loop = asyncio.create_task(_scheduler_loop())
     yield
-    scheduler.cancel()
+    loop.cancel()
     state["vision"].coder.tasks.close()
+    state["vision"].scheduler.close()
+    state["vision"].organizer.close()
     library.close()
     store.close()
 
@@ -130,6 +145,18 @@ class CodeAskIn(BaseModel):
     question: str = Field(min_length=3)
     project: str | None = None
     allow_cloud: bool = False
+
+
+class JobIn(BaseModel):
+    request: str = Field(min_length=5)  # e.g. "every Monday at 9 remind me to ..."
+
+
+class JobPatch(BaseModel):
+    enabled: bool
+
+
+class PauseIn(BaseModel):
+    paused: bool
 
 
 class WatchPatch(BaseModel):
@@ -432,6 +459,92 @@ async def code_discard(tid: str):
     return {"ok": True}
 
 
+# ---------- today: briefing, notifications, scheduled jobs, PC ----------
+def _scheduler():
+    return state["vision"].scheduler
+
+
+@app.get("/api/today")
+async def today():
+    sched = _scheduler()
+    briefings = _library().recent("briefing", 1)
+    return {
+        "briefing": _library().get(briefings[0]["id"]) if briefings else None,
+        "notifications": sched.notifications(),
+        "unread": sched.unread(),
+        "jobs": sched.list_jobs(),
+        "paused": sched.paused,
+    }
+
+
+@app.post("/api/notifications/read")
+async def notifications_read():
+    _scheduler().mark_all_read()
+    return {"ok": True}
+
+
+@app.post("/api/briefing")
+async def briefing_now():
+    async def start(emit):
+        result = await build_briefing(state["vision"], emit)
+        rid = await asyncio.to_thread(_library().save, result)
+        await emit({"type": "research_saved", "id": rid, "title": result.title,
+                    "kind": "briefing", "sources": 0})  # fmt: skip
+
+    return _stream_run(start)
+
+
+@app.get("/api/pc")
+async def pc():
+    return await asyncio.to_thread(pc_health)
+
+
+@app.post("/api/jobs")
+async def add_job(body: JobIn):
+    """A job from your own words; the model turns them into a schedule, checked in code."""
+    try:
+        spec = await parse_schedule(state["vision"], body.request)
+        return _scheduler().add_job(spec["kind"], spec["title"], spec["schedule"], spec["message"])
+    except (ScheduleError, ValueError, KeyError) as e:
+        raise HTTPException(422, f"Could not understand the schedule: {e}") from e
+
+
+@app.patch("/api/jobs/{jid}")
+async def patch_job(jid: str, body: JobPatch):
+    try:
+        job = _scheduler().set_enabled(jid, body.enabled)
+    except ScheduleError as e:
+        raise HTTPException(409, str(e)) from e
+    if not job:
+        raise HTTPException(404, "job not found")
+    return job
+
+
+@app.delete("/api/jobs/{jid}")
+async def delete_job(jid: str):
+    if not _scheduler().delete_job(jid):
+        raise HTTPException(404, "job not found")
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{jid}/run")
+async def run_job_now(jid: str):
+    job = _scheduler().get_job(jid)
+    if not job:
+        raise HTTPException(404, "job not found")
+    if jid in _running_jobs:
+        raise HTTPException(409, "this job is already running")
+    _running_jobs.add(jid)  # claim it now so the scheduler can't start it twice
+    _spawn(_run_job(job))
+    return {"ok": True}
+
+
+@app.post("/api/pause")
+async def pause(body: PauseIn):
+    _scheduler().paused = body.paused
+    return {"paused": body.paused}
+
+
 # ---------- topic watches (news) ----------
 @app.get("/api/watches")
 async def list_watches():
@@ -490,14 +603,30 @@ async def _run_watch(watch: dict) -> None:
         _running_watches.discard(watch["id"])
 
 
-async def _news_scheduler() -> None:
-    """Every minute: run topic watches that are due, one at a time."""
+_running_jobs: set[str] = set()
+
+
+async def _run_job(job: dict) -> None:
+    _running_jobs.add(job["id"])
+    try:
+        await run_job(state["vision"], job)
+    finally:
+        _running_jobs.discard(job["id"])
+
+
+async def _scheduler_loop() -> None:
+    """Every minute: run due scheduled jobs, then due topic watches, one at a time.
+    Nothing runs while paused (tray or dashboard)."""
     every = load_config()["news"]["check_every_seconds"]
     while True:
         try:
-            for w in await asyncio.to_thread(_library().due_watches):
-                if w["id"] not in _running_watches:
-                    await _run_watch(w)
+            for job in await asyncio.to_thread(_scheduler().due_jobs):
+                if job["id"] not in _running_jobs:
+                    await _run_job(job)
+            if not _scheduler().paused:
+                for w in await asyncio.to_thread(_library().due_watches):
+                    if w["id"] not in _running_watches:
+                        await _run_watch(w)
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)

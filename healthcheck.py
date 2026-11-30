@@ -152,6 +152,25 @@ def docker_sandbox():
     return f"container ran in {r.seconds}s, no network"
 
 
+def operator_checks():
+    from core.operator import pc_health, weather
+
+    h = pc_health()
+    cities = cfg["user"].get("weather_cities") or []
+    w = weather(cities[:1]) if cities else []
+    if w and "error" in w[0]:
+        raise RuntimeError(f"weather: {w[0]['error']}")
+    sky = f"{w[0]['city']} {w[0]['min_c']} to {w[0]['max_c']} °C" if w else "no city set"
+    return f"CPU {h['cpu_percent']:.0f}%, memory {h['memory']['percent']:.0f}%, {sky}"
+
+
+def tray_ready():
+    from server.tray import autostart_enabled, icon_image
+
+    icon_image()  # Pillow draws the icon
+    return f"start at login: {'on' if autostart_enabled() else 'off'}"
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -165,6 +184,8 @@ check("Web search", web_search)
 check("Web safety (no local addresses)", web_safety)
 check("Coder projects (git)", coder_projects)
 check("Docker sandbox", docker_sandbox)
+check("PC health + weather", operator_checks)
+check("Tray app", tray_ready)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

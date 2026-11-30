@@ -145,6 +145,8 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       return null;
     case "research_saved":
       return <span>📚 Saved to Library: {e.title} ({e.sources} source{e.sources === 1 ? "" : "s"})</span>;
+    case "briefing":
+      return <span className={live && isLast ? "pulse" : ""}>☀ Briefing: {e.step}</span>;
     case "code_task":
       return <span>🌿 Working copy on branch <code>{e.branch}</code></span>;
     case "code_step":
