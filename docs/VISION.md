@@ -1,0 +1,160 @@
+# Vision — Project Vision & Roadmap
+
+> A personal, local-first AI agent system that understands you, works on your PC,
+> learns from you, and asks before doing anything risky.
+
+## 1. Decisions from the interview
+
+| Topic | Decision |
+|---|---|
+| Name / wake word | **Vision** |
+| Main jobs | Coding & dev assistant · Personal knowledge base · PC & life automation |
+| Character | Dynamic and autonomous, understands context, keeps learning |
+| Interfaces | Web dashboard · Terminal CLI · Voice · Phone (Telegram/Discord) |
+| Autonomy | Acts freely on safe things, **asks before risky actions** |
+| Models | Hybrid, local first; several providers, **free ones prioritised**, no paid budget for now |
+| Organisation | **Orchestrator + specialist agents** |
+| Languages | English and French |
+| Memory | Remembers you, your projects and your decisions, all stored locally and editable |
+| Learning | From feedback · self-made skills/tools · fine-tuning a model later |
+| Knowledge sources | Documents & OneDrive · code projects |
+| Automation | File organizer · daily briefing · watchers & schedules · PC control |
+| Runtime | Windows background service with a tray icon |
+| First phase | Brain + memory + dashboard |
+
+## 2. Architecture
+
+```
+            ┌──────────── Interfaces ────────────┐
+            │ Dashboard │ CLI │ Telegram │ Voice │
+            └─────────────────┬──────────────────┘
+                              │  (one API: Vision Core)
+┌─────────────────────────────▼─────────────────────────────┐
+│                       VISION CORE (service)                │
+│  ┌──────────────┐   ┌──────────────┐   ┌───────────────┐  │
+│  │ Orchestrator │──▶│  Specialists │──▶│ Tools/Skills  │  │
+│  │ understand · │   │ Coder        │   │ files, git,   │  │
+│  │ plan · route │   │ Librarian    │   │ shell, search │  │
+│  │ · verify     │   │ Operator(PC) │   │ + self-made   │  │
+│  └──────┬───────┘   │ Scheduler    │   └───────┬───────┘  │
+│         │           └──────────────┘           │          │
+│  ┌──────▼───────────────────────────────────────▼───────┐ │
+│  │ Memory: profile · episodes · knowledge · lessons ·   │ │
+│  │ skills       (SQLite + ChromaDB, all local)          │ │
+│  └──────────────────────────────────────────────────────┘ │
+│  ┌────────────────────┐  ┌──────────────────────────────┐ │
+│  │ Model Router       │  │ Safety: permission tiers,    │ │
+│  │ local → free cloud │  │ sandbox, approvals, audit log│ │
+│  └────────────────────┘  └──────────────────────────────┘ │
+└────────────────────────────────────────────────────────────┘
+```
+
+### 2.1 Orchestrator (the "brain")
+Takes every request, works out what you actually want using memory and context,
+breaks it into steps, hands each step to a specialist, checks the result, and
+answers. It outputs **structured JSON plans** (Ollama's `format=` schema mode),
+which keeps small models reliable.
+
+### 2.2 Specialists
+| Agent | Does | Key tools |
+|---|---|---|
+| **Coder** | Understands your repos, writes and fixes code, runs tests in a Docker sandbox, reviews PRs, writes commit messages (no Claude credit), diagnoses errors | code index, git, gh, docker runner, diff viewer |
+| **Librarian** | Indexes Documents/OneDrive/code, answers questions with sources | file watcher, PDF/Word/PPT parsers, embeddings, search |
+| **Operator** | Organises files, checks PC health, opens apps, runs scripts | filesystem, PowerShell (approval), system stats |
+| **Scheduler** | Daily briefing, watchers (new file, build failed), timed jobs | scheduler, event triggers, notifications |
+
+Each specialist gets only the few tools it needs. Small models make far fewer
+mistakes with 3–6 tools than with 30.
+
+### 2.3 Model Router (free first)
+Every call says what it needs (`fast`, `code`, `reason`, `embed`, `private`), and
+the router tries options in order:
+
+1. **Local Ollama**: `qwen3:4b` (general), a small coder model, `nomic-embed-text`.
+2. **Free cloud tiers**: e.g. Gemini free tier, Groq, OpenRouter `:free` models,
+   chosen by task and remaining free quota.
+3. Falls back to the next option on rate limits or errors, and tracks the quota used.
+
+**Privacy rule:** anything tagged `private` (your documents, personal memory)
+**never leaves the PC**, whatever the task. Only non-sensitive reasoning and
+public code questions can go to the cloud, and the dashboard shows which model
+answered each step.
+
+### 2.4 Memory (how Vision "understands everything")
+| Layer | Stores | Example |
+|---|---|---|
+| Profile | Facts and preferences about you | "Prefers French for chat, English for code" |
+| Episodes | Summaries of past conversations and tasks | "30 Nov: set up local-agents foundation" |
+| Knowledge | Indexed documents and code chunks | ST project spec, course PDFs |
+| Lessons | Corrections you gave | "Don't use `rm` on Windows; use Remove-Item" |
+| Skills | Saved procedures and tools Vision wrote | `organize_downloads`, `summarize_pdf` |
+
+Before each task, Vision retrieves the relevant memories. After each task, a
+**reflection step** decides what is worth remembering. You can view, edit and
+delete every memory in the dashboard.
+
+### 2.5 Learning
+1. **Feedback:** 👍/👎 and corrections in any interface become *lessons*, which
+   are added to future prompts when relevant.
+2. **Self-made skills:** when Vision repeats a task, it proposes a new tool. It
+   writes the tool, tests it in the sandbox, shows you the code, and saves it
+   once you approve.
+3. **Fine-tuning, done for free:** from day one, Vision saves rated conversations
+   as a training dataset. Later we fine-tune a small model with LoRA (Unsloth)
+   on **free Kaggle/Colab GPUs**, convert it to GGUF and load it in Ollama as
+   `vision:latest`. A 4 GB GTX 1650 is too small to train locally, but it can run
+   the result.
+
+### 2.6 Safety: permission tiers
+| Tier | Examples | Behaviour |
+|---|---|---|
+| 0 · Read | search, read files, check stats | automatic |
+| 1 · Workspace write | create files in workspace, draft code | automatic, logged |
+| 2 · Change your stuff | edit repos, move files, run code/scripts | **asks you** (dashboard, phone or CLI) |
+| 3 · Irreversible / outward | delete, push, send messages, install | **asks you** and shows exactly what will happen |
+
+Every action goes to an audit log. Code runs in Docker. There's a "pause all
+agents" button and a hotkey.
+
+### 2.7 Interfaces
+- **Dashboard** (FastAPI + web UI): chat, live step-by-step view of agents,
+  approval queue, memory editor, model and quota usage, logs, schedules.
+- **CLI:** `vision ask "..."`, `vision run coder "..."`, `vision approve`.
+- **Telegram bot:** answers **only your Telegram user ID**; can approve tier 2–3
+  actions from your phone; sends the daily briefing.
+- **Voice:** wake word "Vision" (openWakeWord), speech-to-text with faster-whisper
+  on the CPU, text-to-speech with Piper; English and French.
+
+### 2.8 Running on a 4 GB GPU
+- One LLM loaded at a time on the GPU. Whisper runs on the CPU so it doesn't
+  compete for GPU memory.
+- Lower the context window so `qwen3:4b` fits 100% on the GPU (currently 66%).
+- Heavy jobs (indexing, fine-tuning data prep) are queued and run when the PC
+  is idle or plugged in.
+
+## 3. Roadmap
+
+| Phase | Goal | Done when |
+|---|---|---|
+| **0 · Foundation** ✅ | Ollama, core loop, tools, sandbox, health check | 8/8 health checks pass |
+| **1 · Brain + memory + dashboard** | Orchestrator, model router (local + free cloud), memory layers, feedback lessons, web dashboard, CLI | You chat in the dashboard, Vision remembers you across days, and a 👎 correction changes later answers |
+| **2 · Librarian** | Index Documents/OneDrive/code, live re-indexing, cited answers | "What did my ST project need?" gets an answer with file links |
+| **3 · Coder** | Repo understanding, Docker sandbox, write/test/diff loop, GitHub helper, error doctor | Vision fixes a real bug in one of your repos and the tests pass |
+| **4 · Operator + Scheduler** | Background service + tray, file organizer, PC health, watchers, daily briefing | The morning briefing arrives by itself |
+| **5 · Phone + voice** | Telegram bot with approvals, voice with wake word "Vision" | "Vision, what's on today?" works out loud, and approvals work from your phone |
+| **6 · Self-improvement** | Self-made skills, dataset curation, first LoRA fine-tune | Vision uses a tool it wrote, and `vision:latest` runs in Ollama |
+
+## 4. Extra suggestions (optional, for later)
+- **Evaluation set:** 30–50 of your real tasks re-run after every change, so
+  you know whether Vision got better or worse.
+- **MCP support:** expose Vision's tools as an MCP server and use MCP tools from
+  others, which makes Vision compatible with Claude Desktop, VS Code and others.
+- **Backup:** nightly encrypted backup of `memory/` (it becomes valuable).
+- **Exam/study mode:** the Librarian can make quizzes from your course files.
+- **GPU upgrade path:** with 12–16 GB of VRAM, you could run 14B models locally
+  and fine-tune locally. The architecture doesn't change; only the model router
+  list does.
+
+## 5. Open questions for Phase 1
+- Dashboard front-end: simple (HTMX, Python only) or richer (React + Vite)?
+- Which free cloud providers to sign up for first (each needs an account and an API key, which you create yourself).
