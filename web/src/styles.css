@@ -146,6 +146,7 @@ textarea { resize: vertical; }
 .research-box { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 18px; }
 .research-box textarea { width: 100%; }
 .library-layout { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 18px; align-items: start; }
+.library-layout > * { min-width: 0; }  /* long diff lines scroll inside, not the page */
 .library-list { display: flex; flex-direction: column; gap: 6px; }
 .library-list .toolbar { margin: 0 0 6px; }
 .library-list .search { width: 100%; }
@@ -177,3 +178,17 @@ textarea { resize: vertical; }
 .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 16px; }
 .provider.missing { opacity: .6; }
 .provider p { margin: 6px 0 0; }
+
+/* code */
+.chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); white-space: nowrap; }
+.chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); }
+.ok-text { color: var(--ok); } .warn-text { color: var(--warn); }
+select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.st-running { color: var(--accent); } .st-ready { color: var(--ok); } .st-failed { color: var(--bad); }
+.st-untested { color: var(--warn); } .st-pushed { color: #c084fc; } .st-discarded { color: var(--muted); }
+.test-result summary { cursor: pointer; }
+.test-result pre, .diff { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  font: 12px/1.45 Consolas, "Cascadia Mono", monospace; overflow: auto; max-height: 420px; white-space: pre; }
+.diff .d-add { color: #86efac; background: rgba(74, 222, 128, .08); }
+.diff .d-del { color: #fca5a5; background: rgba(248, 113, 113, .08); }
+.diff .d-hunk { color: var(--accent); } .diff .d-file { color: var(--muted); font-weight: 600; }

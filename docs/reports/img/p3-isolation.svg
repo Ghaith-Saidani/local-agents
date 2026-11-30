@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 320" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="780" height="320" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Where the Coder can act: three walls</text>
+
+  <!-- PC -->
+  <rect x="20" y="52" width="740" height="250" rx="10" fill="#f9fafb" stroke="#d1d5db"/>
+  <text x="36" y="76" font-size="14" font-weight="600" fill="#111827">Your PC</text>
+  <text x="36" y="96" font-size="12" fill="#4b5563">Only projects listed in config.yaml are visible (now: local-agents)</text>
+
+  <!-- your checkout -->
+  <rect x="40" y="112" width="220" height="170" rx="8" fill="#ffffff" stroke="#9ca3af"/>
+  <text x="54" y="136" font-size="13.5" font-weight="600" fill="#111827">Your checkout</text>
+  <g font-size="12" fill="#4b5563">
+    <text x="54" y="160">• your branch and files</text>
+    <text x="54" y="180">• your uncommitted work</text>
+    <text x="54" y="200">• read for code questions</text>
+    <text x="54" y="226" fill="#15803d" font-weight="600">never edited by Vision</text>
+  </g>
+
+  <!-- worktree -->
+  <rect x="290" y="112" width="210" height="170" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+  <text x="304" y="136" font-size="13.5" font-weight="600" fill="#111827">Task copy (worktree)</text>
+  <g font-size="12" fill="#4b5563">
+    <text x="304" y="160">workspace/coder/…</text>
+    <text x="304" y="180">branch vision/&lt;task&gt;</text>
+    <text x="304" y="200">paths can't leave it;</text>
+    <text x="304" y="216">.git is off limits</text>
+    <text x="304" y="242">commits: you as author,</text>
+    <text x="304" y="258">no AI credit lines</text>
+  </g>
+
+  <!-- docker -->
+  <rect x="530" y="112" width="210" height="170" rx="8" fill="#dcfce7" stroke="#86efac"/>
+  <text x="544" y="136" font-size="13.5" font-weight="600" fill="#111827">🐳 Test container</text>
+  <g font-size="12" fill="#4b5563">
+    <text x="544" y="160">sees only the task copy</text>
+    <text x="544" y="180">no network</text>
+    <text x="544" y="200">2 GB RAM · 2 CPUs</text>
+    <text x="544" y="220">256 processes · 5 min</text>
+    <text x="544" y="246">Docker off → asks you</text>
+    <text x="544" y="262">before running on the PC</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" fill="none">
+    <line x1="260" y1="196" x2="288" y2="196" stroke-dasharray="4 3"/>
+    <line x1="500" y1="196" x2="528" y2="196"/>
+  </g>
+</svg>

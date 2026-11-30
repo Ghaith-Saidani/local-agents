@@ -43,7 +43,8 @@ providers:
 #   general - everyday chat + tools when cloud is OFF (local, private)
 #   reason  - chat + tools when cloud is ON: strongest free models, fastest local fallback
 #   deep    - hard problems: big free models, then the local thinking model (slow but careful)
-#   code    - coding specialist (phase 3)
+#   code    - the Coder when cloud is ON (cloud OFF: `general`; on 4 code-edit tests the local
+#             qwen3:4b-instruct got 3/4 right vs 2/4 for qwen2.5-coder:3b, so it stays local)
 profiles:
   fast:
     - ollama/qwen3:4b-instruct
@@ -100,6 +101,25 @@ research:
   fetch_timeout_seconds: 15
   max_page_bytes: 3000000        # pages bigger than ~3 MB are cut
   user_agent: "VisionResearch/0.1 (personal local assistant)"
+
+coder:
+  projects:                      # the ONLY repositories the Coder can see (your choice: this one
+    local-agents:                # for now; add more here later)
+      path: .                    # relative to this folder, or an absolute path
+      test_command: python -m pytest -q
+      format_command: python -m ruff format --quiet .   # applied in the sandbox before tests
+      base_branch: main
+  worktrees_dir: workspace/coder # each task works in its own copy here, never in your checkout
+  branch_prefix: vision/
+  max_attempts: 3                # edit -> test rounds before giving up
+  context_chars: 5000            # code shown to the model per round (small = fast on this GPU:
+                                 # 7000 chars took ~60 s per edit)
+  sandbox:
+    base_image: python:3.12-slim
+    memory: 2g
+    cpus: 2
+    timeout_seconds: 300
+    allow_host_fallback: true    # Docker off: run on this PC, but only after your approval
 
 news:
   check_every_seconds: 60        # how often the scheduler looks for due topic watches

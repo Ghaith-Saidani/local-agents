@@ -231,7 +231,7 @@ def test_writes_need_approval_after_web_content(store):
 def test_router_sends_current_events_to_the_web_first(store):
     router = FakeRouter(
         [
-            say('{"needs_web": true, "query": "latest F1 race winner"}'),  # routing decision
+            say('{"route": "web", "query": "latest F1 race winner"}'),  # routing decision
             say("Verstappen won [1]."),  # brain answers
             say('{"facts": []}'),  # reflection
         ]
@@ -249,7 +249,7 @@ def test_router_sends_current_events_to_the_web_first(store):
 def test_router_skips_web_for_chat_and_invented_sources_are_removed(store):
     router = FakeRouter(
         [
-            say('{"needs_web": false, "query": ""}'),
+            say('{"route": "none", "query": ""}'),
             say("Hello!\n\nSources:\n1. [Fake](https://made-up.example.com/page)"),
             say('{"facts": []}'),
         ]

@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["web"]
+extend-exclude = ["web", "workspace"]  # workspace/coder holds the Coder's project copies
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, bugbear, pyupgrade, simplify, isort, async, ruff-specific

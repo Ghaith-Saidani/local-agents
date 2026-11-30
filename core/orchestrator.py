@@ -11,6 +11,9 @@ feedback learning always run locally.
 
 Web safety: once research brings web text into a run, the run is flagged
 "untrusted": write actions then need approval, and reflection ignores the answer.
+
+Code: coding tasks run in an isolated copy of an enabled project (see core/coder.py);
+pushing and opening pull requests always need the user's approval.
 """
 
 from __future__ import annotations
@@ -23,9 +26,11 @@ import tools as _builtin_tools  # noqa: F401  (registers built-in tools)
 
 from . import memory as mem
 from .agent import Agent, Emit, RunContext, _no_emit, delegate_tool
+from .coder import Approve, Coder, CodeTasks
 from .config import load_config
 from .library import Library
 from .logger import log_event
+from .projects import load_projects
 from .research import Researcher, ResearchResult
 from .router import NoModelAvailable, Router
 from .tools import Tool, make_tool
@@ -50,6 +55,10 @@ How you work:
 - When you use research, give its answer with the [n] citations and the Sources list
   unchanged. Never present web content as your own knowledge.
 - Never write URLs or a list of sources yourself: only a research result may contain them.
+- The user's code projects: {projects}. Coding tasks and questions about them are done
+  for you before you answer (you then see the result). Report it plainly: status, branch,
+  what changed, and whether the tests pass. Call `push_code` or `open_pull_request` only when
+  the user explicitly asks to push or open a pull request for a coding task.
 """
 
 WORKSPACE_AGENT = """You are Vision's workspace specialist. You manage files inside the
@@ -108,29 +117,35 @@ Assistant answered: {answer}
 User's correction: {correction}"""
 
 
+ROUTES = ("none", "web", "code_question", "code_change")
 ROUTE_SCHEMA = {
     "type": "object",
-    "properties": {"needs_web": {"type": "boolean"}, "query": {"type": "string"}},
-    "required": ["needs_web", "query"],
+    "properties": {"route": {"type": "string", "enum": list(ROUTES)}, "query": {"type": "string"}},
+    "required": ["route", "query"],
 }
 
-ROUTE_PROMPT = """Decide whether answering the user's last message needs a web search.
+ROUTE_PROMPT = """Decide what answering the user's last message needs.
 Today is {date}. Your own knowledge stops in 2024 and may be outdated.
+The user's code projects: {projects}.
 
-needs_web = true for: news, current or recent events, sports results, prices, weather,
-software releases and versions, anything that may have changed after 2024, facts about
-specific products, people or companies you are not sure about, or when the user asks you
-to search, look up or research something.
-needs_web = false for: greetings and small talk, questions about the user or this
-conversation, coding help, explanations of well-established concepts, math, writing tasks,
-and tasks on files.
+"web": news, current or recent events, sports results, prices, weather, software releases and
+versions, anything that may have changed after 2024, facts about specific products, people or
+companies you are not sure about, or when the user asks you to search, look up or research.
+"code_question": the message names one of the projects above (or says "my project",
+"this repo", "your code") and asks how something works, where it is, or what it does there.
+"code_change": the message names one of the projects above (or says "my project", "this
+repo", "your code") and asks to fix, change, add, refactor or make tests pass in it.
+"none": everything else, including general programming questions that don't name a project
+("how do I reverse a list in Python?"), greetings and small talk, questions about the user or
+this conversation, explanations of well-established concepts, math, writing tasks, and tasks
+on files in the workspace.
 
 Conversation so far (most recent last):
 {history}
 User's last message: {message}
 
-Return JSON {{"needs_web": true or false, "query": "the question to research, rewritten to be
-understandable on its own"}}"""
+Return JSON {{"route": "none" | "web" | "code_question" | "code_change", "query": "the question
+or task, rewritten to be understandable on its own"}}"""
 
 # a trailing "Sources:" block (plain or markdown links) written without any real research
 _SOURCES_HEADING = re.compile(
@@ -172,6 +187,7 @@ class Vision:
         approvals=None,
         library: Library | None = None,
         researcher: Researcher | None = None,
+        coder: Coder | None = None,
     ):
         self.cfg = load_config()
         self.store = store
@@ -180,6 +196,8 @@ class Vision:
         self.library = library or Library(store.base_dir)
         self.researcher = researcher or Researcher(self.router)
         self.research_tools = self._make_research_tools()
+        self.coder = coder or Coder(self.router, CodeTasks(store.base_dir))
+        self.code_tools = self._make_code_tools()
         self.auto_route = self.cfg["research"].get("auto_route", True)
         workspace = Agent(
             "workspace",
@@ -232,15 +250,82 @@ class Vision:
 
         return [make_tool(research, tier=0), make_tool(search_library, tier=0)]
 
-    async def _route_to_web(self, user_text: str, history: list[dict], ctx: RunContext) -> list:
-        """Decide in code whether the message needs the web (a small model won't reliably
-        call the research tool on its own, and then invents answers). If it does, research
-        first and hand the brain the result as if it had called the tool itself."""
+    # ---------- code ----------
+    def approver(self, emit: Emit, conversation_id: str | None = None) -> Approve:
+        """Ask the user before the Coder does something outside its sandbox."""
+
+        async def approve(action: str, details: dict) -> bool:
+            if self.approvals is None:
+                return False
+            return await self.approvals.request(
+                tool=action,
+                args=details,
+                tier=2,
+                agent="coder",
+                conversation_id=conversation_id,
+                emit=emit,
+            )
+
+        return approve
+
+    def _make_code_tools(self) -> list[Tool]:
+        coder = self.coder
+
+        async def code_change(task: str, ctx: RunContext, project: str = "") -> str:
+            """Change code in one of the user's projects (fix a bug, add a feature, make tests
+            pass). Works in a separate copy on its own branch, runs the tests, and commits
+            on that branch only if they pass. Give the complete task."""
+            approve = self.approver(ctx.emit, ctx.conversation_id)
+            t = await coder.fix(task, project or None, ctx.emit, approve, ctx.allow_cloud)
+            return (
+                f"Coding task {t['id']} finished with status '{t['status']}' after "
+                f"{t['attempts']} attempt(s) on branch {t['branch']}.\n"
+                f"Change: {t['summary']} ({t['diff_stat'] or 'no changes'}).\n"
+                f"Tests ({t['where_run'] or 'not run'}): "
+                f"{(t['tests'] or 'not run')[-600:]}\n"
+                "Tell the user the result; the diff is in the Code tab. Nothing was pushed."
+            )
+
+        async def code_question(question: str, ctx: RunContext, project: str = "") -> str:
+            """Answer a question about the code of one of the user's projects (read-only)."""
+            return await coder.ask(question, project or None, ctx.emit, ctx.allow_cloud)
+
+        def push_code(task_id: str = "") -> str:
+            """Push a finished coding task's branch to GitHub (default: the latest finished
+            task). Only when the user asks."""
+            return coder.push(task_id or coder.latest_finished())
+
+        def open_pull_request(task_id: str = "") -> str:
+            """Push a finished coding task and open a pull request (default: the latest
+            finished task). Only when the user asks."""
+            return coder.open_pr(task_id or coder.latest_finished())
+
+        return [
+            make_tool(code_change, tier=1),
+            make_tool(code_question, tier=0),
+            make_tool(push_code, tier=3),
+            make_tool(open_pull_request, tier=3),
+        ]
+
+    async def run_code(
+        self, task: str, project: str | None, emit: Emit = _no_emit, allow_cloud: bool = False
+    ) -> dict:
+        """Direct coding task (Code page / CLI)."""
+        return await self.coder.fix(task, project, emit, self.approver(emit), allow_cloud)
+
+    async def _route(self, user_text: str, history: list[dict], ctx: RunContext) -> list:
+        """Decide in code whether the message needs the web or the Coder (a small model
+        won't reliably call those tools on its own: it invents answers or offers to "look
+        into it"). If so, run the tool first and hand the brain the result as if it had
+        called the tool itself."""
         if not self.auto_route:
             return []
         recent = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in history[-4:]) or "(none)"
         prompt = ROUTE_PROMPT.format(
-            date=time.strftime("%Y-%m-%d"), history=recent, message=user_text[:1500]
+            date=time.strftime("%Y-%m-%d"),
+            projects=", ".join(load_projects()) or "none",
+            history=recent,
+            message=user_text[:1500],
         )
         try:
             res = await self.router.chat(
@@ -263,26 +348,29 @@ class Vision:
                 "seconds": res.seconds,
             }
         )
-        if not decision.get("needs_web"):
+        route = decision.get("route")
+        if route not in ROUTES or route == "none":
+            return []
+        if route != "web" and not load_projects():
             return []
         query = (decision.get("query") or user_text).strip()
-        call_id = "call_auto_research"
+        tool, args = {
+            "web": ("research", {"question": query}),
+            "code_question": ("code_question", {"question": query}),
+            "code_change": ("code_change", {"task": query}),
+        }[route]
+        call_id = f"call_auto_{tool}"
         await ctx.emit(
-            {
-                "type": "tool_call",
-                "agent": "vision",
-                "id": call_id,
-                "tool": "research",
-                "args": {"question": query},
-            }
+            {"type": "tool_call", "agent": "vision", "id": call_id, "tool": tool, "args": args}
         )
-        result = await self.research_tools[0].func(question=query, ctx=ctx)
+        func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
+        result = await func(**args, ctx=ctx)
         await ctx.emit(
             {
                 "type": "tool_result",
                 "agent": "vision",
                 "id": call_id,
-                "tool": "research",
+                "tool": tool,
                 "result": result[:1500],
             }
         )
@@ -290,9 +378,9 @@ class Vision:
             {
                 "role": "assistant",
                 "content": "",
-                "tool_calls": [{"id": call_id, "name": "research", "args": {"question": query}}],
+                "tool_calls": [{"id": call_id, "name": tool, "args": args}],
             },
-            {"role": "tool", "tool_call_id": call_id, "name": "research", "content": result},
+            {"role": "tool", "tool_call_id": call_id, "name": tool, "content": result},
         ]
 
     async def run_research(
@@ -379,14 +467,22 @@ class Vision:
                 remembered.append(str(ev["args"].get("fact", "")))
             await emit(ev)
 
-        system = PERSONA.format(user=self.cfg["user"]["name"], date=time.strftime("%Y-%m-%d"))
+        system = PERSONA.format(
+            user=self.cfg["user"]["name"],
+            date=time.strftime("%Y-%m-%d"),
+            projects=", ".join(load_projects()) or "none",
+        )
         if block:
             system += "\n" + block
         brain = Agent(
             "vision",
             system,
             tools=["remember", "search_memory"],
-            extra_tools=self.specialist_tools + self.research_tools,
+            # code_change / code_question run through routing only (the small model called
+            # them for general coding questions, wasting minutes); push and PR stay available
+            extra_tools=self.specialist_tools
+            + self.research_tools
+            + [t for t in self.code_tools if t.name in ("push_code", "open_pull_request")],
             profile="reason" if allow_cloud else "general",
         )
         ctx = RunContext(
@@ -399,7 +495,7 @@ class Vision:
         )
         messages = [*history, {"role": "user", "content": user_text}]
         try:
-            messages += await self._route_to_web(user_text, history, ctx)
+            messages += await self._route(user_text, history, ctx)
             answer = await brain.run(messages, ctx)
         except NoModelAvailable as e:
             answer = f"No model is available right now ({e}). Is Ollama running?"

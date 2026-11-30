@@ -25,7 +25,9 @@ from core.library import Library
 from core.logger import log_event
 from core.memory import MemoryStore
 from core.orchestrator import Vision
+from core.projects import GitError, load_projects
 from core.router import Router
+from core.safety import SafetyError
 
 state: dict = {}
 _background: set[asyncio.Task] = set()
@@ -50,6 +52,7 @@ async def lifespan(app: FastAPI):
     scheduler = asyncio.create_task(_news_scheduler())
     yield
     scheduler.cancel()
+    state["vision"].coder.tasks.close()
     library.close()
     store.close()
 
@@ -115,6 +118,18 @@ class ResearchIn(BaseModel):
 class WatchIn(BaseModel):
     topic: str = Field(min_length=2)
     interval_hours: float | None = Field(default=None, ge=1, le=24 * 30)
+
+
+class CodeIn(BaseModel):
+    task: str = Field(min_length=5)
+    project: str | None = None
+    allow_cloud: bool = False
+
+
+class CodeAskIn(BaseModel):
+    question: str = Field(min_length=3)
+    project: str | None = None
+    allow_cloud: bool = False
 
 
 class WatchPatch(BaseModel):
@@ -333,6 +348,87 @@ async def library_get(rid: str):
 async def library_delete(rid: str):
     if not _library().delete(rid):
         raise HTTPException(404, "research not found")
+    return {"ok": True}
+
+
+# ---------- coder ----------
+_code_lock = asyncio.Lock()  # one coding task at a time (one GPU, one model)
+
+
+def _coder():
+    return state["vision"].coder
+
+
+async def _coder_call(func, *args):
+    """Run a blocking coder action; turn its errors into clean HTTP errors."""
+    try:
+        return await asyncio.to_thread(func, *args)
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    except (GitError, SafetyError) as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.get("/api/projects")
+async def projects():
+    docker = await asyncio.to_thread(_coder().sandbox.docker_ok)
+    return {
+        "docker": docker,
+        "projects": [
+            {"name": p.name, "path": str(p.path), "tests": p.test_command, "base": p.base_branch}
+            for p in load_projects().values()
+        ],
+    }
+
+
+@app.post("/api/code")
+async def code_task(body: CodeIn):
+    async def start(emit):
+        if _code_lock.locked():
+            await emit({"type": "code_step", "step": "queue", "detail": "waiting for a task"})
+        async with _code_lock:
+            await state["vision"].run_code(body.task, body.project, emit, body.allow_cloud)
+
+    return _stream_run(start)
+
+
+@app.post("/api/code/ask")
+async def code_ask(body: CodeAskIn):
+    async def start(emit):
+        answer = await _coder().ask(body.question, body.project, emit, body.allow_cloud)
+        await emit({"type": "code_answer", "content": answer})
+
+    return _stream_run(start)
+
+
+@app.get("/api/code/tasks")
+async def code_tasks():
+    return _coder().tasks.recent()
+
+
+@app.get("/api/code/tasks/{tid}")
+async def code_task_detail(tid: str):
+    task = _coder().tasks.get(tid)
+    if not task:
+        raise HTTPException(404, "task not found")
+    diff = "" if task["status"] == "discarded" else await _coder_call(_coder().diff, tid)
+    return {**task, "diff": diff}
+
+
+# Clicking Push / Open PR in the dashboard IS the user's approval for that action.
+@app.post("/api/code/tasks/{tid}/push")
+async def code_push(tid: str):
+    return {"message": await _coder_call(_coder().push, tid)}
+
+
+@app.post("/api/code/tasks/{tid}/pr")
+async def code_pr(tid: str):
+    return {"url": await _coder_call(_coder().open_pr, tid)}
+
+
+@app.delete("/api/code/tasks/{tid}")
+async def code_discard(tid: str):
+    await _coder_call(_coder().discard, tid)
     return {"ok": True}
 
 

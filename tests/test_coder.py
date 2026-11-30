@@ -1,0 +1,278 @@
+"""Coder tests: real git repositories in a temp folder, scripted model, fake sandbox."""
+
+import asyncio
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from conftest import FakeRouter, say
+
+from core.coder import Coder, CodeTasks, select_context
+from core.config import load_config
+from core.projects import CodeWorkspace, Project, replace_once
+from core.safety import SafetyError
+from core.sandbox import RunResult
+
+
+def git(cwd, *args):
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A small project with a bug: average([]) crashes."""
+    root = tmp_path / "proj"
+    (root / "app").mkdir(parents=True)
+    (root / "app" / "stats.py").write_text(
+        "def average(values):\n    return sum(values) / len(values)\n", encoding="utf-8"
+    )
+    (root / "app" / "other.py").write_text("def load_items():\n    return 1\n", encoding="utf-8")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "config", "user.name", "Test User")
+    git(root, "config", "user.email", "test@example.com")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "init")
+    monkeypatch.setitem(load_config()["coder"], "worktrees_dir", str(tmp_path / "worktrees"))
+    project = Project("proj", root, "python -m pytest -q", "main")
+    monkeypatch.setattr("core.coder.get_project", lambda name=None: project)
+    monkeypatch.setattr("core.projects.get_project", lambda name=None: project)
+    return project
+
+
+class FakeSandbox:
+    """'Tests' pass once average([]) returns 0 in the worktree."""
+
+    def __init__(self, docker=True):
+        self.docker = docker
+        self.runs = []
+
+    def docker_ok(self):
+        return self.docker
+
+    def run_docker(self, path, name, command):
+        self.runs.append(command)
+        ns = {}
+        exec((path / "app" / "stats.py").read_text(encoding="utf-8"), ns)
+        try:
+            ok = ns["average"]([]) == 0
+            out = "1 passed" if ok else "FAILED"
+        except ZeroDivisionError:
+            ok, out = False, 'File "app/stats.py", line 2, in average\nZeroDivisionError'
+        return RunResult(command, 0 if ok else 1, out, 0.1, "docker")
+
+    def run_host(self, *a, **k):
+        raise AssertionError("must never run on the PC without approval")
+
+
+def edit(old, new, summary="Return 0 for an empty list", path="app/stats.py"):
+    return say(json.dumps({"summary": summary, "edits": [{"path": path, "old": old, "new": new}]}))
+
+
+GOOD = edit(
+    "return sum(values) / len(values)",
+    "if not values:\n    return 0\nreturn sum(values) / len(values)",
+)
+
+
+# the model's pick from the project map (first model call of every task)
+PICK = say(json.dumps({"names": ["app/stats.py: average"]}))
+
+
+# ---------- editing ----------
+
+
+def test_replace_once_exact_unique_and_reindented():
+    text = "def f(x):\n    return x\n"
+    out = replace_once(text, "return x", "if x is None:\n    return 0\nreturn x", "f.py")
+    assert out == "def f(x):\n    if x is None:\n        return 0\n    return x\n"
+    with pytest.raises(ValueError, match="not found"):
+        replace_once(text, "return y", "z", "f.py")
+    with pytest.raises(ValueError, match="2 times"):
+        replace_once("a\na\n", "a", "b", "f.py")
+
+
+def test_replace_keeps_windows_line_endings_and_creates_files():
+    assert replace_once("a\r\nb\r\n", "b", "c", "f.py") == "a\r\nc\r\n"
+    assert replace_once(None, "", "new file", "n.py") == "new file"
+    with pytest.raises(ValueError, match="already exists"):
+        replace_once("x", "", "y", "f.py")
+
+
+def test_replace_tolerates_wrong_indentation():
+    text = "class A:\n    def f(self):\n        return 1\n"
+    old = "def f(self):\n    return 1"  # copied without the class indentation
+    out = replace_once(text, old, "def f(self):\n    return 2", "a.py")
+    assert out == "class A:\n    def f(self):\n        return 2\n"
+
+
+def test_edits_are_all_or_nothing_and_repair_double_escaping(repo, tmp_path):
+    ws = CodeWorkspace.create(repo, "t", "abc123")
+    before = ws.read("app/other.py")
+    with pytest.raises(ValueError):
+        ws.apply_edits(
+            [
+                {"path": "app/other.py", "old": "return 1", "new": "return 2"},
+                {"path": "app/stats.py", "old": "missing text", "new": "x"},
+            ]
+        )
+    assert ws.read("app/other.py") == before  # nothing written
+    # literal "\n" instead of line breaks (a small-model habit) is repaired
+    ws.apply_edits(
+        [{"path": "app/other.py", "old": "def load_items():\\n    return 1", "new": "X = 1"}]
+    )
+    assert ws.read("app/other.py") == "X = 1\n"
+
+
+def test_python_that_does_not_compile_is_refused(repo):
+    ws = CodeWorkspace.create(repo, "t", "syn123")
+    before = ws.read("app/stats.py")
+    with pytest.raises(ValueError, match=r"syntax error .*line 2.*backslash"):
+        ws.apply_edits(
+            [{"path": "app/stats.py", "old": "return sum", "new": "x = '\\'\n    return sum"}]
+        )
+    assert ws.read("app/stats.py") == before
+
+
+def test_paths_cannot_leave_the_worktree(repo):
+    ws = CodeWorkspace.create(repo, "t", "def456")
+    for bad in ("../secret.txt", "../../x", ".git/config"):
+        with pytest.raises(SafetyError):
+            ws.resolve(bad)
+
+
+def test_context_prefers_failing_lines_and_definitions(repo):
+    ws = CodeWorkspace.read_only(repo)
+    # a budget that fits one snippet shows what comes first
+    picked = select_context(ws, 'fix it\nFile "app/stats.py", line 2, in average', 60)
+    assert [s.path for s in picked] == ["app/stats.py"]  # named in the traceback
+    picked = select_context(ws, 'File "/work/app/stats.py", line 2 (inside Docker)', 60)
+    assert [s.path for s in picked] == ["app/stats.py"]
+    picked = select_context(ws, "the average of values is wrong", 60)
+    assert [s.path for s in picked] == ["app/stats.py"]  # keyword match
+    picked = select_context(ws, "make load_items return the average of all values", 60)
+    assert [s.path for s in picked] == ["app/other.py"]  # where load_items is defined
+
+
+# ---------- the fix loop ----------
+
+
+def test_fix_retries_until_tests_pass_and_commits_on_its_own_branch(repo, tmp_path):
+    router = FakeRouter([PICK, edit("not in the file", "x"), GOOD])
+    sandbox = FakeSandbox()
+    tasks = CodeTasks(tmp_path)
+    coder = Coder(router, tasks, sandbox)
+    events = []
+
+    async def emit(e):
+        events.append(e)
+
+    t = asyncio.run(coder.fix("average([]) crashes", "proj", emit))
+    assert t["status"] == "ready" and t["attempts"] == 2
+    assert len(sandbox.runs) == 2  # baseline + after the good edit
+    # the rejected attempt was explained to the model on the next round
+    assert "could not be applied" in router.calls[2]["messages"][0]["content"]
+    # the user's checkout is untouched; the change lives on the task branch
+    assert "/ len(values)" in (repo.path / "app" / "stats.py").read_text()
+    assert git(repo.path, "status", "--porcelain") == ""
+    log = git(repo.path, "log", t["branch"], "-1", "--format=%an <%ae>%n%B")
+    assert log.startswith("Test User <test@example.com>")
+    assert "Return 0 for an empty list" in log and "Co-Authored" not in log
+    assert "return 0" in coder.diff(t["id"])
+    assert any(e["type"] == "code_done" for e in events)
+
+
+def test_failed_attempt_is_undone_before_the_next_one(repo, tmp_path):
+    wrong = edit("return sum(values) / len(values)", "return sum(values) / (len(values) or 1) + 1")
+    router = FakeRouter([PICK, wrong, GOOD])  # GOOD edits the ORIGINAL line
+    coder = Coder(router, CodeTasks(tmp_path), FakeSandbox())
+    t = asyncio.run(coder.fix("average([]) crashes", "proj"))
+    assert t["status"] == "ready" and t["attempts"] == 2
+    retry_prompt = router.calls[2]["messages"][0]["content"]
+    assert "was undone" in retry_prompt and "(len(values) or 1) + 1" in retry_prompt
+    assert "+ 1" not in coder.diff(t["id"])
+
+
+def test_fix_gives_up_after_max_attempts(repo, tmp_path):
+    bad = edit("return sum(values) / len(values)", "return sum(values) / max(len(values), 1) + 1")
+    still_bad = edit("return sum(values) / max(len(values), 1) + 1", "return -1")
+    third = edit("return -1", "return -2")
+    coder = Coder(FakeRouter([PICK, bad, still_bad, third]), CodeTasks(tmp_path), FakeSandbox())
+    t = asyncio.run(coder.fix("average([]) crashes", "proj"))
+    assert t["status"] == "failed" and t["commit_sha"] is None and t["attempts"] == 3
+
+
+def test_docker_off_asks_before_running_on_the_pc(repo, tmp_path):
+    asked = []
+
+    async def deny(action, details):
+        asked.append((action, details))
+        return False
+
+    coder = Coder(FakeRouter([PICK, GOOD]), CodeTasks(tmp_path), FakeSandbox(docker=False))
+    t = asyncio.run(coder.fix("average([]) crashes", "proj", approve=deny))
+    assert asked and asked[0][0] == "run_on_this_pc"
+    assert t["status"] == "untested" and t["commit_sha"] is None  # nothing committed untested
+
+
+def test_discard_removes_worktree_and_branch(repo, tmp_path):
+    coder = Coder(FakeRouter([PICK, GOOD]), CodeTasks(tmp_path), FakeSandbox())
+    t = asyncio.run(coder.fix("average([]) crashes", "proj"))
+    coder.discard(t["id"])
+    assert not Path(t["path"]).exists()
+    assert t["branch"] not in git(repo.path, "branch")
+    assert coder.tasks.get(t["id"])["status"] == "discarded"
+
+
+def test_chat_routes_code_questions_and_changes_to_the_coder(store, repo):
+    from core.orchestrator import Vision
+
+    class FakeCoder:
+        def __init__(self):
+            self.calls = []
+
+        async def ask(self, question, project, emit, allow_cloud):
+            self.calls.append(("ask", question))
+            return "average() is in app/stats.py:1"
+
+        async def fix(self, task, project, emit, approve, allow_cloud):
+            self.calls.append(("fix", task))
+            return {
+                "id": "t1", "status": "ready", "attempts": 1, "branch": "vision/x",
+                "summary": "Return 0 for an empty list", "diff_stat": "1 file changed",
+                "where_run": "docker", "tests": "1 passed",
+            }  # fmt: skip
+
+    coder = FakeCoder()
+    router = FakeRouter(
+        [
+            say('{"route": "code_question", "query": "Where is average defined?"}'),
+            say("It's in app/stats.py."),
+            say('{"facts": []}'),
+            say('{"route": "code_change", "query": "Make average([]) return 0"}'),
+            say("Done: tests pass on branch vision/x."),
+            say('{"facts": []}'),
+        ]
+    )
+    vision = Vision(store, router=router, coder=coder)
+    cid = store.create_conversation("q")["id"]
+    asyncio.run(vision.handle(cid, "where is average?"))
+    out = asyncio.run(vision.handle(cid, "fix average for empty lists"))
+    assert coder.calls == [
+        ("ask", "Where is average defined?"),
+        ("fix", "Make average([]) return 0"),
+    ]
+    assert router.calls[4]["messages"][-1]["name"] == "code_change"
+    assert "vision/x" in out["answer"]
+    vision.library.close()
+
+
+def test_push_and_pr_need_approval_in_chat(store):
+    from core.orchestrator import Vision
+
+    v = Vision(store, FakeRouter([]))
+    tiers = {t.name: t.tier for t in v.code_tools}
+    assert tiers["push_code"] >= 3 and tiers["open_pull_request"] >= 3
+    assert tiers["code_question"] == 0 and tiers["code_change"] == 1

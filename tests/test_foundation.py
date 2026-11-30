@@ -30,7 +30,19 @@ def test_tiers():
     assert REGISTRY["delete_file"].tier == 3
 
 
-@pytest.mark.parametrize("bad", ["../secret.txt", "../../Windows/win.ini", "C:/Windows/win.ini"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "../secret.txt",
+        "../../Windows/win.ini",
+        "C:/Windows/win.ini",
+        "d:\\data\\x.txt",
+        "C:relative.txt",
+        "\\\\server\\share\\x",
+        "/etc/passwd",
+        "\\Windows\\win.ini",
+    ],
+)
 def test_workspace_escape_blocked(bad):
     with pytest.raises(SafetyError):
         safe_path(bad)

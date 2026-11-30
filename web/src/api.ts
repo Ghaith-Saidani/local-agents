@@ -101,6 +101,41 @@ export interface Watch {
   created_at: string;
 }
 
+export type CodeStatus = "running" | "ready" | "failed" | "untested" | "pushed" | "pr" | "discarded";
+
+export interface CodeTask {
+  id: string;
+  project: string;
+  task: string;
+  branch: string;
+  path: string;
+  status: CodeStatus;
+  summary: string | null;
+  attempts: number;
+  tests: string | null;
+  where_run: string | null;
+  diff_stat: string | null;
+  commit_sha: string | null;
+  pr_url: string | null;
+  created_at: string;
+  updated_at: string;
+  diff?: string;
+}
+
+export interface Project {
+  name: string;
+  path: string;
+  tests: string;
+  base: string;
+}
+
+export type CodeEvent =
+  | { type: "code_task"; id: string; branch: string; project: string }
+  | { type: "code_step"; step: string; detail: string }
+  | { type: "code_test"; ok: boolean; where: string; seconds: number; output: string }
+  | { type: "code_done"; task: CodeTask }
+  | { type: "code_answer"; content: string };
+
 export type ResearchEvent =
   | { type: "research"; stage: "plan"; queries: string[] }
   | { type: "research"; stage: "search"; query: string; news: boolean; hits: number }
@@ -123,6 +158,7 @@ export type ChatEvent =
   | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
+  | CodeEvent
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -186,7 +222,22 @@ export const api = {
     req<Watch>("PATCH", `/api/watches/${id}`, patch),
   deleteWatch: (id: string) => req("DELETE", `/api/watches/${id}`),
   runWatch: (id: string) => req("POST", `/api/watches/${id}/run`),
+
+  projects: () => req<{ docker: boolean; projects: Project[] }>("GET", "/api/projects"),
+  codeTasks: () => req<CodeTask[]>("GET", "/api/code/tasks"),
+  codeTask: (id: string) => req<CodeTask>("GET", `/api/code/tasks/${id}`),
+  pushTask: (id: string) => req<{ message: string }>("POST", `/api/code/tasks/${id}/push`),
+  openPr: (id: string) => req<{ url: string }>("POST", `/api/code/tasks/${id}/pr`),
+  discardTask: (id: string) => req("DELETE", `/api/code/tasks/${id}`),
 };
+
+/** Run a coding task (change code) or a code question, with live events. */
+export function streamCode(
+  body: { task?: string; question?: string; project?: string; allow_cloud?: boolean },
+  onEvent: (e: ChatEvent) => void,
+): Promise<void> {
+  return streamEvents(body.task ? "/api/code" : "/api/code/ask", body, onEvent);
+}
 
 /** Send a chat message and receive the run's events as they happen. */
 export function streamChat(

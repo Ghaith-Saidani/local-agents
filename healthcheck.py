@@ -129,6 +129,29 @@ def web_safety():
     return "local and file addresses blocked"
 
 
+def coder_projects():
+    from core.projects import load_projects, run_git
+
+    projects = load_projects()
+    if not projects:
+        raise RuntimeError("no projects enabled (coder.projects in config.yaml)")
+    for p in projects.values():
+        run_git(p.path, "rev-parse", "--verify", p.base_branch)  # repo + base branch exist
+    return ", ".join(projects)
+
+
+def docker_sandbox():
+    from core.sandbox import Sandbox
+
+    sb = Sandbox()
+    if not sb.docker_ok():
+        raise RuntimeError("Docker is not running: start Docker Desktop (tests will need approval)")
+    r = sb.self_test()
+    if not r.ok:
+        raise RuntimeError(r.output[-300:])
+    return f"container ran in {r.seconds}s, no network"
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -140,6 +163,8 @@ check("Tools registered", tools_ok)
 check("Agent end-to-end (tool calling)", agent_end_to_end)
 check("Web search", web_search)
 check("Web safety (no local addresses)", web_safety)
+check("Coder projects (git)", coder_projects)
+check("Docker sandbox", docker_sandbox)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)
