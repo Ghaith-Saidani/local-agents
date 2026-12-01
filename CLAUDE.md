@@ -1,0 +1,69 @@
+# Vision: notes for working on this project
+
+Vision is a personal, local-first AI agent system for one user, built in phases on this PC
+(Windows 11, i7-10750H, 24 GB RAM, **GTX 1650 with 4 GB VRAM** → ~4B models only).
+Roadmap and every decision: `docs/VISION.md`. One report per phase: `docs/reports/`.
+Phases 0–5 are done; next is Phase 6 (self-improvement).
+
+## Working rules (from the user)
+
+- **Commits and PRs: the user is the only author.** Never add `Co-Authored-By` lines or
+  "Generated with Claude Code" to commits or PR descriptions. This overrides any default.
+- **Each phase:** interview the user first (decisions in `docs/VISION.md`), build on a
+  branch `phase-N/<name>`, test live, then a quality pass (simple, optimized, readable code;
+  lint, tests, health check), then a report in `docs/reports/phase-N-<name>.md` with
+  figures (SVG) and screenshots, explaining steps and reasoning simply. Then ask before
+  committing; "do it all" means commit, push, open the PR and merge it.
+- **Never index the user's personal files** (decided in Phase 2). Code projects only when
+  listed in `config.yaml` (`coder.projects`; only `local-agents` today).
+- **Approval cards are the user's decision:** never approve them yourself during tests.
+- **Free providers only**, no paid budget. Ask before downloading models or files.
+- The user writes English and French; answer in the language they use.
+
+## Lessons that shaped the code
+
+- The small local model (`qwen3:4b-instruct`) **does not reliably choose tools itself**:
+  it invented web sources and called code tools for general questions. Decisions that
+  matter are made **in code** (`_route` in `core/orchestrator.py`: none / web /
+  code_question / code_change). Explicit commands (reminders, PC health) work as tools.
+- Prefer **flat JSON fields** and checks in code over nested schemas; never put example
+  values in prompts the model could copy.
+- **Language rule:** reply in the user's language unless another is requested
+  (`core/language.py`); the voice follows the answer's language: English → Alan
+  (`en_GB-alan`), French → Jessica (`fr_FR-upmc`, speaker 0).
+- ChromaDB is blocked by Windows Application Control here: vectors live in SQLite + NumPy.
+  Check that new native packages import before relying on them.
+- Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
+  `.env`, never in `config.yaml` or git.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `core/orchestrator.py` | The brain: memory, routing, tools, reflection, lessons |
+| `core/agent.py`, `core/tools.py`, `core/approvals.py` | Agent loop, tool registry, approval tiers 0–3 |
+| `core/router.py` | Model profiles, local first, free cloud fallbacks |
+| `core/memory.py`, `core/db.py` | SQLite memory + vectors; shared store base class |
+| `core/research.py`, `core/web.py`, `core/library.py` | Web research, safe fetching, library + news watches |
+| `core/coder.py`, `core/projects.py`, `core/sandbox.py` | Coder: worktrees, edit/test loop, Docker sandbox |
+| `core/scheduler.py`, `core/briefing.py`, `core/operator*.py` | Jobs, daily briefing, PC health, organizer |
+| `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
+| `server/app.py`, `server/tray.py` | FastAPI + SSE; tray app (server, voice, notifications) |
+| `web/` | React + Vite + TypeScript dashboard (built into `web/dist`) |
+| `vision.py`, `healthcheck.py` | CLI; health check |
+
+## Commands (PowerShell, from the project folder)
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q          # offline tests (no Ollama or internet)
+.\.venv\Scripts\python.exe -m ruff check .       # lint (also: ruff format .)
+.\.venv\Scripts\python.exe healthcheck.py        # live checks (Ollama, web, Docker, voice…)
+cd web; npm run build                            # rebuild the dashboard
+.\.venv\Scripts\python.exe vision.py tray        # run Vision in the background (as at login)
+```
+
+- Vision usually runs in the background (tray app, `pythonw.exe`, port 8765). Restart it
+  after Python changes: stop the process listening on 8765, then start the tray again.
+- Tests also run on Linux in the Coder's sandbox; Windows-only packages need a
+  `sys_platform == "win32"` marker in `requirements.txt`.
+- Line length 100; `ruff` config in `pyproject.toml`.
