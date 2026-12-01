@@ -11,6 +11,23 @@ const CODE_LABEL: Record<string, string> = {
   queue: "Queued",
 };
 
+/** An approval's details: multi-line text (code, a test) shown as text, the rest as JSON. */
+export function ArgsView({ args }: { args: Record<string, unknown> }) {
+  const long = Object.entries(args).filter(([, v]) => typeof v === "string" && v.includes("\n"));
+  const short = Object.fromEntries(Object.entries(args).filter(([k]) => !long.some(([l]) => l === k)));
+  return (
+    <>
+      {Object.keys(short).length > 0 && <pre>{JSON.stringify(short, null, 2)}</pre>}
+      {long.map(([k, v]) => (
+        <details key={k} open={k === "code"} className="test-result">
+          <summary>{k}</summary>
+          <pre>{String(v)}</pre>
+        </details>
+      ))}
+    </>
+  );
+}
+
 /** Live / recorded view of what the agents did for one answer. */
 export default function Steps({ events, live = false }: { events: ChatEvent[]; live?: boolean }) {
   const [open, setOpen] = useState(live);
@@ -94,20 +111,24 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
           await api.decide(e.id, ok);
           setDecided(ok ? "approved" : "denied");
         } catch (err) {
-          setDecided(String(err));
+          setDecided(`could not decide: this request has expired or was already answered (${String(err).replace("Error: ", "")})`);
         }
       };
       return (
         <div className="approval-inline">
           🛡️ <b>{e.agent}</b> wants to run <code>{e.tool}</code> (tier {e.tier})
-          <pre>{JSON.stringify(e.args, null, 2)}</pre>
+          <ArgsView args={e.args} />
           {live && !decided ? (
             <div className="row">
               <button className="btn danger" onClick={() => decide(false)}>Deny</button>
               <button className="btn primary" onClick={() => decide(true)}>Approve</button>
             </div>
           ) : (
-            decided && <span className="muted">You {decided} this.</span>
+            decided && (
+              <span className={decided === "approved" || decided === "denied" ? "muted" : "error-text"}>
+                {decided === "approved" || decided === "denied" ? `You ${decided} this.` : `⚠ ${decided}`}
+              </span>
+            )
           )}
         </div>
       );
@@ -166,6 +187,21 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       );
     case "code_done":
       return <span>🏁 {e.task.status}: {e.task.summary} ({e.task.diff_stat || "no changes"})</span>;
+    case "skill":
+      if (e.stage === "writing")
+        return <span className={live && isLast ? "pulse" : ""}>🧩 Writing the tool (attempt {e.attempt})</span>;
+      return (
+        <details className="test-result">
+          <summary className={e.ok ? "ok-text" : "error-text"}>
+            {e.ok ? "✅ Test passes" : "❌ Test fails"} · 🐳 Docker · attempt {e.attempt}
+          </summary>
+          <pre>{e.output}</pre>
+        </details>
+      );
+    case "skill_done":
+      return <span>🏁 Skill <code>{e.skill.name}</code>: {e.skill.status}</span>;
+    case "skill_suggestion":
+      return <span>💡 Idea for a tool: {e.idea}</span>;
     case "error":
       return <span className="error-text">⚠ {e.message}</span>;
     default:

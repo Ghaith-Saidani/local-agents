@@ -21,6 +21,7 @@
 | Phone + voice (Phase 5) | No Telegram: Tailscale (private network) for the full dashboard on the phone + ntfy push with Approve / Deny · voice by hotkey (Ctrl+Alt+V) and wake word "Vision" · short spoken answers (Piper) · Whisper small on the CPU |
 | Operator + Scheduler (Phase 4) | Tray app started at login (no Windows service) · organizer only on a folder you name, never automatic, plan shown and approved, undoable · briefing every day at 08:00: weather (Paris, Limoges), news topics, PC health, coding tasks, today's schedule · scheduled tasks and reminders from your own words |
 | Coder (Phase 3) | Only `local-agents` for now (more added in `config.yaml`) · tests in Docker, or on the PC after approval · own branch + local commits; push and PRs need approval; never merges · local model `qwen3:4b-instruct` (beat `qwen2.5-coder:3b` on our tests) |
+| Self-improvement (Phase 6) | **Self-made skills:** you ask ("make a tool that…") and Vision also suggests one when you repeat a task; it writes the Python and a test, runs them in Docker (no network), shows you the code, saves only after your approval; saved skills always run in Docker · **Dataset:** your rated answers and corrections (only those you tick) + a few hundred synthetic examples on public topics; no memories or personal facts are uploaded · **Training:** Kaggle (free T4), examples written there by a bigger open model (Qwen3-14B), LoRA on **Qwen3-4B-Instruct** (same base as today), GGUF → `vision:latest` in Ollama · teaches Vision's style + language rule, routing JSON, honesty, your corrections · full phase: train, import, compare on an eval set; you decide whether it becomes the default |
 | Automation | File organizer · daily briefing · watchers & schedules · PC control |
 | Runtime | Windows background service with a tray icon |
 | First phase | Brain + memory + dashboard |
@@ -145,7 +146,7 @@ agents" button and a hotkey.
 | **3 · Coder** ✅ | Repo understanding, Docker sandbox, write/test/diff loop, GitHub helper (push / PR), fixing from test errors · *reviewing others' PRs moved to later* | Vision fixes a real bug in one of your repos and the tests pass |
 | **4 · Operator + Scheduler** ✅ | Tray app at login, on-demand file organizer (plan → approval → undo), PC health, scheduled tasks and reminders, daily briefing · *file-change watchers moved to later* | The morning briefing arrives by itself |
 | **5 · Phone + voice** ✅ | Phone via Tailscale (dashboard as an app) + ntfy pushes with Approve / Deny, voice with hotkey and wake word "Vision" (Telegram replaced by your choice) | "Vision, what's on today?" works out loud, and approvals work from your phone |
-| **6 · Self-improvement** | Self-made skills, dataset curation, first LoRA fine-tune | Vision uses a tool it wrote, and `vision:latest` runs in Ollama |
+| **6 · Self-improvement** ✅ | Self-made skills (Docker, your approval), dataset review, first LoRA fine-tune on Kaggle, 61-check evaluation | Vision uses a tool it wrote, and `vision:latest` runs in Ollama |
 
 ## 4. Extra suggestions (optional, for later)
 - **Evaluation set:** 30–50 of your real tasks re-run after every change, so

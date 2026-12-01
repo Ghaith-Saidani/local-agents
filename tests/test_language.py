@@ -57,3 +57,9 @@ def test_brain_is_told_the_reply_language(store):
     system = router.calls[0]["messages"][0]["content"]
     assert system.rstrip().endswith("Write your answer in English.")
     vision.library.close()
+
+
+def test_hyphenated_french_words_count():
+    # found by the Phase 6 evaluation: this got an English answer
+    assert reply_language("Peux-tu me conseiller pour mieux dormir ?") == "fr"
+    assert reply_language("Can you help me with my e-mail?") == "en"

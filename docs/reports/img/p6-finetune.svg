@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 350" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="350" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Vision's own model, trained for free</text>
+
+  <rect x="20" y="52" width="230" height="280" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="34" y="76" font-size="14" font-weight="700" fill="#166534">Your PC</text>
+  <rect x="530" y="52" width="230" height="280" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="544" y="76" font-size="14" font-weight="700" fill="#166534">Your PC</text>
+  <rect x="266" y="52" width="248" height="280" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="280" y="76" font-size="14" font-weight="700" fill="#1e40af">Kaggle (free T4 GPU, private)</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="34" y="88" width="202" height="104" rx="8" fill="#ffffff" stroke="#d1d5db"/>
+    <text x="46" y="108" font-size="13" font-weight="600" fill="#111827">1 · Review</text>
+    <text x="46" y="128">your 👍 / 👎 answers: you tick</text><text x="46" y="144">which may be used (none by</text><text x="46" y="160">default; ⚠ = used personal</text><text x="46" y="176">memories)</text>
+
+    <rect x="34" y="204" width="202" height="114" rx="8" fill="#ffffff" stroke="#d1d5db"/>
+    <text x="46" y="224" font-size="13" font-weight="600" fill="#111827">2 · Build + upload</text>
+    <text x="46" y="244">spec.json: 12 categories,</text><text x="46" y="260">Vision's real prompts and 14</text><text x="46" y="276">tools · mine.jsonl: ticked only</text><text x="46" y="292">No memories, no name</text><text x="46" y="308">→ private dataset</text>
+
+    <rect x="280" y="88" width="220" height="104" rx="8" fill="#ffffff" stroke="#d1d5db"/>
+    <text x="292" y="108" font-size="13" font-weight="600" fill="#111827">3 · Job 1: write examples</text>
+    <text x="292" y="128">Qwen3-14B (teacher) writes</text><text x="292" y="144">messages + answers: 589</text><text x="292" y="160">examples in 28 min. Routing and</text><text x="292" y="176">tool labels: set in code</text>
+
+    <rect x="280" y="204" width="220" height="114" rx="8" fill="#ffffff" stroke="#d1d5db"/>
+    <text x="292" y="224" font-size="13" font-weight="600" fill="#111827">4 · Job 2: LoRA</text>
+    <text x="292" y="244">Qwen3-4B-Instruct, 4-bit,</text><text x="292" y="260">LoRA r=16, 2 epochs, only the</text><text x="292" y="276">answers are learned (Unsloth)</text><text x="292" y="292">→ merged, 4-bit GGUF</text><text x="292" y="308">(Q4_K_M, ~2.5 GB)</text>
+
+    <rect x="544" y="88" width="202" height="104" rx="8" fill="#ffffff" stroke="#d1d5db"/>
+    <text x="556" y="108" font-size="13" font-weight="600" fill="#111827">5 · Download + import</text>
+    <text x="556" y="128">GGUF → models/finetune/</text><text x="556" y="144">ollama create vision:latest</text><text x="556" y="160">with the base model's chat</text><text x="556" y="176">template (tools keep working)</text>
+
+    <rect x="544" y="204" width="202" height="114" rx="8" fill="#ffffff" stroke="#d1d5db"/>
+    <text x="556" y="224" font-size="13" font-weight="600" fill="#111827">6 · Compare, you decide</text>
+    <text x="556" y="244">40 hand-written checks</text><text x="556" y="260">(never trained on): routing,</text><text x="556" y="276">language, honesty, tools</text><text x="556" y="292">Default model changes only</text><text x="556" y="308">if you say so</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M135,192 L135,202"/>
+    <path d="M236,262 C258,262 258,140 278,140"/>
+    <path d="M390,192 L390,202"/>
+    <path d="M500,262 C522,262 522,140 542,140"/>
+    <path d="M645,192 L645,202"/>
+  </g>
+</svg>

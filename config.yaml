@@ -153,6 +153,22 @@ news:
   default_interval_hours: 24
   articles_per_digest: 6
 
+skills:                          # Phase 6: tools Vision writes itself (see core/skills.py)
+  suggest: true                  # offer to write a tool when you repeat a kind of request
+  repeat_count: 3                # this many similar requests (this one included)...
+  repeat_distance: 0.2           # ...closer than this (cosine; rewording is ~0.15)
+  match_distance: 0.45           # a message this close to a skill's description may use it
+  max_attempts: 4                # write -> test -> fix rounds before giving up
+  timeout_seconds: 30            # per test or run, in Docker (no network, read-only)
+
+finetune:                        # Phase 6: Vision's own model, trained free on Kaggle
+  # Kaggle key: ~/.kaggle/kaggle.json (not in this project). Jobs and dataset are private.
+  teacher: qwen3:14b             # writes the training examples on Kaggle's GPU (not here)
+  ollama_base: qwen3:4b-instruct # same base as the LoRA; its chat template is reused
+  ollama_name: vision:latest     # the fine-tuned model, in Ollama
+  kaggle_dataset: vision-finetune-data
+  kernels: {generate: vision-generate, train: vision-train}
+
 server:
   host: 127.0.0.1                # local only
   port: 8765

@@ -37,6 +37,7 @@ from .projects import load_projects
 from .research import Researcher, ResearchResult
 from .router import NoModelAvailable, Router
 from .scheduler import Scheduler
+from .skills import MAKE_SKILL, SkillError, Skills, result_text
 from .tools import Tool, make_tool
 
 PERSONA = """You are Vision, the personal AI assistant of {user}, running locally on their PC.
@@ -125,6 +126,8 @@ Assistant answered: {answer}
 User's correction: {correction}"""
 
 
+BRAIN_REGISTRY_TOOLS = ["remember", "search_memory"]
+
 ROUTES = ("none", "web", "code_question", "code_change")
 ROUTE_SCHEMA = {
     "type": "object",
@@ -197,6 +200,7 @@ class Vision:
         researcher: Researcher | None = None,
         coder: Coder | None = None,
         scheduler: Scheduler | None = None,
+        skills: Skills | None = None,
     ):
         self.cfg = load_config()
         self.store = store
@@ -210,6 +214,7 @@ class Vision:
         self.scheduler = scheduler or Scheduler(store.base_dir)
         self.organizer = Organizer(store.base_dir)
         self.operator_tools = make_operator_tools(self)
+        self.skills = skills or Skills(self.router, store)
         self.auto_route = self.cfg["research"].get("auto_route", True)
         workspace = Agent(
             "workspace",
@@ -263,8 +268,11 @@ class Vision:
         return [make_tool(research, tier=0), make_tool(search_library, tier=0)]
 
     # ---------- code ----------
-    def approver(self, emit: Emit, conversation_id: str | None = None) -> Approve:
-        """Ask the user before the Coder does something outside its sandbox."""
+    def approver(
+        self, emit: Emit, conversation_id: str | None = None, agent: str = "coder"
+    ) -> Approve:
+        """Ask the user before the Coder does something outside its sandbox (or before a
+        self-made skill is saved)."""
 
         async def approve(action: str, details: dict) -> bool:
             if self.approvals is None:
@@ -273,7 +281,7 @@ class Vision:
                 tool=action,
                 args=details,
                 tier=2,
-                agent="coder",
+                agent=agent,
                 conversation_id=conversation_id,
                 emit=emit,
             )
@@ -371,12 +379,60 @@ class Vision:
             "code_question": ("code_question", {"question": query}),
             "code_change": ("code_change", {"task": query}),
         }[route]
+        func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
+        return await self._auto_call(tool, args, lambda: func(**args, ctx=ctx), ctx)
+
+    async def _skill_route(self, user_text: str, ctx: RunContext) -> list:
+        """Skills, decided in code: "make a tool that..." writes one; a message that
+        clearly matches a saved skill runs it (in Docker)."""
+        if MAKE_SKILL.search(user_text):
+            return await self._auto_call(
+                "make_skill",
+                {"request": user_text},
+                lambda: self._make_skill(user_text, ctx),
+                ctx,
+            )
+        skill = await asyncio.to_thread(self.skills.best_match, user_text)
+        if skill is None:
+            return []
+        args = await self.skills.match_args(skill, user_text, ctx.emit)
+        if args is None:
+            return []
+
+        async def run() -> str:
+            try:
+                result = await self.skills.run(skill["name"], args)
+            except SkillError as e:
+                return f"ERROR: the skill failed: {e}"
+            text = result_text(result)
+            return f"Result of your skill `{skill['name']}` (ran in the sandbox):\n{text}"
+
+        return await self._auto_call(f"skill_{skill['name']}", args, run, ctx)
+
+    async def _make_skill(self, request: str, ctx: RunContext) -> str:
+        approve = self.approver(ctx.emit, ctx.conversation_id, agent="skills")
+        s = await self.skills.create(request, approve, ctx.emit, ctx.allow_cloud)
+        head = f"Skill `{s.get('name')}` ({s.get('description', '')}): "
+        if s["status"] == "approved":
+            return head + (
+                "written, tested in the sandbox and approved by the user. It is now a tool "
+                f"(`skill_{s['name']}`). Test result: {s['test_output'][-300:]}"
+            )
+        if s["status"] == "failed":
+            return (
+                f"Writing the skill failed after {s['attempts']} attempts; nothing was saved. "
+                f"Last problem: {s.get('test_output', '')[-500:]}"
+            )
+        return head + "tested, but the user did not approve it, so it was not saved."
+
+    async def _auto_call(self, tool: str, args: dict, run, ctx: RunContext) -> list:
+        """Run a tool chosen in code and hand the brain the result as if it had called
+        the tool itself (shown live like any tool call)."""
         call_id = f"call_auto_{tool}"
         await ctx.emit(
             {"type": "tool_call", "agent": "vision", "id": call_id, "tool": tool, "args": args}
         )
-        func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
-        result = await func(**args, ctx=ctx)
+        result = await run()
         await ctx.emit(
             {
                 "type": "tool_result",
@@ -450,6 +506,18 @@ class Vision:
         ]
         return [{"role": m["role"], "content": m["content"]} for m in msgs[-n:]]
 
+    def brain_tools(self) -> list[Tool]:
+        """The brain's tools besides `remember` / `search_memory` (BRAIN_REGISTRY_TOOLS)."""
+        # code_change / code_question run through routing only (the small model called
+        # them for general coding questions, wasting minutes); push and PR stay available
+        return (
+            self.specialist_tools
+            + self.research_tools
+            + [t for t in self.code_tools if t.name in ("push_code", "open_pull_request")]
+            + self.operator_tools
+            + self.skills.as_tools()
+        )
+
     # ---------- main entry ----------
     async def handle(self, conversation_id: str, user_text: str, emit: Emit = _no_emit) -> dict:
         conv = self.store.get_conversation(conversation_id)
@@ -492,13 +560,8 @@ class Vision:
         brain = Agent(
             "vision",
             system,
-            tools=["remember", "search_memory"],
-            # code_change / code_question run through routing only (the small model called
-            # them for general coding questions, wasting minutes); push and PR stay available
-            extra_tools=self.specialist_tools
-            + self.research_tools
-            + [t for t in self.code_tools if t.name in ("push_code", "open_pull_request")]
-            + self.operator_tools,
+            tools=BRAIN_REGISTRY_TOOLS,
+            extra_tools=self.brain_tools(),
             profile="reason" if allow_cloud else "general",
         )
         ctx = RunContext(
@@ -510,8 +573,11 @@ class Vision:
             allow_cloud=allow_cloud,
         )
         messages = [*history, {"role": "user", "content": user_text}]
+        skill_used = False
         try:
-            messages += await self._route(user_text, history, ctx)
+            routed = await self._skill_route(user_text, ctx)
+            skill_used = bool(routed)
+            messages += routed or await self._route(user_text, history, ctx)
             answer = await brain.run(messages, ctx)
         except NoModelAvailable as e:
             answer = f"No model is available right now ({e}). Is Ollama running?"
@@ -543,7 +609,9 @@ class Vision:
         )
 
         saved = []
-        if self.cfg["memory"]["reflection"]:
+        # a skill run or a skill being written is a task, not a fact about the user (it
+        # once saved "The user wants a temperature tool", which then hid the skill itself)
+        if self.cfg["memory"]["reflection"] and not skill_used:
             # after web research the answer holds untrusted text: learn from the user only
             source = "(not shown: contains web content)" if ctx.flags.get("untrusted") else answer
             saved = await self.reflect(
@@ -551,7 +619,22 @@ class Vision:
             )
             if saved:
                 await emit({"type": "memories_saved", "items": saved})
-        return {"message_id": mid, "answer": answer, "memories_saved": saved}
+
+        suggestion = None
+        if not skill_used and self.cfg["skills"].get("suggest", True):
+            # the same kind of request again and again: offer to write a tool for it
+            try:
+                suggestion = await self.skills.notice(user_text)
+            except Exception as e:
+                log_event("skill_notice_error", error=repr(e))
+            if suggestion:
+                await emit({"type": "skill_suggestion", "idea": suggestion})
+        return {
+            "message_id": mid,
+            "answer": answer,
+            "memories_saved": saved,
+            "skill_suggestion": suggestion,
+        }
 
     # ---------- learning ----------
     async def reflect(

@@ -7,14 +7,15 @@ See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
 **Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
 Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅ · Phase 4 (operator + scheduler) ✅ ·
-Phase 5 (phone + voice) ✅
+Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
 [Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
 [Phase 2: web researcher and news](docs/reports/phase-2-researcher.md) ·
 [Phase 3: the Coder](docs/reports/phase-3-coder.md) ·
 [Phase 4: Operator and Scheduler](docs/reports/phase-4-operator.md) ·
-[Phase 5: phone and voice](docs/reports/phase-5-phone-voice.md)
+[Phase 5: phone and voice](docs/reports/phase-5-phone-voice.md) ·
+[Phase 6: self-improvement](docs/reports/phase-6-self-improvement.md)
 
 ## Quick start
 ```powershell
@@ -57,6 +58,15 @@ python -m pytest -q                         # offline tests (no Ollama or intern
   `python vision.py phone setup`. Open the address it prints on the phone and *Add to home
   screen*. For pushes with Approve / Deny buttons, install the **ntfy** app and subscribe to
   the topic it prints (keep it private). The Today page shows what's set up.
+
+## Self-improvement
+- **Skills:** say "make a tool that…" in Chat (or use **Learn → Skills**). Vision writes the
+  code and a test, runs them in Docker (no network, read-only), and saves the tool only
+  after you approve its code. Skills always run in that sandbox.
+- **Vision's own model:** rate answers with 👍 / 👎, tick the ones that may be used in
+  **Learn → Training**, then `python vision.py finetune build`, `upload`, `generate`,
+  `train`, `download`, `import`, `eval` (free Kaggle GPU; key in `~/.kaggle/kaggle.json`).
+  Your memories are never uploaded; switching to `vision:latest` is your decision.
 
 ## Free cloud models (optional)
 Copy `.env.example` to `.env` and add any keys you have (Gemini, Groq, OpenRouter).

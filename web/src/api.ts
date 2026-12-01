@@ -176,6 +176,61 @@ export type CodeEvent =
   | { type: "code_answer"; content: string }
   | { type: "briefing"; step: string };
 
+// ---------- self-improvement (core/skills.py, core/finetune.py) ----------
+export interface Skill {
+  name: string;
+  description: string;
+  code: string;
+  test: string;
+  params: { properties: Record<string, { type: string; enum?: unknown[]; description?: string }>; required: string[] };
+  status: "draft" | "pending" | "approved" | "rejected" | "failed";
+  request: string | null;
+  test_output: string | null;
+  attempts: number;
+  uses: number;
+  last_used: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type SkillEvent =
+  | { type: "skill"; stage: "writing"; attempt: number }
+  | { type: "skill"; stage: "tested"; attempt: number; ok: boolean; output: string }
+  | { type: "skill_done"; skill: Skill }
+  | { type: "skill_suggestion"; idea: string };
+
+export interface TrainingItem {
+  message_id: string;
+  prompt: string;
+  answer: string;
+  rating: number;
+  correction: string | null;
+  lang: string;
+  personal: number;
+  include: number;
+}
+
+export interface EvalSummary {
+  model: string;
+  score: number;
+  total: number;
+  by_kind: Record<string, number>;
+  of_kind: Record<string, number>;
+  avg_seconds: number;
+}
+
+export interface Training {
+  items: TrainingItem[];
+  generated: Record<string, number> | null;
+  trained: { base: string; examples: number; epochs: number; train_loss: number; eval_loss: number; minutes: number } | null;
+  losses: { step: number; loss: number; epoch: number }[];
+  gguf_mb: number | null;
+  model: string;
+  in_ollama: boolean;
+  default_model: string;
+  eval: EvalSummary[];
+}
+
 export type ResearchEvent =
   | { type: "research"; stage: "plan"; queries: string[] }
   | { type: "research"; stage: "search"; query: string; news: boolean; hits: number }
@@ -199,6 +254,7 @@ export type ChatEvent =
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
   | CodeEvent
+  | SkillEvent
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -279,6 +335,13 @@ export const api = {
   runJob: (id: string) => req("POST", `/api/jobs/${id}/run`),
   pause: (paused: boolean) => req<{ paused: boolean }>("POST", "/api/pause", { paused }),
 
+  skills: () => req<{ docker: boolean; skills: Skill[] }>("GET", "/api/skills"),
+  runSkill: (name: string, args: Record<string, unknown>) =>
+    req<{ result: unknown }>("POST", `/api/skills/${name}/run`, { args }),
+  deleteSkill: (name: string) => req("DELETE", `/api/skills/${name}`),
+  training: () => req<Training>("GET", "/api/training"),
+  setTrainingItem: (id: string, include: boolean) => req("PATCH", `/api/training/items/${id}`, { include }),
+
   voice: () => req<{ state: string; hotkey?: string; wake_word?: boolean; models: boolean }>("GET", "/api/voice"),
   phone: () => req<PhoneStatus>("GET", "/api/phone"),
   phoneTest: () => req("POST", "/api/phone/test"),
@@ -315,6 +378,16 @@ export function streamCode(
   onEvent: (e: ChatEvent) => void,
 ): Promise<void> {
   return streamEvents(body.task ? "/api/code" : "/api/code/ask", body, onEvent);
+}
+
+/** Write a new skill (request) or ask again for approval of one (name), with live events. */
+export function streamSkill(
+  body: { request: string; allow_cloud?: boolean } | { review: string },
+  onEvent: (e: ChatEvent) => void,
+): Promise<void> {
+  return "review" in body
+    ? streamEvents(`/api/skills/${body.review}/review`, {}, onEvent)
+    : streamEvents("/api/skills", body, onEvent);
 }
 
 /** Send a chat message and receive the run's events as they happen. */

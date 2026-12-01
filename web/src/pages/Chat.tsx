@@ -40,7 +40,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
   };
 
   /** Send the typed text, or a spoken one (then the answer is spoken back too). */
-  const send = async (spoken?: { text: string; lang: string }) => {
+  const send = async (spoken?: { text: string; lang?: string }) => {
     const text = (spoken?.text ?? input).trim();
     if (!text || busy) return;
     setInput("");
@@ -68,7 +68,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
           setLiveEvents([...events]);
           if (e.type === "answer") {
             answerId = e.message_id;
-            if (spoken) speak(e.content, spoken.lang).catch(() => {});
+            if (spoken?.lang) speak(e.content, spoken.lang).catch(() => {});
             setMessages((m) => [
               ...m,
               {
@@ -161,7 +161,8 @@ export default function ChatPage({ user, cloudReady }: Props) {
             </div>
           )}
           {messages.map((m) => (
-            <MessageView key={m.id} m={m} steps={stepsByMessage[m.id]} />
+            <MessageView key={m.id} m={m} steps={stepsByMessage[m.id]} busy={busy}
+              onSuggestion={(idea) => send({ text: idea })} />
           ))}
           {busy && !answered && (
             <div className="msg assistant">
@@ -198,7 +199,13 @@ export default function ChatPage({ user, cloudReady }: Props) {
   );
 }
 
-function MessageView({ m, steps }: { m: Message; steps?: ChatEvent[] }) {
+function MessageView({ m, steps, busy, onSuggestion }: {
+  m: Message;
+  steps?: ChatEvent[];
+  busy: boolean;
+  onSuggestion: (idea: string) => void;
+}) {
+  const suggestion = steps?.find((e) => e.type === "skill_suggestion");
   const [rating, setRating] = useState<number | null>(m.rating);
   const [correcting, setCorrecting] = useState(false);
   const [correction, setCorrection] = useState("");
@@ -253,6 +260,18 @@ function MessageView({ m, steps }: { m: Message; steps?: ChatEvent[] }) {
           </div>
         )}
         {note && <div className="note">{note}</div>}
+        {suggestion?.type === "skill_suggestion" && (
+          <div className="suggestion">
+            <span>
+              💡 You've asked for this kind of thing several times. A small tool could do it:
+              <br />
+              <i>{suggestion.idea}</i>
+            </span>
+            <button className="btn primary" disabled={busy} onClick={() => onSuggestion(suggestion.idea)}>
+              🧩 Write this tool
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
