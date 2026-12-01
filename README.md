@@ -17,6 +17,25 @@ Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅
 [Phase 5: phone and voice](docs/reports/phase-5-phone-voice.md) ·
 [Phase 6: self-improvement](docs/reports/phase-6-self-improvement.md)
 
+## Install (Windows)
+Needs **Python 3.12**, **Node.js 20+**, **Git** and **[Ollama](https://ollama.com)**; a GPU
+with 4 GB of VRAM is enough. Optional: **Docker Desktop** (the Coder's test sandbox) and
+**Tailscale** (phone access).
+```powershell
+git clone https://github.com/Ghaith-Saidani/local-agents.git
+cd local-agents
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+ollama pull qwen3:4b-instruct
+ollama pull nomic-embed-text
+cd web; npm install; npm run build; cd ..
+copy .env.example .env            # then set WEATHER_CITIES (and API keys if you have any)
+.\.venv\Scripts\python.exe healthcheck.py
+```
+Set your name in `config.yaml` (`user.name`). Voice needs extra models in `models/`
+(Whisper small, Vosk small EN/FR, Piper voices); see the
+[Phase 5 report](docs/reports/phase-5-phone-voice.md).
+
 ## Quick start
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -145,3 +164,6 @@ cd web; npm run build      # rebuild what `vision.py serve` serves
 - ChromaDB was dropped: Windows Application Control blocks its `grpc` DLL. Memory
   vectors live in SQLite and are searched with NumPy, which is plenty for personal memory.
 - Your personal files are **not** indexed (your decision in Phase 2).
+
+## License
+MIT: see [LICENSE](LICENSE).

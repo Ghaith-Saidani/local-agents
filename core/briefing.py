@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from .agent import Emit, _no_emit
-from .config import load_config
+from .config import weather_cities
 from .db import TIME_FMT
 from .logger import log_event
 from .operator import health_text, pc_health, weather, weather_text
@@ -88,14 +88,14 @@ def schedule_section(vision: Vision, now: datetime | None = None) -> str:
 
 async def build_briefing(vision: Vision, emit: Emit = _no_emit) -> ResearchResult:
     start = time.perf_counter()
-    cities = load_config()["user"].get("weather_cities") or []
+    cities = weather_cities()
     await emit({"type": "briefing", "step": "weather and PC health"})
     forecast, health = await asyncio.gather(
         asyncio.to_thread(weather, cities), asyncio.to_thread(pc_health)
     )
     news = await news_section(vision, emit)
     sections = [
-        ("Weather", weather_text(forecast) if cities else "No city set (user.weather_cities)."),
+        ("Weather", weather_text(forecast) if cities else "No city set (WEATHER_CITIES in .env)."),
         ("News on your topics", news),
         ("PC health", health_text(health)),
         ("Coding", coding_section(vision)),
