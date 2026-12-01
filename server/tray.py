@@ -9,12 +9,15 @@ notifications from the icon. A second start just opens the dashboard.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -67,9 +70,10 @@ def set_autostart(enabled: bool) -> None:
 # ---------- tray ----------
 
 
-def icon_image(paused: bool = False) -> Image.Image:
-    """A ring with a dot (the dashboard's ◉ logo); grey while paused."""
-    color = (139, 147, 167) if paused else (124, 156, 255)
+def icon_image(paused: bool = False, color: tuple | None = None) -> Image.Image:
+    """A ring with a dot (the dashboard's ◉ logo); grey while paused; voice states color it
+    (red: listening, amber: thinking, green: speaking)."""
+    color = color or ((139, 147, 167) if paused else (124, 156, 255))
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.ellipse((4, 4, 60, 60), outline=color, width=7)
@@ -81,6 +85,68 @@ def server_running(host: str, port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(0.5)
         return s.connect_ex((host, port)) == 0
+
+
+VOICE_COLORS = {
+    "recording": (248, 113, 113),
+    "thinking": (251, 191, 36),
+    "speaking": (74, 222, 128),
+}
+
+
+def ask_vision(url: str, conversation: dict) -> Callable[[str], str]:
+    """Send a spoken question to Vision's API (one voice conversation per day)."""
+
+    def ask(question: str) -> str:
+        today = time.strftime("%Y-%m-%d")
+        if conversation.get("day") != today:
+            conversation.clear()
+            conversation["day"] = today
+        answer = ""
+        body = {"message": question, "conversation_id": conversation.get("id")}
+        with httpx.stream("POST", f"{url}/api/chat", json=body, timeout=900) as r:
+            for line in r.iter_lines():
+                if not line.startswith("data: "):
+                    continue
+                ev = json.loads(line[6:])
+                if ev["type"] == "conversation":
+                    conversation["id"] = ev["id"]
+                elif ev["type"] == "answer":
+                    answer = ev["content"]
+                elif ev["type"] == "error":
+                    answer = ev["message"]
+        return answer
+
+    return ask
+
+
+def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
+    """Voice assistant (hotkey + wake word) sharing its models with the server."""
+    if not load_config()["voice"].get("enabled", True):
+        return None
+    from core.voice import Speaker, Transcriber, VoiceAssistant
+
+    transcriber, speaker = Transcriber(), Speaker()
+    if not transcriber.path.exists():
+        log_event("voice_off", reason="models missing (models/)")
+        return None
+    app.state.transcriber, app.state.speaker = transcriber, speaker
+
+    def on_event(kind: str, data: dict) -> None:
+        icon = get_icon()
+        color = VOICE_COLORS.get(kind)
+        icon.icon = icon_image(app.state.scheduler.paused, color)
+        if kind == "answer":  # the full answer stays readable after it was spoken
+            icon.notify(data["answer"][:250] or "(no answer)", data["question"][:60])
+
+    voice = VoiceAssistant(ask_vision(url, {}), on_event, transcriber, speaker)
+    app.state.voice = voice
+    try:
+        voice.start()
+    except Exception as e:  # no microphone, hotkey refused...: the rest keeps working
+        log_event("voice_start_error", error=repr(e))
+        return None
+    return voice
 
 
 def run_tray() -> None:
@@ -126,16 +192,36 @@ def run_tray() -> None:
         except (OSError, subprocess.SubprocessError) as e:
             icon.notify(f"Could not change start at login: {e}", "Vision")
 
+    voice = start_voice(app, url, lambda: icon)
+
+    def talk(icon, item):
+        if voice:
+            voice.trigger()
+
+    def toggle_wake(icon, item):
+        if voice:
+            voice.wake_enabled = not voice.wake_enabled
+
     def quit_app(icon, item):
+        if voice:
+            voice.stop()
         server.should_exit = True
         icon.stop()
 
+    hotkey = load_config()["voice"].get("hotkey", "").replace("<", "").replace(">", "").title()
     icon = pystray.Icon(
         "vision",
         icon_image(),
         "Vision",
         menu=pystray.Menu(
             pystray.MenuItem("Open dashboard", open_dashboard, default=True),
+            pystray.MenuItem(f"Talk to Vision ({hotkey})", talk, enabled=voice is not None),
+            pystray.MenuItem(
+                'Wake word "Vision"',
+                toggle_wake,
+                checked=lambda item: bool(voice and voice.wake_enabled),
+                enabled=voice is not None,
+            ),
             pystray.MenuItem("Briefing now", briefing_now),
             pystray.MenuItem(
                 "Pause scheduled tasks", toggle_pause, checked=lambda item: scheduler.paused

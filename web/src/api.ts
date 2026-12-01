@@ -278,7 +278,31 @@ export const api = {
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
   runJob: (id: string) => req("POST", `/api/jobs/${id}/run`),
   pause: (paused: boolean) => req<{ paused: boolean }>("POST", "/api/pause", { paused }),
+
+  voice: () => req<{ state: string; hotkey?: string; wake_word?: boolean; models: boolean }>("GET", "/api/voice"),
+  phone: () => req<PhoneStatus>("GET", "/api/phone"),
+  phoneTest: () => req("POST", "/api/phone/test"),
+  transcribe: async (audio: Blob) => {
+    const r = await fetch("/api/voice/transcribe", { method: "POST", body: audio });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `error ${r.status}`);
+    return (await r.json()) as { text: string; language: string };
+  },
+  speak: async (text: string, language: string) => {
+    const r = await fetch("/api/voice/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language: language === "fr" ? "fr" : "en" }),
+    });
+    if (!r.ok) throw new Error(`speak failed: ${r.status}`);
+    return r.blob();
+  },
 };
+
+export interface PhoneStatus {
+  tailscale: { installed: boolean; online: boolean; url: string; error?: string };
+  dashboard_url: string;
+  ntfy: { enabled: boolean; topic: string; server: string; subscribe: string; app_link: string };
+}
 
 /** Build the daily briefing now, with live steps. */
 export function streamBriefing(onEvent: (e: ChatEvent) => void): Promise<void> {

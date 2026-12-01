@@ -23,9 +23,10 @@ from pathlib import Path
 from .agent import Emit, _no_emit
 from .config import load_config
 from .db import SQLiteStore, new_id, now_str
+from .language import NAMES, reply_language
 from .logger import log_event
 from .projects import CodeWorkspace, GitError, Project, get_project
-from .research import FRENCH_HINTS, bm25_rank
+from .research import bm25_rank
 from .router import Router
 from .sandbox import RunResult, Sandbox, tail
 
@@ -508,7 +509,7 @@ class Coder:
             question=question,
             context=render(context),
             # the small model answers in the code's language unless told explicitly
-            language="French" if FRENCH_HINTS.search(question) else "English",
+            language=NAMES[reply_language(question)],
         )
         return await self._model(prompt, emit, allow_cloud)
 

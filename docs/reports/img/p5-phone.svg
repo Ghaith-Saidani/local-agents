@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 320" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="320" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Vision on your phone</text>
+
+  <rect x="24" y="60" width="200" height="200" rx="18" fill="#f3f4f6" stroke="#9ca3af"/>
+  <text x="44" y="88" font-size="14" font-weight="600" fill="#111827">📱 Your phone</text>
+  <g font-size="12" fill="#4b5563">
+    <text x="44" y="114">• Vision app (dashboard</text><text x="54" y="130">added to home screen)</text>
+    <text x="44" y="154">• 🎙 talk, hear answers</text>
+    <text x="44" y="178">• ntfy app: pushes with</text><text x="54" y="194">Approve / Deny buttons</text>
+  </g>
+
+  <rect x="556" y="60" width="200" height="200" rx="10" fill="#e0e7ff" stroke="#a5b4fc"/>
+  <text x="576" y="88" font-size="14" font-weight="600" fill="#111827">💻 Your PC</text>
+  <g font-size="12" fill="#4b5563">
+    <text x="576" y="114">Vision listens on</text><text x="576" y="130">127.0.0.1 only</text>
+    <text x="576" y="154">tailscale serve gives it</text><text x="576" y="170">https://your-pc.….ts.net</text><text x="576" y="186">(your devices only)</text>
+  </g>
+
+  <rect x="290" y="78" width="200" height="64" rx="8" fill="#dcfce7" stroke="#86efac"/>
+  <text x="304" y="102" font-size="13.5" font-weight="600" fill="#111827">Tailscale (encrypted)</text>
+  <text x="304" y="122" font-size="12" fill="#4b5563">dashboard, voice, approvals</text>
+  <g stroke="#15803d" stroke-width="1.8" marker-end="url(#a)">
+    <line x1="226" y1="110" x2="288" y2="110"/>
+    <line x1="492" y1="110" x2="554" y2="110"/>
+  </g>
+
+  <rect x="290" y="178" width="200" height="72" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+  <text x="304" y="202" font-size="13.5" font-weight="600" fill="#111827">ntfy (push service)</text>
+  <text x="304" y="222" font-size="12" fill="#4b5563">secret topic; approvals carry</text>
+  <text x="304" y="238" font-size="12" fill="#4b5563">no details of the action</text>
+  <g stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#a)">
+    <line x1="554" y1="214" x2="492" y2="214"/>
+    <line x1="288" y1="214" x2="226" y2="214"/>
+  </g>
+  <text x="24" y="284" font-size="12.5" fill="#374151">Approve on the phone → the button calls your PC through Tailscale. The push service can deliver a request but can</text>
+  <text x="24" y="302" font-size="12.5" fill="#374151">never approve one: it cannot reach your PC. No Telegram, no WhatsApp, no port opened on your router.</text>
+</svg>

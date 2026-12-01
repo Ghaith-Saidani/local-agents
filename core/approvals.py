@@ -25,6 +25,8 @@ class ApprovalManager:
         self.store = store
         self.timeout = timeout
         self.pending: dict[str, asyncio.Future] = {}
+        # told about every new request (e.g. a phone push with Approve / Deny buttons)
+        self.listeners: list[Callable[[dict], None]] = []
 
     async def request(
         self,
@@ -41,6 +43,11 @@ class ApprovalManager:
         )
         fut = asyncio.get_running_loop().create_future()
         self.pending[aid] = fut
+        for listener in self.listeners:
+            try:
+                listener({"id": aid, "tool": tool, "tier": tier, "agent": agent})
+            except Exception as e:  # a failed push must never block the approval
+                log_event("approval_listener_error", error=repr(e))
         await emit(
             {
                 "type": "approval",

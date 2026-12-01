@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="300" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Talking to Vision: everything stays on the PC</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="58" width="132" height="150" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="32" y="82" font-size="14" font-weight="600" fill="#111827">1 · Start</text>
+    <text x="32" y="104">Ctrl+Alt+V, or</text><text x="32" y="120">"Vision, …"</text><text x="32" y="142">wake word: 2 small</text><text x="32" y="158">Vosk models (EN, FR),</text><text x="32" y="174">first word only</text>
+
+    <rect x="168" y="58" width="132" height="150" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="180" y="82" font-size="14" font-weight="600" fill="#111827">2 · Record</text>
+    <text x="180" y="104">beep, then until</text><text x="180" y="120">0.9 s of quiet</text><text x="180" y="142">(15 s max); the</text><text x="180" y="158">mic pauses while</text><text x="180" y="174">Vision speaks</text>
+
+    <rect x="316" y="58" width="132" height="150" rx="8" fill="#ede9fe" stroke="#c4b5fd"/>
+    <text x="328" y="82" font-size="14" font-weight="600" fill="#111827">3 · Understand</text>
+    <text x="328" y="104">Whisper small on</text><text x="328" y="120">the CPU (int8),</text><text x="328" y="136">French or English</text><text x="328" y="158">~4–7 s per</text><text x="328" y="174">sentence</text>
+
+    <rect x="464" y="58" width="132" height="150" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="476" y="82" font-size="14" font-weight="600" fill="#111827">4 · Vision</text>
+    <text x="476" y="104">same brain as the</text><text x="476" y="120">chat: memory, web,</text><text x="476" y="136">code, reminders…</text><text x="476" y="158">approvals still</text><text x="476" y="174">needed</text>
+
+    <rect x="612" y="58" width="148" height="150" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="624" y="82" font-size="14" font-weight="600" fill="#111827">5 · Speak</text>
+    <text x="624" y="104">Piper voice in the</text><text x="624" y="120">language you spoke;</text><text x="624" y="136">first 2 sentences,</text><text x="624" y="152">no links or [n];</text><text x="624" y="174">full text on screen</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="153" y1="133" x2="166" y2="133"/>
+    <line x1="301" y1="133" x2="314" y2="133"/>
+    <line x1="449" y1="133" x2="462" y2="133"/>
+    <line x1="597" y1="133" x2="610" y2="133"/>
+  </g>
+  <text x="24" y="240" font-size="12.5" fill="#374151">Tray icon: red = listening · amber = thinking · green = speaking. The tray menu turns the wake word on or off.</text>
+  <text x="24" y="262" font-size="12.5" fill="#374151">The dashboard's 🎙 button uses steps 3–5 too: the browser records, your PC transcribes and answers.</text>
+  <text x="24" y="284" font-size="12.5" fill="#6b7280">Models: ~720 MB in models/ (not in git), downloaded once with your OK; no account, no cloud.</text>
+</svg>

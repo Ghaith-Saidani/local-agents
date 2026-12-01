@@ -68,6 +68,8 @@ def relative_time(request: str, now: datetime) -> dict | None:
         return None
     n = int(m.group(1))
     at = now + (timedelta(hours=n) if m.group(2).lower().startswith("h") else timedelta(minutes=n))
+    if at.second or at.microsecond:  # schedules are per minute: round UP, never into the past
+        at = at.replace(second=0, microsecond=0) + timedelta(minutes=1)
     return {"kind": "once", "date": at.strftime("%Y-%m-%d"), "time": at.strftime("%H:%M")}
 
 
@@ -106,7 +108,8 @@ async def parse_schedule(vision: Vision, request: str) -> dict:
         max_tokens=250,
     )
     spec = res.json()
-    schedule = relative_time(request, now) or to_schedule(spec)
+    # "in N minutes" counts from now, AFTER the model call (it can take ~20 s)
+    schedule = relative_time(request, datetime.now()) or to_schedule(spec)
     return {
         "kind": spec.get("kind") if spec.get("kind") in ("reminder", "prompt") else "reminder",
         "title": (spec.get("title") or request[:60]).strip(),
