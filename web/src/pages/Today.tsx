@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, streamBriefing, type ChatEvent, type PcHealth, type Today } from "../api";
+import { api, streamBriefing, type ChatEvent, type PcHealth, type PhoneStatus, type Today } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
 
@@ -117,6 +117,8 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
             {pc ? <Health pc={pc} /> : <p className="muted">Loading…</p>}
           </div>
 
+          <PhoneCard />
+
           <div className="card">
             <h3>Notifications</h3>
             {today?.notifications.length === 0 && <p className="muted">None yet.</p>}
@@ -144,6 +146,79 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Phone and voice status, with the next setup step when something is missing. */
+function PhoneCard() {
+  const [phone, setPhone] = useState<PhoneStatus | null>(null);
+  const [voice, setVoice] = useState<{ state: string; hotkey?: string; wake_word?: boolean; models: boolean } | null>(null);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    api.phone().then(setPhone).catch(() => {});
+    api.voice().then(setVoice).catch(() => {});
+  }, []);
+
+  const ts = phone?.tailscale;
+  const hotkey = voice?.hotkey?.replace(/[<>]/g, "").replace(/\+/g, " + ");
+  return (
+    <div className="card">
+      <h3>Phone and voice</h3>
+      {!phone ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <div className="setup">
+          <div>
+            {ts?.online ? "✅" : "①"} <b>Tailscale</b>{" "}
+            {!ts?.installed
+              ? <span className="muted">not installed: get it on tailscale.com for this PC and your phone, same account</span>
+              : !ts.online
+                ? <span className="muted">installed but signed out: open Tailscale and sign in</span>
+                : <span className="muted">connected</span>}
+          </div>
+          <div>
+            {phone.dashboard_url ? "✅" : "②"} <b>Dashboard on the phone</b>{" "}
+            {phone.dashboard_url
+              ? <a href={phone.dashboard_url} target="_blank" rel="noreferrer">{phone.dashboard_url}</a>
+              : <span className="muted">run <code>python vision.py phone setup</code></span>}
+          </div>
+          <div>
+            {phone.ntfy.enabled ? "✅" : "③"} <b>Push notifications</b>{" "}
+            {phone.ntfy.enabled ? (
+              <>
+                <span className="muted">
+                  in the ntfy app (server {phone.ntfy.server}), topic name only:{" "}
+                  <code className="secret">{phone.ntfy.topic}</code>
+                </span>
+                <div className="row">
+                  <a className="btn" href={phone.ntfy.app_link} title="On the phone: opens the ntfy app with this topic">
+                    📲 Subscribe in ntfy
+                  </a>
+                  <button className="btn" onClick={() => navigator.clipboard?.writeText(phone.ntfy.topic).then(() => setNote("Topic copied"))}>
+                    Copy topic
+                  </button>
+                  <button className="btn" onClick={() => api.phoneTest().then(() => setNote("Test push sent")).catch((e) => setNote(String(e)))}>
+                    Send a test push
+                  </button>
+                </div>
+                {note && <div className="muted small">{note}</div>}
+              </>
+            ) : (
+              <span className="muted">run <code>python vision.py phone setup</code></span>
+            )}
+          </div>
+          <div>
+            {voice?.state && voice.state !== "off" ? "✅" : "🎙"} <b>Voice on this PC</b>{" "}
+            <span className="muted">
+              {voice?.state && voice.state !== "off"
+                ? `${voice.state} · press ${hotkey}${voice.wake_word ? " or say “Vision, …”" : ""}`
+                : voice?.models ? "starts with the tray app (python vision.py tray)" : "voice models missing (models/)"}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

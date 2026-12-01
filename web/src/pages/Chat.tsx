@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, streamChat, type ChatEvent, type Conversation, type Message } from "../api";
+import Mic, { speak } from "../components/Mic";
 import RichText, { sourcesFromText } from "../components/RichText";
 import Steps from "../components/Steps";
 
@@ -38,8 +39,9 @@ export default function ChatPage({ user, cloudReady }: Props) {
     setMessages(c ? await api.messages(c.id) : []);
   };
 
-  const send = async () => {
-    const text = input.trim();
+  /** Send the typed text, or a spoken one (then the answer is spoken back too). */
+  const send = async (spoken?: { text: string; lang: string }) => {
+    const text = (spoken?.text ?? input).trim();
     if (!text || busy) return;
     setInput("");
     setBusy(true);
@@ -66,6 +68,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
           setLiveEvents([...events]);
           if (e.type === "answer") {
             answerId = e.message_id;
+            if (spoken) speak(e.content, spoken.lang).catch(() => {});
             setMessages((m) => [
               ...m,
               {
@@ -136,7 +139,8 @@ export default function ChatPage({ user, cloudReady }: Props) {
 
       <section className="chat">
         <header className="chat-header">
-          <h2>{current?.title ?? "New conversation"}</h2>
+          <button className="btn mobile-only" title="New conversation" onClick={() => open(null)} disabled={busy}>＋</button>
+          <h2 className="grow">{current?.title ?? "New conversation"}</h2>
           <label className={`cloud-toggle ${cloudOn ? "on" : ""}`} title={
             cloudReady
               ? "When on, Vision may use free cloud models for this conversation. Your personal memories are never sent."
@@ -184,7 +188,8 @@ export default function ChatPage({ user, cloudReady }: Props) {
             rows={2}
             disabled={busy}
           />
-          <button className="btn primary" onClick={send} disabled={busy || !input.trim()}>
+          <Mic disabled={busy} onText={(text, lang) => send({ text, lang })} />
+          <button className="btn primary" onClick={() => send()} disabled={busy || !input.trim()}>
             {busy ? "…" : "Send"}
           </button>
         </footer>

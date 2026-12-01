@@ -125,6 +125,29 @@ coder:
 briefing:
   time: "08:00"                  # daily; if the PC was off then, it runs when Vision starts
 
+voice:                           # runs inside the tray app; everything stays on this PC
+  enabled: true
+  hotkey: <ctrl>+<alt>+v         # press, then speak
+  wake_word: true                # say "Vision, ..." (detected locally, nothing is sent)
+  # both models: in tests the English one alone mistook "télévision"/"division" for the
+  # wake word in French, and the French one missed English; together: 7/7
+  wake_models: [vosk/vosk-model-small-en-us-0.15, vosk/vosk-model-small-fr-0.22]
+  whisper_model: whisper-small   # ~4 s per sentence on the CPU (int8)
+  hints: "Vision, Paris, Limoges"  # words Whisper should expect
+  voices:                        # Piper voices, by language (chosen by ear from 9 samples)
+    fr: {model: piper/fr_FR-upmc-medium.onnx, speaker: 0}   # Jessica (female)
+    en: {model: piper/en_GB-alan-medium.onnx}               # Alan (British male)
+    # optional per voice: speed (1.0 normal, 1.15 slower)
+  speak: short                   # short | full | off
+  max_record_seconds: 15
+  silence_seconds: 0.9           # this much quiet ends what you say
+
+phone:                           # reach Vision from your phone (see README: Phone)
+  # your PC's Tailscale address (PHONE_URL) and the push topic (NTFY_TOPIC) are kept in
+  # .env, out of git; `python vision.py phone setup` writes both
+  ntfy_server: https://ntfy.sh   # push notifications
+  ntfy_details: true             # false: pushes say only "Reminder" / "Briefing ready"
+
 news:
   check_every_seconds: 60        # how often the scheduler looks for due watches and jobs
   default_interval_hours: 24
@@ -137,3 +160,4 @@ server:
 paths:
   logs_dir: logs
   memory_dir: memory
+  models_dir: models             # voice models (not in git; ~720 MB)

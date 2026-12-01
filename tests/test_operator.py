@@ -52,6 +52,10 @@ def test_relative_times_are_computed_in_code():
         "kind": "once", "date": "2026-11-30", "time": "10:20",
     }  # fmt: skip
     assert relative_time("rappelle-moi dans 2 heures", MON_10)["time"] == "12:00"
+    # seconds round UP: "in 1 minute" at 10:00:45 is 10:02, not 10:01 (which would pass
+    # before the reminder is even saved)
+    late = MON_10.replace(second=45)
+    assert relative_time("remind me in 1 minute", late)["time"] == "10:02"
     assert relative_time("every day at 9", MON_10) is None
     # the model sometimes puts the date inside "time"
     assert to_schedule({"repeat": "once", "time": "2026-12-02 14:00", "date": ""}) == {

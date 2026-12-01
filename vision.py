@@ -3,6 +3,9 @@
 python vision.py serve                      start the dashboard + API (http://127.0.0.1:8765)
 python vision.py tray                       run in the background with an icon by the clock
 python vision.py autostart on|off           start the tray app when you log in
+python vision.py phone [setup]              phone access status / set up Tailscale + push
+python vision.py voice                      talk to Vision from the terminal (hotkey or "Vision")
+python vision.py say "text"                 hear a voice (test the speakers)
 python vision.py briefing                   build today's briefing now
 python vision.py schedule "every day at 18:00 remind me to ..."   add a scheduled task
 python vision.py jobs                       list scheduled tasks (unschedule <id> to delete)
@@ -31,6 +34,7 @@ import argparse
 import asyncio
 import contextlib
 import sys
+import time
 
 from core.config import load_config
 
@@ -52,35 +56,35 @@ def _cli_setup():
 async def _print_event(ev: dict) -> None:
     t = ev["type"]
     if t == "memories_used" and ev["items"]:
-        print(f"  · using {len(ev['items'])} memories")
+        print(f"  Â· using {len(ev['items'])} memories")
     elif t == "model":
-        print(f"  · {ev['agent']}: {ev['provider']}/{ev['model']} ({ev['seconds']}s)")
+        print(f"  Â· {ev['agent']}: {ev['provider']}/{ev['model']} ({ev['seconds']}s)")
     elif t == "tool_call":
-        print(f"  · {ev['agent']} -> {ev['tool']}({ev['args']})")
+        print(f"  Â· {ev['agent']} -> {ev['tool']}({ev['args']})")
     elif t == "tool_result":
         print(f"    = {ev['result'][:200]}")
     elif t == "memories_saved":
         for m in ev["items"]:
-            print(f"  · remembered [{m['kind']}] {m['content']}")
+            print(f"  Â· remembered [{m['kind']}] {m['content']}")
     elif t == "research":
         stage = ev["stage"]
         if stage == "plan":
-            print(f"  · plan: {' | '.join(ev['queries'])}")
+            print(f"  Â· plan: {' | '.join(ev['queries'])}")
         elif stage == "search":
-            print(f"  · {'news' if ev['news'] else 'search'}: {ev['query']} ({ev['hits']} hits)")
+            print(f"  Â· {'news' if ev['news'] else 'search'}: {ev['query']} ({ev['hits']} hits)")
         elif stage == "read":
-            print(f"  · {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
+            print(f"  Â· {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
         elif stage == "section":
-            print(f"  · section {ev['index']}/{ev['total']}: {ev['question']}")
+            print(f"  Â· section {ev['index']}/{ev['total']}: {ev['question']}")
     elif t == "briefing":
-        print(f"  · briefing: {ev['step']}")
+        print(f"  Â· briefing: {ev['step']}")
     elif t == "code_task":
-        print(f"  · task {ev['id']} on branch {ev['branch']}")
+        print(f"  Â· task {ev['id']} on branch {ev['branch']}")
     elif t == "code_step":
-        print(f"  · {ev['step']}: {ev['detail']}")
+        print(f"  Â· {ev['step']}: {ev['detail']}")
     elif t == "code_test":
         verdict = "pass" if ev["ok"] else "FAIL"
-        print(f"  · tests {verdict} ({ev['where']}, {ev['seconds']}s): {ev['output'][-150:]}")
+        print(f"  Â· tests {verdict} ({ev['where']}, {ev['seconds']}s): {ev['output'][-150:]}")
 
 
 async def _ask(vision, cid: str, text: str) -> None:
@@ -182,6 +186,81 @@ def _operator(vision, args) -> None:
             print(f"Cannot undo: {e}")
 
 
+def _phone(args) -> None:
+    from core.phone import (
+        create_topic,
+        ntfy_topic,
+        phone_url,
+        save_phone_url,
+        serve_dashboard,
+        tailscale_status,
+    )
+
+    cfg = load_config()
+    ts = tailscale_status()
+    if args.action == "setup":
+        if not ts["installed"] or not ts["online"]:
+            print(
+                "Step 1: install Tailscale from https://tailscale.com/download on this PC and on"
+                "\nyour phone, and sign in with the same account on both. Then run this again."
+            )
+            return
+        try:
+            url = serve_dashboard(cfg["server"]["port"])
+        except RuntimeError as e:
+            print(f"Could not publish the dashboard on your tailnet: {e}")
+            print(
+                "In the Tailscale admin page, turn on MagicDNS and HTTPS certificates, then retry."
+            )
+            return
+        save_phone_url(url)  # in .env, like the topic: they name your PC and network
+        topic = create_topic()
+        server = cfg["phone"]["ntfy_server"].rstrip("/")
+        print(f"Dashboard on your phone: {url}  (open it, then 'Add to home screen')")
+        print("Push notifications: install the ntfy app, tap +, and enter")
+        print(f"  Topic name: {topic}   (only this part)")
+        print(f"  Server: {server}   (the default)")
+        print("  Easier: on the phone, Vision > Today > Phone and voice > Subscribe in ntfy.")
+        print("Keep that topic name private. Restart Vision (tray menu: Quit, then start it).")
+        return
+    print(f"Tailscale: {'installed' if ts['installed'] else 'not installed'}, "
+          f"{'connected' if ts['online'] else 'not connected'} {ts['url']}")  # fmt: skip
+    print(f"Dashboard URL for the phone: {phone_url() or '(not set up)'}")
+    print(f"Push topic: {'set' if ntfy_topic() else 'not set'}  (python vision.py phone setup)")
+
+
+def _voice(args) -> None:
+    from core.voice import Speaker, VoiceAssistant
+
+    if args.cmd == "say":
+        from core.language import language_of
+
+        Speaker().say(args.text, language_of(args.text))
+        return
+    from server.tray import ask_vision
+
+    cfg = load_config()["server"]
+    url = f"http://{cfg['host']}:{cfg['port']}"
+
+    def show(kind: str, data: dict) -> None:
+        if kind == "heard":
+            print(f"You: {data['text']}")
+        elif kind == "answer":
+            print(f"Vision: {data['answer']}\n")
+        elif kind in ("recording", "idle"):
+            print(f"  Â· {kind}")
+
+    va = VoiceAssistant(ask_vision(url, {}), show)
+    va.start()
+    hotkey = load_config()["voice"]["hotkey"]
+    print(f'Listening: press {hotkey} or say "Vision, ...". Ctrl+C to stop.')
+    print("(Vision must be running: python vision.py serve or tray)")
+    with contextlib.suppress(KeyboardInterrupt):
+        while True:
+            time.sleep(1)
+    va.stop()
+
+
 OPERATOR_COMMANDS = (
     "briefing",
     "schedule",
@@ -201,6 +280,10 @@ def main() -> None:
     sub.add_parser("tray", help="run in the background with a tray icon")
     au = sub.add_parser("autostart", help="start the tray app when you log in")
     au.add_argument("state", choices=["on", "off"])
+    ph = sub.add_parser("phone", help="phone access: status, or set it up")
+    ph.add_argument("action", nargs="?", choices=["status", "setup"], default="status")
+    sub.add_parser("voice", help="talk to Vision from the terminal")
+    sub.add_parser("say", help="speak a text aloud (test the voice)").add_argument("text")
     sub.add_parser("briefing", help="build today's briefing now")
     sc = sub.add_parser("schedule", help="add a scheduled task from your own words")
     sc.add_argument("request")
@@ -262,6 +345,12 @@ def main() -> None:
         from server.tray import run_tray
 
         run_tray()
+        return
+    if args.cmd == "phone":
+        _phone(args)
+        return
+    if args.cmd in ("voice", "say"):
+        _voice(args)
         return
     if args.cmd == "autostart":
         from server.tray import STARTUP_LINK, set_autostart

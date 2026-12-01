@@ -6,13 +6,15 @@ works on your code in a safe copy with tests in Docker, and asks before doing an
 See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
 **Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
-Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅ · Phase 4 (operator + scheduler) ✅
+Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅ · Phase 4 (operator + scheduler) ✅ ·
+Phase 5 (phone + voice) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
 [Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
 [Phase 2: web researcher and news](docs/reports/phase-2-researcher.md) ·
 [Phase 3: the Coder](docs/reports/phase-3-coder.md) ·
-[Phase 4: Operator and Scheduler](docs/reports/phase-4-operator.md)
+[Phase 4: Operator and Scheduler](docs/reports/phase-4-operator.md) ·
+[Phase 5: phone and voice](docs/reports/phase-5-phone-voice.md)
 
 ## Quick start
 ```powershell
@@ -32,6 +34,9 @@ python vision.py news                       # check followed topics now
 python vision.py code "fix the failing test" # change code in its own branch, tests run in Docker
 python vision.py code-ask "how does X work?" # explain code from the project (read-only)
 python vision.py tasks                      # list coding tasks; then: diff | push | pr | discard <id>
+python vision.py voice                      # talk from the terminal (the tray app does it too)
+python vision.py say "Bonjour"              # test the speakers
+python vision.py phone setup                # phone access (after installing Tailscale)
 python vision.py briefing                   # today's briefing now (it also runs daily at 08:00)
 python vision.py schedule "every day at 18:30 remind me to drink water"
 python vision.py jobs                       # scheduled tasks (unschedule <id> to delete)
@@ -39,9 +44,19 @@ python vision.py pc                         # PC health
 python vision.py organize "C:\Users\me\Downloads"   # sort loose files (shows the plan first)
 python vision.py memory                     # list what Vision remembers
 python vision.py remember "The user prefers French" --pin
-python healthcheck.py                       # check everything works (14 checks)
+python healthcheck.py                       # check everything works (16 checks)
 python -m pytest -q                         # offline tests (no Ollama or internet needed)
 ```
+
+## Phone and voice
+- **Voice on the PC** (tray app): press **Ctrl+Alt+V** or say **"Vision, …"**. Vision answers
+  out loud (short version) in the language you spoke. Everything runs on the PC; the voice
+  models (~720 MB) live in `models/`, outside git.
+- **Phone:** install [Tailscale](https://tailscale.com/download) on this PC and your phone
+  (same account; turn on MagicDNS and HTTPS in its admin page), then run
+  `python vision.py phone setup`. Open the address it prints on the phone and *Add to home
+  screen*. For pushes with Approve / Deny buttons, install the **ntfy** app and subscribe to
+  the topic it prints (keep it private). The Today page shows what's set up.
 
 ## Free cloud models (optional)
 Copy `.env.example` to `.env` and add any keys you have (Gemini, Groq, OpenRouter).
@@ -64,7 +79,9 @@ personal memories are never sent; only lessons are.
 | Scheduler | `core/scheduler.py` | Scheduled jobs (briefing, reminders, your tasks), catch-up after the PC was off, notifications |
 | Briefing | `core/briefing.py` | Daily briefing (weather, news topics, PC health, coding, today) and the job runner |
 | Operator | `core/operator.py` | PC health, weather (Open-Meteo), folder organizer with plan, approval and undo |
-| Tray | `server/tray.py` | Background server + icon by the clock, Windows notifications, start at login |
+| Tray | `server/tray.py` | Background server + icon by the clock, Windows notifications, start at login, voice |
+| Voice | `core/voice.py` | Hotkey / wake word "Vision", Whisper (CPU), Piper voices; also the dashboard 🎙 |
+| Phone | `core/phone.py` | Tailscale access to the dashboard, ntfy pushes with Approve / Deny buttons |
 | Approvals | `core/approvals.py` | Permission tiers 0–3; tier 2+ waits for you (dashboard or terminal) |
 | Tools | `tools/` | Workspace files (sandboxed) and memory tools |
 | API | `server/app.py` | FastAPI + Server-Sent Events for live steps; news scheduler |
@@ -107,6 +124,11 @@ cd web; npm run build      # rebuild what `vision.py serve` serves
   never on system folders, app data or code projects. It shows the full plan and waits for
   your approval; nothing is deleted or overwritten, and every run can be undone.
 - Scheduled tasks you create can be paused all at once (tray menu or Today page).
+- **Phone:** the server never listens beyond `127.0.0.1`; the phone reaches it only through
+  your private Tailscale network. Push messages for approvals never include the action's
+  details, and their buttons only work from inside that network.
+- **Voice:** your speech is processed on this PC; the dashboard microphone sends audio only
+  to your PC. The microphone is paused while Vision speaks.
 - Ollama and the dashboard listen on `127.0.0.1` only. Every step is logged in `logs/`.
 
 ## Notes

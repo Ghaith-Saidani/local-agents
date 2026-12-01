@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import mimetypes
 from contextlib import asynccontextmanager
 from typing import Literal
 
 import ollama
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -23,16 +24,19 @@ from core import memory as mem
 from core.approvals import ApprovalManager
 from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
+from core.language import language_of
 from core.library import Library
 from core.logger import log_event
 from core.memory import MemoryStore
 from core.operator import pc_health
 from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
+from core.phone import PhonePush, ntfy_topic, phone_url, tailscale_status
 from core.projects import GitError, load_projects
 from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
+from core.voice import Speaker, Transcriber, speakable
 
 state: dict = {}
 _background: set[asyncio.Task] = set()
@@ -62,6 +66,17 @@ async def lifespan(app: FastAPI):
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
     state["vision"].scheduler.ensure_briefing(cfg["briefing"]["time"])
+    # phone pushes (ntfy) for notifications and approval requests, when a topic is set
+    phone = PhonePush()
+    state["vision"].scheduler.listeners.append(phone.notification)
+    approvals.listeners.append(phone.approval)
+    # voice engines: shared with the tray's voice assistant when it runs, else loaded
+    # on first use by the dashboard's microphone
+    state.update(
+        phone=phone,
+        transcriber=getattr(app.state, "transcriber", None) or Transcriber(),
+        speaker=getattr(app.state, "speaker", None) or Speaker(),
+    )
     loop = asyncio.create_task(_scheduler_loop())
     yield
     loop.cancel()
@@ -157,6 +172,12 @@ class JobPatch(BaseModel):
 
 class PauseIn(BaseModel):
     paused: bool
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    language: Literal["fr", "en"] = "en"
+    full: bool = False
 
 
 class WatchPatch(BaseModel):
@@ -545,6 +566,76 @@ async def pause(body: PauseIn):
     return {"paused": body.paused}
 
 
+# ---------- voice (the dashboard microphone, on the PC or the phone) ----------
+MAX_AUDIO_BYTES = 10_000_000  # ~10 minutes of compressed speech
+
+
+@app.get("/api/voice")
+async def voice_status():
+    assistant = getattr(app.state, "voice", None)  # set by the tray app
+    status = assistant.status() if assistant else {"state": "off"}
+    return {**status, "models": state["transcriber"].path.exists()}
+
+
+@app.post("/api/voice/transcribe")
+async def voice_transcribe(request: Request):
+    """Audio recorded in the browser (webm/ogg/wav) -> text. It is processed on this PC."""
+    data = await request.body()
+    if not data or len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413 if data else 400, "send between 1 byte and 10 MB of audio")
+    try:
+        text, lang = await asyncio.to_thread(state["transcriber"].transcribe, data)
+    except Exception as e:
+        log_event("voice_transcribe_error", error=repr(e))
+        raise HTTPException(422, f"could not read that audio: {e}") from e
+    return {"text": text, "language": lang}
+
+
+@app.post("/api/voice/speak")
+async def voice_speak(body: SpeakIn):
+    """Text -> spoken WAV (a short version unless full=true)."""
+    text = speakable(body.text, short=not body.full)
+    if not text:
+        raise HTTPException(400, "nothing to say")
+    # the voice follows the language of what is said (English: Alan, French: Jessica);
+    # the caller's language only decides when the text is unclear
+    voice = language_of(text, default=body.language)
+    wav = await asyncio.to_thread(state["speaker"].wav, text, voice)
+    return Response(wav, media_type="audio/wav")
+
+
+@app.get("/api/phone")
+async def phone_status():
+    ts = await asyncio.to_thread(tailscale_status)
+    topic = ntfy_topic()
+    server = load_config()["phone"]["ntfy_server"].rstrip("/")
+    host = server.split("://", 1)[-1]
+    return {
+        "tailscale": ts,
+        "dashboard_url": phone_url() or ts.get("url", ""),
+        "ntfy": {
+            "enabled": bool(topic),
+            "topic": topic,  # the app's "Topic name" field wants only this part
+            "server": server,
+            "subscribe": f"{server}/{topic}" if topic else "",
+            "app_link": f"ntfy://{host}/{topic}" if topic else "",  # opens the ntfy app
+        },
+    }
+
+
+@app.post("/api/phone/test")
+async def phone_test():
+    phone: PhonePush = state["phone"]
+    if not phone.enabled:
+        raise HTTPException(409, "push is not set up (python vision.py phone setup)")
+    await asyncio.to_thread(phone._post, {
+        "topic": ntfy_topic(), "title": "Vision test",
+        "message": "If you can read this on your phone, push notifications work.",
+        "tags": ["white_check_mark"],
+    })  # fmt: skip
+    return {"ok": True}
+
+
 # ---------- topic watches (news) ----------
 @app.get("/api/watches")
 async def list_watches():
@@ -633,6 +724,7 @@ async def _scheduler_loop() -> None:
 
 
 # ---------- dashboard ----------
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # phones need it to install
 _dist = PROJECT_ROOT / "web" / "dist"
 if _dist.exists():
     app.mount("/", StaticFiles(directory=_dist, html=True), name="dashboard")

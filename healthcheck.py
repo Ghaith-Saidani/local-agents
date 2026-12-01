@@ -171,6 +171,34 @@ def tray_ready():
     return f"start at login: {'on' if autostart_enabled() else 'off'}"
 
 
+def voice_ready():
+    import sounddevice as sd
+
+    from core.voice import Speaker, Transcriber, models_dir
+
+    vcfg = cfg["voice"]
+    needed = [Transcriber().path, *(models_dir() / d for d in vcfg["wake_models"])]
+    needed += list(Speaker().paths.values())
+    missing = [p.name for p in needed if not p.exists()]
+    if missing:
+        raise RuntimeError(f"missing voice models: {missing}")
+    mic, out = sd.default.device
+    if mic < 0 or out < 0:
+        raise RuntimeError("no default microphone or speakers")
+    start = time.perf_counter()
+    Speaker().synthesize("Bonjour.", "fr")
+    return f"models ok, mic + speakers found, voice in {time.perf_counter() - start:.1f}s"
+
+
+def phone_access():
+    from core.phone import ntfy_topic, phone_url, tailscale_status
+
+    ts = tailscale_status()  # optional: reported, not a failure
+    state = "connected" if ts["online"] else "installed" if ts["installed"] else "not installed"
+    url = "set" if phone_url() else "not set up"
+    return f"Tailscale {state} · phone URL {url} · push {'on' if ntfy_topic() else 'off'}"
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -186,6 +214,8 @@ check("Coder projects (git)", coder_projects)
 check("Docker sandbox", docker_sandbox)
 check("PC health + weather", operator_checks)
 check("Tray app", tray_ready)
+check("Voice (models, mic, speakers)", voice_ready)
+check("Phone access", phone_access)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

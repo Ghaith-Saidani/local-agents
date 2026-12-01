@@ -28,12 +28,13 @@ from . import memory as mem
 from .agent import Agent, Emit, RunContext, _no_emit, delegate_tool
 from .coder import Approve, Coder, CodeTasks
 from .config import load_config
+from .language import NAMES, reply_language
 from .library import Library
 from .logger import log_event
 from .operator import Organizer
 from .operator_tools import make_operator_tools
 from .projects import load_projects
-from .research import FRENCH_HINTS, Researcher, ResearchResult
+from .research import Researcher, ResearchResult
 from .router import NoModelAvailable, Router
 from .scheduler import Scheduler
 from .tools import Tool, make_tool
@@ -485,8 +486,9 @@ class Vision:
         )
         if block:
             system += "\n" + block
-        if FRENCH_HINTS.search(user_text):  # tool results are in English and pull the
-            system += "\n\nThe user wrote in French: answer in French."  # answer along
+        # explicit: tool results are in English and pull a small model's answer along;
+        # an explicit request ("answer in English") wins over the language of the message
+        system += f"\n\nWrite your answer in {NAMES[reply_language(user_text)]}."
         brain = Agent(
             "vision",
             system,
