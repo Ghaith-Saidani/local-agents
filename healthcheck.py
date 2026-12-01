@@ -153,10 +153,11 @@ def docker_sandbox():
 
 
 def operator_checks():
+    from core.config import weather_cities
     from core.operator import pc_health, weather
 
     h = pc_health()
-    cities = cfg["user"].get("weather_cities") or []
+    cities = weather_cities()
     w = weather(cities[:1]) if cities else []
     if w and "error" in w[0]:
         raise RuntimeError(f"weather: {w[0]['error']}")

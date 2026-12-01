@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import load_config, project_path
+from .config import load_config, project_path, weather_cities
 from .language import language_of, requested_language
 from .logger import log_event
 
@@ -93,7 +93,7 @@ class Transcriber:
     def __init__(self):
         cfg = load_config()["voice"]
         self.path = models_dir() / cfg.get("whisper_model", "whisper-small")
-        self.hints = cfg.get("hints") or None
+        self.hints = ", ".join([cfg.get("hints") or "Vision", *weather_cities()])
         self._model = None
         self._lock = threading.Lock()
 

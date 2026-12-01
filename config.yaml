@@ -3,7 +3,8 @@
 
 user:
   name: Ghaith                   # how Vision addresses you
-  weather_cities: [Paris, Limoges]   # daily briefing weather (only these names go to Open-Meteo)
+  weather_cities: [London]       # example; your own go in .env: WEATHER_CITIES=City1,City2
+                                 # (daily briefing weather; only city names go to Open-Meteo)
 
 ollama:
   host: http://127.0.0.1:11434   # local only - never expose this to the network
@@ -133,7 +134,7 @@ voice:                           # runs inside the tray app; everything stays on
   # wake word in French, and the French one missed English; together: 7/7
   wake_models: [vosk/vosk-model-small-en-us-0.15, vosk/vosk-model-small-fr-0.22]
   whisper_model: whisper-small   # ~4 s per sentence on the CPU (int8)
-  hints: "Vision, Paris, Limoges"  # words Whisper should expect
+  hints: "Vision"                # words Whisper should expect (your weather cities are added)
   voices:                        # Piper voices, by language (chosen by ear from 9 samples)
     fr: {model: piper/fr_FR-upmc-medium.onnx, speaker: 0}   # Jessica (female)
     en: {model: piper/en_GB-alan-medium.onnx}               # Alan (British male)
