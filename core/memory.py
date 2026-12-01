@@ -131,6 +131,10 @@ class MemoryStore:
         self.db.close()
 
     # ---------- vectors ----------
+    def vector(self, text: str) -> np.ndarray:
+        """Normalized embedding of a text (also used to notice repeated requests)."""
+        return self._vector(text)
+
     def _vector(self, text: str) -> np.ndarray:
         v = np.asarray(self.embed([text])[0], dtype=np.float32)
         n = float(np.linalg.norm(v))
@@ -340,10 +344,13 @@ class MemoryStore:
         return fid
 
     def training_examples(self) -> list[dict]:
-        """Rated exchanges, kept for fine-tuning later (phase 6)."""
+        """Rated exchanges, for fine-tuning (see core/finetune.py). The latest rating of
+        a message wins."""
         return self._all(
-            "SELECT u.content AS prompt, a.content AS answer, f.rating, f.correction "
-            "FROM feedback f JOIN messages a ON a.id=f.message_id "
+            "SELECT a.id AS message_id, u.content AS prompt, a.content AS answer, a.meta, "
+            "f.rating, f.correction FROM messages a "
+            "JOIN feedback f ON f.id = (SELECT id FROM feedback WHERE message_id=a.id "
+            "  ORDER BY created_at DESC, rowid DESC LIMIT 1) "
             "JOIN messages u ON u.rowid = (SELECT rowid FROM messages WHERE "
             "  conversation_id=a.conversation_id AND role='user' AND rowid < a.rowid "
             "  ORDER BY rowid DESC LIMIT 1) ORDER BY f.created_at, f.rowid"

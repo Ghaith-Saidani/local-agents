@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 330" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="330" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">How a self-made skill is born, then used</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="58" width="128" height="150" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="32" y="82" font-size="14" font-weight="600" fill="#111827">1 · Ask</text>
+    <text x="32" y="104">"Make a tool that…"</text><text x="32" y="120">(chat or Learn), or</text><text x="32" y="136">Vision suggests one</text><text x="32" y="152">after 3 similar</text><text x="32" y="168">requests</text>
+
+    <rect x="164" y="58" width="128" height="150" rx="8" fill="#ede9fe" stroke="#c4b5fd"/>
+    <text x="176" y="82" font-size="14" font-weight="600" fill="#111827">2 · Write</text>
+    <text x="176" y="104">the model writes</text><text x="176" y="120">skill.py (run(…))</text><text x="176" y="136">+ test_skill.py,</text><text x="176" y="152">as code blocks,</text><text x="176" y="168">~30 s locally</text>
+
+    <rect x="308" y="58" width="128" height="150" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="320" y="82" font-size="14" font-weight="600" fill="#111827">3 · Check</text>
+    <text x="320" y="104">in code, before</text><text x="320" y="120">anything runs:</text><text x="320" y="136">harmless modules</text><text x="320" y="152">only; no open, eval,</text><text x="320" y="168">files, network</text>
+
+    <rect x="452" y="58" width="128" height="150" rx="8" fill="#e0f2fe" stroke="#7dd3fc"/>
+    <text x="464" y="82" font-size="14" font-weight="600" fill="#111827">4 · Test</text>
+    <text x="464" y="104">in Docker: no</text><text x="464" y="120">network, read-only,</text><text x="464" y="136">256 MB, 30 s; shows</text><text x="464" y="152">"returned X, test</text><text x="464" y="168">expected Y"</text>
+
+    <rect x="596" y="58" width="164" height="150" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="608" y="82" font-size="14" font-weight="600" fill="#111827">5 · You approve</text>
+    <text x="608" y="104">the card shows the</text><text x="608" y="120">code, the test and</text><text x="608" y="136">its result; only then</text><text x="608" y="152">it is saved and</text><text x="608" y="168">becomes a tool</text>
+  </g>
+  <g stroke="#4b5563" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M148,133 L162,133"/><path d="M292,133 L306,133"/><path d="M436,133 L450,133"/><path d="M580,133 L594,133"/>
+  </g>
+  <path d="M516,210 C516,240 228,240 228,212" stroke="#dc2626" stroke-width="1.5" fill="none" marker-end="url(#a)" stroke-dasharray="5,4"/>
+  <text x="300" y="234" font-size="12" fill="#dc2626">fails → the error goes back to the model (up to 4 attempts)</text>
+
+  <rect x="20" y="256" width="740" height="56" rx="8" fill="#f9fafb" stroke="#d1d5db"/>
+  <text x="34" y="279" font-size="13" font-weight="600" fill="#111827">Using it</text>
+  <text x="34" y="299" font-size="12" fill="#4b5563">A message close to a skill's description (decided in code) → the model fills its inputs (JSON schema from run's type hints) → a throwaway container runs it (~0.5 s) → Vision answers with the result.</text>
+</svg>

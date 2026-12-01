@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Approval } from "../api";
+import { ArgsView } from "../components/Steps";
 
 const TIER: Record<number, string> = {
   0: "read",
@@ -48,7 +49,7 @@ export default function ApprovalsPage() {
           <div>
             <b>{a.agent}</b> wants to run <code>{a.tool}</code>{" "}
             <span className={`tier tier-${a.tier}`}>tier {a.tier} · {TIER[a.tier]}</span>
-            <pre>{JSON.stringify(a.args, null, 2)}</pre>
+            <ArgsView args={a.args} />
             <span className="muted small">{a.created_at}</span>
           </div>
           <div className="row">
@@ -68,7 +69,7 @@ export default function ApprovalsPage() {
             <tr key={a.id}>
               <td>{a.created_at}</td>
               <td>{a.agent}</td>
-              <td><code>{a.tool}</code> <span className="muted small">{JSON.stringify(a.args)}</span></td>
+              <td><code>{a.tool}</code> <span className="muted small">{JSON.stringify(a.args).slice(0, 300)}</span></td>
               <td>{a.tier}</td>
               <td className={`status-${a.status}`}>{a.status}</td>
             </tr>

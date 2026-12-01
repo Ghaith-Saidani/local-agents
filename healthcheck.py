@@ -199,6 +199,56 @@ def phone_access():
     return f"Tailscale {state} · phone URL {url} · push {'on' if ntfy_topic() else 'off'}"
 
 
+def skills_sandbox():
+    """A tiny skill written here, tested and run in the skills' Docker sandbox; the
+    sandbox must block the network."""
+    import shutil
+
+    from core.config import project_path
+    from core.skills import SkillError, SkillRunner, check_code
+
+    code = "def run(a: int, b: int) -> int:\n    return a + b\n"
+    check_code(code)
+    folder = project_path(cfg["paths"]["memory_dir"]) / "skills" / "_health"
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        (folder / "skill.py").write_text(code, encoding="utf-8")
+        (folder / "test_skill.py").write_text("from skill import run\nassert run(2, 3) == 5\n")
+        runner = SkillRunner()
+        ok, out = runner.test(folder)
+        if not ok:
+            raise RuntimeError(f"test failed: {out[-200:]}")
+        start = time.perf_counter()
+        if runner.run(folder, {"a": 2, "b": 3}) != 5:
+            raise RuntimeError("wrong result")
+        seconds = time.perf_counter() - start
+        (folder / "skill.py").write_text(
+            "def run() -> str:\n    import socket\n"
+            "    socket.create_connection(('1.1.1.1', 53), 3)\n    return 'net'\n"
+        )
+        try:
+            runner.run(folder, {})
+            raise RuntimeError("the network was reachable from a skill")
+        except SkillError:
+            pass
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    approved = len(list(folder.parent.glob("*/skill.py")))
+    return f"test + run in {seconds:.1f}s, network blocked · {approved} approved skill(s)"
+
+
+def finetune_ready():
+    """Reported, not required: Kaggle key, the fine-tuned model in Ollama."""
+    from pathlib import Path
+
+    key = (Path.home() / ".kaggle" / "kaggle.json").is_file()
+    have = {m.model for m in client.list().models}
+    name = cfg["finetune"]["ollama_name"]
+    model = "in Ollama" if name in have else "not imported"
+    in_use = " (in use)" if cfg["models"]["default"] == name else ""
+    return f"Kaggle key {'found' if key else 'missing'} · {name} {model}{in_use}"
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -216,6 +266,8 @@ check("PC health + weather", operator_checks)
 check("Tray app", tray_ready)
 check("Voice (models, mic, speakers)", voice_ready)
 check("Phone access", phone_access)
+check("Skills sandbox (Docker, no network)", skills_sandbox)
+check("Fine-tuned model", finetune_ready)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

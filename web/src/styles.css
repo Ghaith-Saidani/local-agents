@@ -238,3 +238,16 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
   .report { max-height: none; }
   .row { flex-wrap: wrap; }
 }
+
+/* Learn: skills and training (Phase 6) */
+.skill { margin-bottom: 8px; }
+.skill-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.try-it { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.try-it label { display: flex; flex-direction: column; gap: 2px; }
+.try-it .result { flex-basis: 100%; margin: 0; }
+.pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.pipe-step { display: flex; flex-direction: column; gap: 4px; opacity: .65; }
+.pipe-step.done { opacity: 1; border-color: var(--ok); }
+.train-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 6px; cursor: pointer; }
+.suggestion { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 8px 10px;
+  border: 1px dashed var(--accent); border-radius: 8px; }

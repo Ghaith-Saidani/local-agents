@@ -54,7 +54,11 @@ def test_conversation_feedback_training(store):
     msgs = store.get_messages(c["id"])
     assert msgs[-1]["rating"] == -1 and msgs[-1]["correction"] == "It is 4"
     ex = store.training_examples()
-    assert ex == [{"prompt": "What is 2+2?", "answer": "5", "rating": -1, "correction": "It is 4"}]
+    assert [(e["prompt"], e["answer"], e["rating"], e["correction"]) for e in ex] == [
+        ("What is 2+2?", "5", -1, "It is 4")
+    ]
+    store.add_feedback(a, 1)  # a later rating replaces the earlier one
+    assert [(e["message_id"], e["rating"]) for e in store.training_examples()] == [(a, 1)]
     store.delete_conversation(c["id"])
     assert store.list_conversations() == []
 

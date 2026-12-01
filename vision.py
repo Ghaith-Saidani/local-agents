@@ -26,6 +26,9 @@ python vision.py diff|push|pr|discard <id>  review, push, open a PR for, or drop
 python vision.py memory [--kind K]          list memories
 python vision.py remember "fact"            add a memory yourself
 python vision.py forget <id>                delete a memory
+python vision.py skills list|new "..."|run <name> '{json}'|delete <name>   self-made tools
+python vision.py finetune <step>           Vision's own model: review, tick/untick <id>, build,
+                                            upload, generate, train, status, download, import, eval
 """
 
 from __future__ import annotations
@@ -272,6 +275,73 @@ OPERATOR_COMMANDS = (
 )
 
 
+FINETUNE_ACTIONS = [
+    "review", "tick", "untick", "build", "upload", "generate", "train", "status",
+    "download", "import", "eval",
+]  # fmt: skip
+
+
+def _skills(vision, args) -> None:
+    import json
+
+    skills = vision.skills
+    if args.action == "list":
+        for s in skills.store.list():
+            print(f"{s['status']:9} {s['name']:28} uses {s['uses']:3}  {s['description']}")
+    elif args.action == "new":
+        s = asyncio.run(skills.create(args.text, vision.approver(_print_event, agent="skills"),
+                                      _print_event))  # fmt: skip
+        print(f"\n{s['status']}: {s.get('name')}\n{s.get('code', '')}\n{s.get('test_output', '')}")
+    elif args.action == "run":
+        name, _, raw = args.text.partition(" ")
+        print(asyncio.run(skills.run(name, json.loads(raw or "{}"))))
+    elif args.action == "delete":
+        print("Deleted." if skills.delete(args.text) else "No skill with that name.")
+
+
+def _finetune(vision, args) -> None:
+    from core import finetune as ft
+
+    data = ft.TrainingData(vision.store.base_dir)
+    act = args.action
+    if act == "review":
+        print(f"{data.sync(vision.store)} rated answers (tick the ones that may be used):")
+        for r in data.items():
+            flags = ("x" if r["include"] else " ") + ("P" if r["personal"] else " ")
+            fix = f"  -> correction: {r['correction'][:60]}" if r["correction"] else ""
+            print(f"[{flags}] {r['message_id']} {r['rating']:+d} {r['prompt'][:60]!r}{fix}")
+        print("x = ticked, P = used your personal memories. `finetune tick <id>` to include.")
+    elif act in ("tick", "untick"):
+        ok = data.set_include(args.id, act == "tick")
+        print("Done." if ok else "No item with that id (run `finetune review` first).")
+    elif act == "build":
+        data.sync(vision.store)
+        info = ft.build_upload(vision, data)
+        print(f"Built {info['folder']}: {info['synthetic_planned']} synthetic examples planned, "
+              f"{info['mine']} of your answers ticked.")  # fmt: skip
+    elif act == "upload":
+        print("Private dataset:", ft.Kaggle().upload(ft.finetune_dir() / "upload"))
+    elif act in ("generate", "train"):
+        print(f"Started on Kaggle: {ft.Kaggle().push(act)} (check with `finetune status`)")
+    elif act == "status":
+        k = ft.Kaggle()
+        for job in ft.JOBS:
+            status = k.status(job)
+            print(f"{job:9} {status}")
+            if status != "not started":
+                print("  " + k.log_tail(job, 12).replace("\n", "\n  "))
+    elif act == "download":
+        files = ft.Kaggle().download("train", ft.models_dir(), r"\.(gguf|json)$")
+        for f in files:
+            print(f"{f.stat().st_size / 1e6:9.1f} MB  {f}")
+    elif act == "import":
+        print("Created in Ollama:", ft.import_model())
+    elif act == "eval":
+        from core.evals import compare
+
+        compare(args.models or None)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="vision", description="Vision local agent system")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -332,6 +402,13 @@ def main() -> None:
     r.add_argument("--pin", action="store_true", help="always include it")
     f = sub.add_parser("forget", help="delete a memory")
     f.add_argument("id")
+    sk = sub.add_parser("skills", help="tools Vision wrote itself (list, new, run, delete)")
+    sk.add_argument("action", choices=["list", "new", "run", "delete"])
+    sk.add_argument("text", nargs="?", default="", help="new: the request · run: name '{\"a\": 1}'")
+    ft = sub.add_parser("finetune", help="Vision's own model, trained on Kaggle")
+    ft.add_argument("action", choices=FINETUNE_ACTIONS)
+    ft.add_argument("id", nargs="?", help="item id for tick / untick")
+    ft.add_argument("--models", nargs="+", help="models to compare (eval)")
     args = p.parse_args()
 
     if args.cmd == "serve":
@@ -401,6 +478,10 @@ def main() -> None:
         print(f"Saved {item['id']}" if item else "Already known (similar memory exists).")
     elif args.cmd == "forget":
         print("Deleted." if store.delete_memory(args.id) else "No memory with that id.")
+    elif args.cmd == "skills":
+        _skills(vision, args)
+    elif args.cmd == "finetune":
+        _finetune(vision, args)
 
 
 if __name__ == "__main__":

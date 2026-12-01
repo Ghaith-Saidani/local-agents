@@ -49,6 +49,8 @@ def requested_language(text: str) -> str | None:
 def language_of(text: str, default: str = "en") -> str:
     """'fr' or 'en' from common words; `default` when it's a tie."""
     words = re.findall(r"[a-zàâçéèêëîïôûùüÿœ'-]+", text.lower())
+    # "peux-tu" also counts as "peux" + "tu" (it was a tie with "me" -> English)
+    words += [part for w in words if "-" in w for part in w.split("-")]
     fr = sum(w in FR_WORDS for w in words)
     en = sum(w in EN_WORDS for w in words)
     if fr == en:

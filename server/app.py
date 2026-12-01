@@ -24,6 +24,7 @@ from core import memory as mem
 from core.approvals import ApprovalManager
 from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
+from core.finetune import TrainingData, training_status
 from core.language import language_of
 from core.library import Library
 from core.logger import log_event
@@ -36,6 +37,7 @@ from core.projects import GitError, load_projects
 from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
+from core.skills import SkillError
 from core.voice import Speaker, Transcriber, speakable
 
 state: dict = {}
@@ -50,6 +52,7 @@ async def lifespan(app: FastAPI):
     router = Router(on_usage=store.record_usage)
     approvals = ApprovalManager(store, cfg["safety"]["approval_timeout_seconds"])
     library = Library()
+    state["training"] = TrainingData()
     state.update(
         store=store,
         router=router,
@@ -83,6 +86,8 @@ async def lifespan(app: FastAPI):
     state["vision"].coder.tasks.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
+    state["vision"].skills.store.close()
+    state["training"].close()
     library.close()
     store.close()
 
@@ -178,6 +183,19 @@ class SpeakIn(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     language: Literal["fr", "en"] = "en"
     full: bool = False
+
+
+class SkillIn(BaseModel):
+    request: str = Field(min_length=8)  # "make a tool that ..."
+    allow_cloud: bool = False
+
+
+class SkillRunIn(BaseModel):
+    args: dict = {}
+
+
+class TrainingPatch(BaseModel):
+    include: bool
 
 
 class WatchPatch(BaseModel):
@@ -480,6 +498,79 @@ async def code_discard(tid: str):
     return {"ok": True}
 
 
+# ---------- self-improvement: skills and training data ----------
+def _skills():
+    return state["vision"].skills
+
+
+@app.get("/api/skills")
+async def skills_list():
+    docker = await asyncio.to_thread(_skills().runner.sandbox.docker_ok)
+    return {"docker": docker, "skills": _skills().store.list()}
+
+
+@app.post("/api/skills")
+async def skills_create(body: SkillIn):
+    """Write and test a new skill (one at a time, like coding tasks: one GPU)."""
+
+    async def start(emit):
+        async with _code_lock:
+            approve = state["vision"].approver(emit, agent="skills")
+            skill = await _skills().create(body.request, approve, emit, body.allow_cloud)
+            await emit({"type": "skill_done", "skill": skill})
+
+    return _stream_run(start)
+
+
+@app.post("/api/skills/{name}/review")
+async def skills_review(name: str):
+    """Ask for approval again (after it expired or was denied)."""
+    if not _skills().store.get(name):
+        raise HTTPException(404, "skill not found")
+
+    async def start(emit):
+        approve = state["vision"].approver(emit, agent="skills")
+        await emit({"type": "skill_done", "skill": await _skills().ask_approval(name, approve)})
+
+    return _stream_run(start)
+
+
+@app.post("/api/skills/{name}/run")
+async def skills_run(name: str, body: SkillRunIn):
+    try:
+        return {"result": await _skills().run(name, body.args)}
+    except SkillError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.delete("/api/skills/{name}")
+async def skills_delete(name: str):
+    if not await asyncio.to_thread(_skills().delete, name):
+        raise HTTPException(404, "skill not found")
+    return {"ok": True}
+
+
+def _training() -> TrainingData:
+    return state["training"]
+
+
+@app.get("/api/training")
+async def training():
+    """Your rated answers (to tick), and where the fine-tune stands."""
+    await asyncio.to_thread(_training().sync, _store())
+    return {
+        "items": _training().items(),
+        **await asyncio.to_thread(training_status),
+    }
+
+
+@app.patch("/api/training/items/{mid}")
+async def training_item(mid: str, body: TrainingPatch):
+    if not _training().set_include(mid, body.include):
+        raise HTTPException(404, "item not found")
+    return {"ok": True}
+
+
 # ---------- today: briefing, notifications, scheduled jobs, PC ----------
 def _scheduler():
     return state["vision"].scheduler
@@ -726,5 +817,19 @@ async def _scheduler_loop() -> None:
 # ---------- dashboard ----------
 mimetypes.add_type("application/manifest+json", ".webmanifest")  # phones need it to install
 _dist = PROJECT_ROOT / "web" / "dist"
+
+
+class Dashboard(StaticFiles):
+    """The page itself must always be checked for a new version (a rebuilt dashboard was
+    missed: the browser kept the old index.html). Scripts and styles have a content hash
+    in their names, so they can stay cached."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.media_type == "text/html":
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if _dist.exists():
-    app.mount("/", StaticFiles(directory=_dist, html=True), name="dashboard")
+    app.mount("/", Dashboard(directory=_dist, html=True), name="dashboard")
