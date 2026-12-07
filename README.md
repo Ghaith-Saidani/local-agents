@@ -87,6 +87,18 @@ python -m pytest -q                         # offline tests (no Ollama or intern
   `train`, `download`, `import`, `eval` (free Kaggle GPU; key in `~/.kaggle/kaggle.json`).
   Your memories are never uploaded; switching to `vision:latest` is your decision.
 
+## Connections (MCP)
+- **Other apps use Vision:** `python vision.py mcp setup` makes a token (in `.env`) and adds
+  Vision to VS Code (`%APPDATA%\Code\User\mcp.json`); restart Vision. In Copilot Chat
+  (Agent mode) the `vision` tools appear: web research, library, memory (search, add), ask
+  Vision, your skills. Other apps: stdio `python vision.py mcp`, or HTTP
+  `http://127.0.0.1:8765/mcp` with `Authorization: Bearer <token>` (this PC only).
+- **Vision uses other apps:** GitHub (official MCP server in Docker, using your `gh` login)
+  and the **shared folder** `workspace/shared` (official filesystem server via `npx`). Name
+  them in Chat ("my open GitHub issues", "read notes.txt in my shared folder"). Reads run
+  freely; every change shows an approval card. Status: **Connections** page or
+  `python vision.py mcp status`. Add servers under `mcp.servers` in `config.yaml`.
+
 ## Free cloud models (optional)
 Copy `.env.example` to `.env` and add any keys you have (Gemini, Groq, OpenRouter).
 Cloud is only used in conversations where you switch **☁ Cloud** on, and your
@@ -111,6 +123,7 @@ personal memories are never sent; only lessons are.
 | Tray | `server/tray.py` | Background server + icon by the clock, Windows notifications, start at login, voice |
 | Voice | `core/voice.py` | Hotkey / wake word "Vision", Whisper (CPU), Piper voices; also the dashboard 🎙 |
 | Phone | `core/phone.py` | Tailscale access to the dashboard, ntfy pushes with Approve / Deny buttons |
+| MCP | `core/mcp_server.py`, `core/mcp_client.py` | Vision's tools for other apps (stdio + HTTP, token, this PC only); outside MCP servers as small specialists |
 | Approvals | `core/approvals.py` | Permission tiers 0–3; tier 2+ waits for you (dashboard or terminal) |
 | Tools | `tools/` | Workspace files (sandboxed) and memory tools |
 | API | `server/app.py` | FastAPI + Server-Sent Events for live steps; news scheduler |
@@ -158,6 +171,10 @@ cd web; npm run build      # rebuild what `vision.py serve` serves
   details, and their buttons only work from inside that network.
 - **Voice:** your speech is processed on this PC; the dashboard microphone sends audio only
   to your PC. The microphone is paused while Vision speaks.
+- **MCP:** `/mcp` needs a bearer token and answers apps on this PC only (not over
+  Tailscale). Outside MCP tools marked read-only run freely, all others need your approval;
+  their results are untrusted (like web pages). Secrets come from `.env` or `gh`, never
+  from `config.yaml`. Outside servers see only what you configure (e.g. one folder).
 - Ollama and the dashboard listen on `127.0.0.1` only. Every step is logged in `logs/`.
 
 ## Notes

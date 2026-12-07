@@ -14,6 +14,9 @@ Web safety: once research brings web text into a run, the run is flagged
 
 Code: coding tasks run in an isolated copy of an enabled project (see core/coder.py);
 pushing and opening pull requests always need the user's approval.
+
+Connectors (Phase 7): outside MCP servers (GitHub, the shared folder) are offered to the
+router only when the message names them (core/mcp_client.py); each runs as a specialist.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from dataclasses import replace
 
 import tools as _builtin_tools  # noqa: F401  (registers built-in tools)
 
@@ -31,6 +35,7 @@ from .config import load_config
 from .language import NAMES, reply_language
 from .library import Library
 from .logger import log_event
+from .mcp_client import ConnectorError, Connectors
 from .operator import Organizer
 from .operator_tools import make_operator_tools
 from .projects import load_projects
@@ -145,7 +150,7 @@ companies you are not sure about, or when the user asks you to search, look up o
 "code_question": the message names one of the projects above (or says "my project",
 "this repo", "your code") and asks how something works, where it is, or what it does there.
 "code_change": the message names one of the projects above (or says "my project", "this
-repo", "your code") and asks to fix, change, add, refactor or make tests pass in it.
+repo", "your code") and asks to fix, change, add, refactor or make tests pass in it.{connectors}
 "none": everything else, including general programming questions that don't name a project
 ("how do I reverse a list in Python?"), greetings and small talk, questions about the user or
 this conversation, explanations of well-established concepts, math, writing tasks, and tasks
@@ -155,8 +160,23 @@ Conversation so far (most recent last):
 {history}
 User's last message: {message}
 
-Return JSON {{"route": "none" | "web" | "code_question" | "code_change", "query": "the question
+Return JSON {{"route": {routes}, "query": "the question
 or task, rewritten to be understandable on its own"}}"""
+
+
+def route_template(connectors: dict[str, str] | None = None) -> str:
+    """ROUTE_PROMPT with the outside servers the message names (if any) as extra routes;
+    date, projects, history and message are left for .format()."""
+    connectors = connectors or {}
+    lines = "".join(
+        f'\n"{n}": reading or changing {d} (not pushing or opening a pull request for a coding '
+        "task Vision did)."
+        for n, d in connectors.items()
+    )
+    routes = " | ".join(f'"{r}"' for r in [*ROUTES, *connectors])
+    escape = str.maketrans({"{": "{{", "}": "}}"})
+    return ROUTE_PROMPT.replace("{connectors}", lines.translate(escape)).replace("{routes}", routes)
+
 
 # a trailing "Sources:" block (plain or markdown links) written without any real research
 _SOURCES_HEADING = re.compile(
@@ -201,6 +221,7 @@ class Vision:
         coder: Coder | None = None,
         scheduler: Scheduler | None = None,
         skills: Skills | None = None,
+        connectors: Connectors | None = None,
     ):
         self.cfg = load_config()
         self.store = store
@@ -215,6 +236,7 @@ class Vision:
         self.organizer = Organizer(store.base_dir)
         self.operator_tools = make_operator_tools(self)
         self.skills = skills or Skills(self.router, store)
+        self.connectors = connectors if connectors is not None else Connectors()
         self.auto_route = self.cfg["research"].get("auto_route", True)
         workspace = Agent(
             "workspace",
@@ -341,17 +363,22 @@ class Vision:
         if not self.auto_route:
             return []
         recent = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in history[-4:]) or "(none)"
-        prompt = ROUTE_PROMPT.format(
+        # outside MCP servers are offered only when the message names them (checked in code)
+        named = [c.name for c in self.connectors.matching(user_text)]
+        routes = [*ROUTES, *named]
+        prompt = route_template({n: self.connectors.items[n].description for n in named}).format(
             date=time.strftime("%Y-%m-%d"),
             projects=", ".join(load_projects()) or "none",
             history=recent,
             message=user_text[:1500],
         )
+        route_prop = {"type": "string", "enum": routes}
+        schema = {**ROUTE_SCHEMA, "properties": {**ROUTE_SCHEMA["properties"], "route": route_prop}}
         try:
             res = await self.router.chat(
                 [{"role": "user", "content": prompt}],
                 profile="fast",
-                json_schema=ROUTE_SCHEMA,
+                json_schema=schema,
                 temperature=0,
                 max_tokens=150,
             )
@@ -369,11 +396,15 @@ class Vision:
             }
         )
         route = decision.get("route")
-        if route not in ROUTES or route == "none":
-            return []
-        if route != "web" and not load_projects():
+        if route not in routes or route == "none":
             return []
         query = (decision.get("query") or user_text).strip()
+        if route in named:
+            return await self._auto_call(
+                f"ask_{route}", {"task": query}, lambda: self._connector(route, query, ctx), ctx
+            )
+        if route != "web" and not load_projects():
+            return []
         tool, args = {
             "web": ("research", {"question": query}),
             "code_question": ("code_question", {"question": query}),
@@ -381,6 +412,16 @@ class Vision:
         }[route]
         func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
         return await self._auto_call(tool, args, lambda: func(**args, ctx=ctx), ctx)
+
+    async def _connector(self, name: str, task: str, ctx: RunContext) -> str:
+        """Hand a task to the specialist of one outside MCP server (GitHub, files...)."""
+        try:
+            agent = await self.connectors.agent(name, task)
+        except ConnectorError as e:
+            return f"ERROR: {e}"
+        ctx.flags["untrusted"] = True  # what comes back was written by others
+        ctx.flags["connector"] = name
+        return await agent.run(task, replace(ctx, depth=ctx.depth + 1))
 
     async def _skill_route(self, user_text: str, ctx: RunContext) -> list:
         """Skills, decided in code: "make a tool that..." writes one; a message that
@@ -610,8 +651,11 @@ class Vision:
 
         saved = []
         # a skill run or a skill being written is a task, not a fact about the user (it
-        # once saved "The user wants a temperature tool", which then hid the skill itself)
-        if self.cfg["memory"]["reflection"] and not skill_used:
+        # once saved "The user wants a temperature tool", which then hid the skill itself);
+        # so is a connector task (it saved "The user has a file named ... in their shared
+        # folder containing web content")
+        task_run = skill_used or ctx.flags.get("connector")
+        if self.cfg["memory"]["reflection"] and not task_run:
             # after web research the answer holds untrusted text: learn from the user only
             source = "(not shown: contains web content)" if ctx.flags.get("untrusted") else answer
             saved = await self.reflect(

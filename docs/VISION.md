@@ -22,6 +22,7 @@
 | Operator + Scheduler (Phase 4) | Tray app started at login (no Windows service) · organizer only on a folder you name, never automatic, plan shown and approved, undoable · briefing every day at 08:00: weather (Paris, Limoges), news topics, PC health, coding tasks, today's schedule · scheduled tasks and reminders from your own words |
 | Coder (Phase 3) | Only `local-agents` for now (more added in `config.yaml`) · tests in Docker, or on the PC after approval · own branch + local commits; push and PRs need approval; never merges · local model `qwen3:4b-instruct` (beat `qwen2.5-coder:3b` on our tests) |
 | Self-improvement (Phase 6) | **Self-made skills:** you ask ("make a tool that…") and Vision also suggests one when you repeat a task; it writes the Python and a test, runs them in Docker (no network), shows you the code, saves only after your approval; saved skills always run in Docker · **Dataset:** your rated answers and corrections (only those you tick) + a few hundred synthetic examples on public topics; no memories or personal facts are uploaded · **Training:** Kaggle (free T4), examples written there by a bigger open model (Qwen3-14B), LoRA on **Qwen3-4B-Instruct** (same base as today), GGUF → `vision:latest` in Ollama · teaches Vision's style + language rule, routing JSON, honesty, your corrections · full phase: train, import, compare on an eval set; you decide whether it becomes the default |
+| MCP (Phase 7) | **Both sides.** **Server:** Vision's research + library, memory (search + add) and "ask Vision" + your self-made skills, for outside apps (**VS Code** set up and tested); stdio (`vision.py mcp`, a small bridge to the running tray app) **and** HTTP (`/mcp` on 127.0.0.1:8765, **bearer token** `VISION_MCP_TOKEN` in .env, **localhost only**, not over Tailscale); tier 2–3 actions show the **same approval cards** · **Client:** the official **GitHub** MCP server (Docker image, token from your `gh` login, never written to a file) and the **filesystem** server limited to `workspace/shared`; a **Connector** specialist gets only one server's tools, and **code decides** when a message is for it; outside tools marked read-only are tier 0, every other one asks (tier 2), overridable per tool in `config.yaml` |
 | Automation | File organizer · daily briefing · watchers & schedules · PC control |
 | Runtime | Windows background service with a tray icon |
 | First phase | Brain + memory + dashboard |
@@ -147,12 +148,11 @@ agents" button and a hotkey.
 | **4 · Operator + Scheduler** ✅ | Tray app at login, on-demand file organizer (plan → approval → undo), PC health, scheduled tasks and reminders, daily briefing · *file-change watchers moved to later* | The morning briefing arrives by itself |
 | **5 · Phone + voice** ✅ | Phone via Tailscale (dashboard as an app) + ntfy pushes with Approve / Deny, voice with hotkey and wake word "Vision" (Telegram replaced by your choice) | "Vision, what's on today?" works out loud, and approvals work from your phone |
 | **6 · Self-improvement** ✅ | Self-made skills (Docker, your approval), dataset review, first LoRA fine-tune on Kaggle, 61-check evaluation | Vision uses a tool it wrote, and `vision:latest` runs in Ollama |
+| **7 · MCP** ✅ | Vision as an MCP server (stdio + HTTP) and client (GitHub, shared folder), Connector specialist, approvals for outside tools | VS Code answers with Vision's research and memory, and Vision lists your GitHub issues/PRs and reads a file in `workspace/shared` through MCP, with approval cards for writes |
 
 ## 4. Extra suggestions (optional, for later)
 - **Evaluation set:** 30–50 of your real tasks re-run after every change, so
   you know whether Vision got better or worse.
-- **MCP support:** expose Vision's tools as an MCP server and use MCP tools from
-  others, which makes Vision compatible with Claude Desktop, VS Code and others.
 - **Backup:** nightly encrypted backup of `memory/` (it becomes valuable).
 - **Exam/study mode:** the Researcher can make quizzes from web sources on a course topic.
 - **GPU upgrade path:** with 12–16 GB of VRAM, you could run 14B models locally

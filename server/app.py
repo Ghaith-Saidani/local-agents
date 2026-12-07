@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import mimetypes
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
 import ollama
@@ -28,6 +28,7 @@ from core.finetune import TrainingData, training_status
 from core.language import language_of
 from core.library import Library
 from core.logger import log_event
+from core.mcp_server import MCPGate, build_server, server_token
 from core.memory import MemoryStore
 from core.operator import pc_health
 from core.operator_tools import parse_schedule
@@ -80,9 +81,16 @@ async def lifespan(app: FastAPI):
         transcriber=getattr(app.state, "transcriber", None) or Transcriber(),
         speaker=getattr(app.state, "speaker", None) or Speaker(),
     )
+    # MCP (Phase 7): outside apps use Vision's tools at /mcp (see core/mcp_server.py)
+    mcp_server = build_server(state["vision"])
+    state["mcp_app"] = mcp_server.streamable_http_app(streamable_http_path="/mcp")
     loop = asyncio.create_task(_scheduler_loop())
-    yield
+    async with AsyncExitStack() as stack:
+        await stack.enter_async_context(mcp_server.session_manager.run())
+        yield
+        state.pop("mcp_app", None)
     loop.cancel()
+    await state["vision"].connectors.close()
     state["vision"].coder.tasks.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
@@ -93,6 +101,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Vision", lifespan=lifespan)
+app.add_middleware(MCPGate, get_mcp_app=lambda: state.get("mcp_app"))
 
 
 def _store() -> MemoryStore:
@@ -812,6 +821,32 @@ async def _scheduler_loop() -> None:
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
+
+
+# ---------- MCP ----------
+@app.get("/api/mcp")
+async def mcp_status():
+    """Vision as a server (for outside apps) and its connectors (outside servers)."""
+    cfg = load_config()["server"]
+    return {
+        "server": {
+            "url": f"http://{cfg['host']}:{cfg['port']}/mcp",
+            "token_set": bool(server_token()),
+        },
+        "connectors": state["vision"].connectors.status(),
+    }
+
+
+@app.post("/api/mcp/{name}/connect")
+async def mcp_connect(name: str):
+    connectors = state["vision"].connectors.items
+    if name not in connectors:
+        raise HTTPException(404, "unknown connector")
+    try:
+        await connectors[name].connect()
+    except Exception as e:
+        raise HTTPException(502, str(e)) from e
+    return connectors[name].status()
 
 
 # ---------- dashboard ----------

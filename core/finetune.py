@@ -200,7 +200,7 @@ def finetune_dir() -> Path:
 def build_spec(vision) -> dict:
     """Everything the Kaggle job needs, made from Vision's real prompts and tools, so the
     examples look exactly like what the model sees at run time."""
-    from .orchestrator import BRAIN_REGISTRY_TOOLS, PERSONA, ROUTE_PROMPT
+    from .orchestrator import BRAIN_REGISTRY_TOOLS, PERSONA, route_template
     from .tools import get_tools
 
     cfg = load_config()["finetune"]
@@ -212,7 +212,7 @@ def build_spec(vision) -> dict:
         "projects": "local-agents",
         # no name: the user's identity is not part of the upload
         "persona": PERSONA.format(user="the user", date="2026-12-01", projects="local-agents"),
-        "route_prompt": ROUTE_PROMPT,
+        "route_prompt": route_template(),
         "tools": [t.schema() for t in tools],
         "language_names": NAMES,
         "topics": TOPICS,
