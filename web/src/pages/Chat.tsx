@@ -19,6 +19,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const [stepsByMessage, setStepsByMessage] = useState<Record<string, ChatEvent[]>>({});
   const [newCloud, setNewCloud] = useState(false);
   const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState(false); // stream lost, answer still coming
   const bottom = useRef<HTMLDivElement>(null);
 
   const loadConvs = useCallback(async () => setConvs(await api.conversations()), []);
@@ -84,9 +85,20 @@ export default function ChatPage({ user, cloudReady }: Props) {
         },
       );
     } catch (err) {
-      setError(String(err));
+      // A phone cuts the stream when the app goes to the background, but the PC keeps
+      // working and saves the answer: wait for it instead of giving up.
+      if (cid && !answerId) {
+        setWaiting(true);
+        const before = messages.filter((m) => !m.id.startsWith("pending")).length;
+        if (!(await waitForAnswer(cid, before))) setError("No answer yet. Open this conversation again later.");
+      } else if (!cid) {
+        setError(`Could not reach Vision (${err}). Is the phone connected to the PC (Tailscale)?`);
+      } else {
+        setError(String(err));
+      }
     } finally {
       setBusy(false);
+      setWaiting(false);
       setLiveEvents([]);
       if (cid) {
         const list = await api.conversations();
@@ -168,6 +180,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
             <div className="msg assistant">
               <div className="bubble live">
                 <Steps events={liveEvents} live />
+                {waiting && <div className="muted small">Connection lost - Vision is still working on your answer…</div>}
               </div>
             </div>
           )}
@@ -197,6 +210,32 @@ export default function ChatPage({ user, cloudReady }: Props) {
       </section>
     </div>
   );
+}
+
+/** Check the saved conversation until the answer appears (the user message and the answer
+ * come after the `before` messages already there). Checks every few seconds, and at once
+ * when the page becomes visible again. Gives up after 10 minutes. */
+async function waitForAnswer(cid: string, before: number): Promise<boolean> {
+  const deadline = Date.now() + 10 * 60_000;
+  for (;;) {
+    try {
+      const msgs = await api.messages(cid);
+      if (msgs.length >= before + 2 && msgs[msgs.length - 1].role === "assistant") return true;
+    } catch {
+      /* still offline: try again */
+    }
+    if (Date.now() > deadline) return false;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onShow);
+        resolve();
+      };
+      const onShow = () => document.visibilityState === "visible" && done();
+      const timer = setTimeout(done, 3000);
+      document.addEventListener("visibilitychange", onShow);
+    });
+  }
 }
 
 function MessageView({ m, steps, busy, onSuggestion }: {
