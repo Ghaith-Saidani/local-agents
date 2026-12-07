@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, streamResearch, type ChatEvent, type ResearchItem } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
+import Icon from "../components/Icon";
 
 const KIND_LABEL: Record<string, string> = { quick: "Answer", deep: "Report", digest: "News", briefing: "Briefing" };
 
@@ -81,16 +82,16 @@ export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
         <div className="row">
           <div className="tabs">
             <button className={!deep ? "active" : ""} onClick={() => setDeep(false)} disabled={busy}>
-              ⚡ Quick answer <span className="muted small">~40 s</span>
+              <Icon name="bolt" /> Quick answer <span className="muted small">~40 s</span>
             </button>
             <button className={deep ? "active" : ""} onClick={() => setDeep(true)} disabled={busy}>
-              📑 Deep report <span className="muted small">~2–4 min</span>
+              <Icon name="file" /> Deep report <span className="muted small">~2–4 min</span>
             </button>
           </div>
           <label className={`cloud-toggle ${cloud ? "on" : ""}`}
             title={cloudReady ? "Use free cloud models to write (faster, smarter)" : "No cloud keys in .env"}>
             <input type="checkbox" checked={cloud} disabled={busy || !cloudReady} onChange={(e) => setCloud(e.target.checked)} />
-            ☁ Cloud
+            <Icon name="cloud" /> Cloud
           </label>
           <span className="spacer" />
           <button className="btn primary" onClick={research} disabled={busy || question.trim().length < 3}>
@@ -98,7 +99,7 @@ export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
           </button>
         </div>
         {(busy || events.length > 0) && <Steps events={events} live={busy} />}
-        {error && <div className="error">⚠ {error}</div>}
+        {error && <div className="error"><Icon name="alert" /> {error}</div>}
       </div>
 
       <div className="library-layout">
@@ -120,7 +121,7 @@ export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
               <div className="row">
                 <span className={`kind kind-${it.kind}`}>{KIND_LABEL[it.kind]}</span>
                 <b className="grow ellipsis">{it.title}</b>
-                <button className="icon-btn" title="Delete" onClick={(e) => { e.stopPropagation(); remove(it); }}>🗑</button>
+                <button className="icon-btn" title="Delete" onClick={(e) => { e.stopPropagation(); remove(it); }}><Icon name="trash" /></button>
               </div>
               {it.snippet && <div className="muted small">{it.snippet}</div>}
               <div className="muted small">{it.created_at.slice(0, 16)} · {it.sources.length} sources</div>

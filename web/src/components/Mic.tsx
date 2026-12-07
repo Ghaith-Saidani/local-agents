@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { api } from "../api";
+import Icon from "./Icon";
 
 /**
  * Microphone button: click to talk, click again to stop. The recording is sent to Vision
@@ -39,7 +40,7 @@ export default function Mic({ onText, disabled }: { onText: (text: string, lang:
     }
   };
 
-  const label = { idle: "🎙", recording: "⏹", reading: "…" }[state];
+  const label = { idle: <Icon name="mic" />, recording: <Icon name="stop" />, reading: "…" }[state];
   const title = { idle: "Talk (click, speak, click again)", recording: "Stop and send", reading: "Reading your voice…" }[state];
   return (
     <span className="mic">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, streamCode, type ChatEvent, type CodeTask, type Project } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
+import Icon from "../components/Icon";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   running: { label: "Running", cls: "st-running" },
@@ -111,10 +112,10 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
         <div className="row">
           <div className="tabs">
             <button className={mode === "change" ? "active" : ""} onClick={() => setMode("change")} disabled={busy}>
-              🛠 Change code <span className="muted small">~1–3 min</span>
+              <Icon name="tool" /> Change code <span className="muted small">~1–3 min</span>
             </button>
             <button className={mode === "ask" ? "active" : ""} onClick={() => setMode("ask")} disabled={busy}>
-              ❓ Ask about code <span className="muted small">~30 s</span>
+              <Icon name="chat" /> Ask about code <span className="muted small">~30 s</span>
             </button>
           </div>
           <span className="spacer" />
@@ -125,7 +126,7 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
           </select>
           <span className={`chip ${docker ? "ok" : "warn"}`}
             title={docker ? "Tests run in a throwaway container" : "Start Docker Desktop; otherwise Vision asks before running tests on this PC"}>
-            {docker === null ? "…" : docker ? "🐳 Docker ready" : "🐳 Docker off"}
+            <Icon name="box" /> {docker === null ? "…" : docker ? "Docker ready" : "Docker off"}
           </span>
         </div>
         <textarea value={text} rows={3} disabled={busy}
@@ -140,7 +141,7 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
           <label className={`cloud-toggle ${cloud ? "on" : ""}`}
             title={cloudReady ? "Use free cloud models (much stronger at code)" : "No cloud keys in .env"}>
             <input type="checkbox" checked={cloud} disabled={busy || !cloudReady} onChange={(e) => setCloud(e.target.checked)} />
-            ☁ Cloud
+            <Icon name="cloud" /> Cloud
           </label>
           <span className="muted small">Ctrl+Enter to run</span>
           <span className="spacer" />
@@ -150,7 +151,7 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
         </div>
         {(busy || events.length > 0) && <Steps events={events} live={busy} />}
         {answer && <div className="card report"><RichText text={answer} /></div>}
-        {error && <div className="error">⚠ {error}</div>}
+        {error && <div className="error"><Icon name="alert" /> {error}</div>}
       </div>
 
       <div className="library-layout">
@@ -184,31 +185,31 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
                 <br />
                 Branch <code>{open.branch}</code> · {open.attempts} attempt{open.attempts === 1 ? "" : "s"}
                 {open.commit_sha && <> · commit <code>{open.commit_sha}</code></>}
-                {open.where_run && <> · tests in {open.where_run === "docker" ? "🐳 Docker" : "💻 this PC"}</>}
+                {open.where_run && <> · tests in {open.where_run === "docker" ? "Docker" : "this PC"}</>}
               </p>
               {open.pr_url && (
                 <p>
-                  🔗 <a href={open.pr_url} target="_blank" rel="noopener noreferrer">{open.pr_url}</a>
+                  <Icon name="link" /> <a href={open.pr_url} target="_blank" rel="noopener noreferrer">{open.pr_url}</a>
                 </p>
               )}
               <div className="row">
                 <button className="btn" onClick={() => act("push")} disabled={!canShip || !!acting || open.status === "pushed"}>
-                  {acting === "push" ? "Pushing…" : "⬆ Push branch"}
+                  {acting === "push" ? "Pushing…" : <><Icon name="upload" /> Push branch</>}
                 </button>
                 <button className="btn primary" onClick={() => act("pr")} disabled={!canShip || !!acting}>
-                  {acting === "pr" ? "Opening…" : "🔀 Open pull request"}
+                  {acting === "pr" ? "Opening…" : <><Icon name="merge" /> Open pull request</>}
                 </button>
                 <span className="spacer" />
                 <button className="btn danger" onClick={() => act("discard")} disabled={open.status === "discarded" || !!acting}>
-                  🗑 Discard
+                  <Icon name="trash" /> Discard
                 </button>
               </div>
               {open.status === "untested" && (
-                <p className="warn-text">⚠ The tests did not run (Docker was off and running on this PC was not approved).</p>
+                <p className="warn-text"><Icon name="alert" /> The tests did not run (Docker was off and running on this PC was not approved).</p>
               )}
               {open.tests && (
                 <details className="test-result">
-                  <summary>🧪 Last test output</summary>
+                  <summary><Icon name="flask" /> Last test output</summary>
                   <pre>{open.tests}</pre>
                 </details>
               )}

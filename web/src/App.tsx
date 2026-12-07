@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Health } from "./api";
+import Icon, { type IconName } from "./components/Icon";
+import Logo from "./components/Logo";
 import ApprovalsPage from "./pages/Approvals";
 import ChatPage from "./pages/Chat";
 import CodePage from "./pages/Code";
@@ -13,18 +15,20 @@ import UsagePage from "./pages/Usage";
 
 type Page = "today" | "chat" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage" | "connections";
 
-const NAV: { id: Page; label: string; icon: string }[] = [
-  { id: "today", label: "Today", icon: "☀" },
-  { id: "chat", label: "Chat", icon: "💬" },
-  { id: "code", label: "Code", icon: "🛠" },
-  { id: "library", label: "Library", icon: "📚" },
-  { id: "news", label: "News", icon: "📰" },
-  { id: "memory", label: "Memory", icon: "🧠" },
-  { id: "learn", label: "Learn", icon: "🎓" },
-  { id: "approvals", label: "Approvals", icon: "🛡️" },
-  { id: "usage", label: "Models", icon: "📊" },
-  { id: "connections", label: "Connections", icon: "🔌" },
+const NAV: { id: Page; label: string; icon: IconName }[] = [
+  { id: "today", label: "Today", icon: "sun" },
+  { id: "chat", label: "Chat", icon: "chat" },
+  { id: "code", label: "Code", icon: "code" },
+  { id: "library", label: "Library", icon: "library" },
+  { id: "news", label: "News", icon: "news" },
+  { id: "memory", label: "Memory", icon: "memory" },
+  { id: "learn", label: "Learn", icon: "learn" },
+  { id: "approvals", label: "Approvals", icon: "shield" },
+  { id: "usage", label: "Models", icon: "chip" },
+  { id: "connections", label: "Connections", icon: "plug" },
 ];
+/** On the phone, the bottom bar shows the first pages; the others are under "More". */
+const PHONE_BAR = 5;
 
 export default function App() {
   const [page, setPage] = useState<Page>("today");
@@ -33,6 +37,7 @@ export default function App() {
   const [pending, setPending] = useState(0);
   const [unread, setUnread] = useState(0);
   const [notices, setNotices] = useState(0);
+  const [more, setMore] = useState(false);
 
   const tick = useCallback(async () => {
     try {
@@ -57,19 +62,30 @@ export default function App() {
 
   const cloudCount = health?.providers.filter((p) => !p.local && p.available).length ?? 0;
   const badge: Partial<Record<Page, number>> = { approvals: pending, news: unread, today: notices };
+  const moreBadge = NAV.slice(PHONE_BAR).reduce((n, p) => n + (badge[p.id] ?? 0), 0);
+  const moreActive = NAV.slice(PHONE_BAR).some((p) => p.id === page);
+  const go = (p: Page) => {
+    setPage(p);
+    setMore(false);
+  };
 
   return (
     <div className="app">
       <nav className="nav">
         <div className="brand">
-          <span className="logo">◉</span> Vision
+          <Logo /> VISION
         </div>
-        {NAV.map((n) => (
-          <button key={n.id} className={`nav-item ${page === n.id ? "active" : ""}`} onClick={() => setPage(n.id)}>
-            <span>{n.icon}</span> {n.label}
+        {NAV.map((n, i) => (
+          <button key={n.id} className={`nav-item ${page === n.id ? "active" : ""} ${i >= PHONE_BAR ? "in-more" : ""}`}
+            onClick={() => go(n.id)}>
+            <Icon name={n.icon} /> {n.label}
             {!!badge[n.id] && <span className="badge">{badge[n.id]}</span>}
           </button>
         ))}
+        <button className={`nav-item more-btn ${moreActive ? "active" : ""}`} onClick={() => setMore((m) => !m)}>
+          <Icon name="more" /> More
+          {!!moreBadge && <span className="badge">{moreBadge}</span>}
+        </button>
         <div className="nav-status">
           <div>
             <span className={`dot ${online && health?.ollama ? "ok" : "bad"}`} />
@@ -81,6 +97,18 @@ export default function App() {
           </div>
         </div>
       </nav>
+      {more && (
+        <div className="more-sheet" onClick={() => setMore(false)}>
+          <div className="more-panel" onClick={(e) => e.stopPropagation()}>
+            {NAV.slice(PHONE_BAR).map((n) => (
+              <button key={n.id} className={`more-item ${page === n.id ? "active" : ""}`} onClick={() => go(n.id)}>
+                <Icon name={n.icon} /> {n.label}
+                {!!badge[n.id] && <span className="badge">{badge[n.id]}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <main className="main">
         {page === "chat" && <ChatPage user={health?.user ?? ""} cloudReady={cloudCount > 0} />}
         {page === "today" && <TodayPage onChange={tick} />}

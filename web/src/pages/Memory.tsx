@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, KINDS, type Kind, type Memory } from "../api";
+import Icon from "../components/Icon";
 
 const KIND_HELP: Record<Kind, string> = {
   profile: "Facts about you",
@@ -39,7 +40,7 @@ export default function MemoryPage() {
     <div className="page">
       <h2>Memory</h2>
       <p className="muted">
-        Everything Vision knows about you, stored only on this PC. Edit or delete anything. 📌 Pinned memories are
+        Everything Vision knows about you, stored only on this PC. Edit or delete anything. Pinned memories are
         always included in every conversation.
       </p>
 
@@ -51,7 +52,7 @@ export default function MemoryPage() {
           onChange={(e) => setDraft({ ...draft, content: e.target.value })}
           onKeyDown={(e) => e.key === "Enter" && draft.content.trim() && add()} />
         <label className="check">
-          <input type="checkbox" checked={draft.pinned} onChange={(e) => setDraft({ ...draft, pinned: e.target.checked })} /> 📌
+          <input type="checkbox" checked={draft.pinned} onChange={(e) => setDraft({ ...draft, pinned: e.target.checked })} /> <Icon name="pin" />
         </label>
         <button className="btn primary" disabled={!draft.content.trim()} onClick={add}>Add</button>
       </div>
@@ -109,13 +110,13 @@ function MemoryRow({ m, onChange }: { m: Memory; onChange: () => void }) {
         {m.updated_at.slice(0, 10)}
       </span>
       <button className={`icon-btn ${m.pinned ? "chosen" : ""}`} title={m.pinned ? "Unpin" : "Pin (always include)"}
-        onClick={() => save({ pinned: !m.pinned })}>📌</button>
+        onClick={() => save({ pinned: !m.pinned })}><Icon name="pin" /></button>
       {editing ? (
-        <button className="icon-btn" title="Save" onClick={() => text.trim() && save({ content: text })}>✔</button>
+        <button className="icon-btn" title="Save" onClick={() => text.trim() && save({ content: text })}><Icon name="check" /></button>
       ) : (
-        <button className="icon-btn" title="Edit" onClick={() => setEditing(true)}>✎</button>
+        <button className="icon-btn" title="Edit" onClick={() => setEditing(true)}><Icon name="edit" /></button>
       )}
-      <button className="icon-btn" title="Forget" onClick={remove}>🗑</button>
+      <button className="icon-btn" title="Forget" onClick={remove}><Icon name="trash" /></button>
     </div>
   );
 }

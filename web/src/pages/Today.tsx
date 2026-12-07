@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, streamBriefing, type ChatEvent, type PcHealth, type PhoneStatus, type Today } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
+import Icon, { type IconName } from "../components/Icon";
 
-const KIND_ICON: Record<string, string> = { briefing: "☀", reminder: "⏰", prompt: "⏱" };
+const KIND_ICON: Record<string, IconName> = { briefing: "sun", reminder: "bell", prompt: "clock" };
 
 export default function TodayPage({ onChange }: { onChange: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
@@ -65,14 +66,14 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
         <h2 className="grow">Today</h2>
         <label className={`cloud-toggle ${today?.paused ? "on" : ""}`} title="Stop all scheduled tasks and topic checks until you switch this off">
           <input type="checkbox" checked={!!today?.paused} onChange={(e) => act("pause", () => api.pause(e.target.checked))} />
-          ⏸ Pause scheduled tasks
+          <Icon name="pause" /> Pause scheduled tasks
         </label>
         <button className="btn primary" onClick={briefingNow} disabled={!!busy}>
-          {busy === "briefing" ? "Building…" : "☀ Briefing now"}
+          {busy === "briefing" ? "Building…" : <><Icon name="sun" /> Briefing now</>}
         </button>
       </div>
       {(busy === "briefing" || events.length > 0) && <Steps events={events} live={busy === "briefing"} />}
-      {error && <div className="error">⚠ {error}</div>}
+      {error && <div className="error"><Icon name="alert" /> {error}</div>}
 
       <div className="library-layout today-layout">
         <div className="library-list">
@@ -91,13 +92,13 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
             {today?.jobs.map((j) => (
               <div key={j.id} className={`job ${j.enabled ? "" : "disabled"}`}>
                 <div className="row">
-                  <span title={j.kind}>{KIND_ICON[j.kind]}</span>
+                  <span title={j.kind} className="accent"><Icon name={KIND_ICON[j.kind] ?? "clock"} /></span>
                   <b className="grow ellipsis" title={j.payload}>{j.title}</b>
                   <input type="checkbox" title="On / off" checked={j.enabled}
                     onChange={(e) => act("job", () => api.setJob(j.id, e.target.checked))} />
-                  <button className="icon-btn" title="Run now" onClick={() => act("job", () => api.runJob(j.id))}>▶</button>
+                  <button className="icon-btn" title="Run now" onClick={() => act("job", () => api.runJob(j.id))}><Icon name="play" /></button>
                   {j.kind !== "briefing" && (
-                    <button className="icon-btn" title="Delete" onClick={() => confirm(`Delete “${j.title}”?`) && act("job", () => api.deleteJob(j.id))}>🗑</button>
+                    <button className="icon-btn" title="Delete" onClick={() => confirm(`Delete “${j.title}”?`) && act("job", () => api.deleteJob(j.id))}><Icon name="trash" /></button>
                   )}
                 </div>
                 <div className="muted small">
@@ -112,7 +113,7 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
           <div className="card">
             <div className="row">
               <h3 className="grow">PC health</h3>
-              <button className="icon-btn" title="Refresh" onClick={() => loadPc()}>↻</button>
+              <button className="icon-btn" title="Refresh" onClick={() => loadPc()}><Icon name="refresh" /></button>
             </div>
             {pc ? <Health pc={pc} /> : <p className="muted">Loading…</p>}
           </div>
@@ -171,7 +172,7 @@ function PhoneCard() {
       ) : (
         <div className="setup">
           <div>
-            {ts?.online ? "✅" : "①"} <b>Tailscale</b>{" "}
+            <Mark ok={!!ts?.online} n={1} /> <b>Tailscale</b>{" "}
             {!ts?.installed
               ? <span className="muted">not installed: get it on tailscale.com for this PC and your phone, same account</span>
               : !ts.online
@@ -179,13 +180,13 @@ function PhoneCard() {
                 : <span className="muted">connected</span>}
           </div>
           <div>
-            {phone.dashboard_url ? "✅" : "②"} <b>Dashboard on the phone</b>{" "}
+            <Mark ok={!!phone.dashboard_url} n={2} /> <b>Dashboard on the phone</b>{" "}
             {phone.dashboard_url
               ? <a href={phone.dashboard_url} target="_blank" rel="noreferrer">{phone.dashboard_url}</a>
               : <span className="muted">run <code>python vision.py phone setup</code></span>}
           </div>
           <div>
-            {phone.ntfy.enabled ? "✅" : "③"} <b>Push notifications</b>{" "}
+            <Mark ok={phone.ntfy.enabled} n={3} /> <b>Push notifications</b>{" "}
             {phone.ntfy.enabled ? (
               <>
                 <span className="muted">
@@ -194,7 +195,7 @@ function PhoneCard() {
                 </span>
                 <div className="row">
                   <a className="btn" href={phone.ntfy.app_link} title="On the phone: opens the ntfy app with this topic">
-                    📲 Subscribe in ntfy
+                    <Icon name="phone" /> Subscribe in ntfy
                   </a>
                   <button className="btn" onClick={() => navigator.clipboard?.writeText(phone.ntfy.topic).then(() => setNote("Topic copied"))}>
                     Copy topic
@@ -210,7 +211,7 @@ function PhoneCard() {
             )}
           </div>
           <div>
-            {voice?.state && voice.state !== "off" ? "✅" : "🎙"} <b>Voice on this PC</b>{" "}
+            <Mark ok={!!voice?.state && voice.state !== "off"} n={4} /> <b>Voice on this PC</b>{" "}
             <span className="muted">
               {voice?.state && voice.state !== "off"
                 ? `${voice.state} · press ${hotkey}${voice.wake_word ? " or say “Vision, …”" : ""}`
@@ -221,6 +222,11 @@ function PhoneCard() {
       )}
     </div>
   );
+}
+
+/** A setup step: its number, or a check once done. */
+function Mark({ ok, n }: { ok: boolean; n: number }) {
+  return <span className={`mark ${ok ? "done" : ""}`}>{ok ? <Icon name="check" /> : n}</span>;
 }
 
 function Meter({ label, percent, detail }: { label: string; percent: number; detail: string }) {
@@ -249,11 +255,11 @@ function Health({ pc }: { pc: PcHealth }) {
           detail={`${pc.gpu.memory_used_gb} / ${pc.gpu.memory_total_gb} GB`} />
       )}
       <div className="muted small">
-        {pc.battery ? `🔋 ${pc.battery.percent}% ${pc.battery.plugged_in ? "(plugged in)" : ""} · ` : ""}
+        {pc.battery ? `Battery ${pc.battery.percent}% ${pc.battery.plugged_in ? "(plugged in)" : ""} · ` : ""}
         up {pc.uptime_hours} h · busiest: {pc.top_memory.slice(0, 3).map((p) => `${p.name} ${p.memory_gb} GB`).join(", ")}
       </div>
       {pc.warnings.map((w) => (
-        <div key={w} className="warn-text small">⚠ {w}</div>
+        <div key={w} className="warn-text small"><Icon name="alert" /> {w}</div>
       ))}
     </div>
   );
