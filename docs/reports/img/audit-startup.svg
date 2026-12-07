@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="760" height="300" rx="10" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="600" fill="#111827">Startup time, before and after the audit</text>
+  <text x="30" y="58" font-size="13" fill="#6b7280">Median of runs on this PC (seconds). Shorter is better.</text>
+
+  <g font-size="13" fill="#374151">
+    <text x="30" y="108">Model router ready</text>
+    <text x="30" y="128" fill="#6b7280" font-size="12">Router()</text>
+    <rect x="230" y="92" width="261" height="18" rx="3" fill="#9ca3af"/>
+    <text x="499" y="106">0.98 s before</text>
+    <rect x="230" y="114" width="2" height="18" rx="1" fill="#e11d48"/>
+    <text x="240" y="128" fill="#e11d48" font-weight="600">0.00 s after</text>
+
+    <text x="30" y="178">Server started</text>
+    <text x="30" y="198" fill="#6b7280" font-size="12">all stores, Vision, MCP</text>
+    <rect x="230" y="162" width="400" height="18" rx="3" fill="#9ca3af"/>
+    <text x="638" y="176">1.50 s</text>
+    <rect x="230" y="184" width="141" height="18" rx="3" fill="#e11d48"/>
+    <text x="379" y="198" fill="#e11d48" font-weight="600">0.53 s</text>
+  </g>
+
+  <g font-size="12" fill="#6b7280">
+    <rect x="230" y="236" width="14" height="10" fill="#9ca3af"/><text x="250" y="245">before (main)</text>
+    <rect x="350" y="236" width="14" height="10" fill="#e11d48"/><text x="370" y="245">after (chore/audit)</text>
+    <text x="30" y="275">Why: each HTTP client spends ~0.25 s loading TLS certificates; 4 were made at start, even with cloud off.</text>
+  </g>
+</svg>

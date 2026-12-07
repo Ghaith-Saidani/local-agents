@@ -59,8 +59,8 @@ def build_server(vision) -> MCPServer:
         full report (several minutes). The result is saved in Vision's library."""
         audit("research", question=question, deep=deep)
         rid, r = await vision.run_research(question, deep)
-        sources = "\n".join(f"[{s['n']}] {s['title']} — {s['url']}" for s in r.sources)
-        return f"{r.answer}\n\nSources:\n{sources or '(none)'}\n[library id: {rid}]"
+        sources = r.source_list() or "(none)"
+        return f"{r.answer}\n\nSources:\n{sources}\n[library id: {rid}]"
 
     def search_library(query: str) -> str:
         """Search research Vision did before (answers, reports, news digests)."""

@@ -20,7 +20,6 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from core import memory as mem
 from core.approvals import ApprovalManager
 from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
@@ -29,7 +28,7 @@ from core.language import language_of
 from core.library import Library
 from core.logger import log_event
 from core.mcp_server import MCPGate, build_server, server_token
-from core.memory import MemoryStore
+from core.memory import Kind, MemoryStore
 from core.operator import pc_health
 from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
@@ -42,7 +41,9 @@ from core.skills import SkillError
 from core.voice import Speaker, Transcriber, speakable
 
 state: dict = {}
-_background: set[asyncio.Task] = set()
+_background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
+_running_watches: set[str] = set()  # ids of topic watches being checked now
+_running_jobs: set[str] = set()  # ids of scheduled jobs running now
 
 
 @asynccontextmanager
@@ -138,13 +139,13 @@ class FeedbackIn(BaseModel):
 
 
 class MemoryIn(BaseModel):
-    kind: Literal["profile", "episode", "lesson", "skill"] = "profile"
+    kind: Kind = "profile"
     content: str = Field(min_length=1)
     pinned: bool = False
 
 
 class MemoryPatch(BaseModel):
-    kind: Literal["profile", "episode", "lesson", "skill"] | None = None
+    kind: Kind | None = None
     content: str | None = None
     pinned: bool | None = None
 
@@ -362,11 +363,6 @@ async def delete_memory(mid: str):
     if not _store().delete_memory(mid):
         raise HTTPException(404, "memory not found")
     return {"ok": True}
-
-
-@app.get("/api/memory-kinds")
-async def memory_kinds():
-    return list(mem.KINDS)
 
 
 # ---------- approvals ----------
@@ -728,11 +724,7 @@ async def phone_test():
     phone: PhonePush = state["phone"]
     if not phone.enabled:
         raise HTTPException(409, "push is not set up (python vision.py phone setup)")
-    await asyncio.to_thread(phone._post, {
-        "topic": ntfy_topic(), "title": "Vision test",
-        "message": "If you can read this on your phone, push notifications work.",
-        "tags": ["white_check_mark"],
-    })  # fmt: skip
+    await asyncio.to_thread(phone.test)
     return {"ok": True}
 
 
@@ -781,9 +773,6 @@ async def run_watch_now(wid: str):
     return {"ok": True}
 
 
-_running_watches: set[str] = set()
-
-
 async def _run_watch(watch: dict) -> None:
     _running_watches.add(watch["id"])
     try:
@@ -792,9 +781,6 @@ async def _run_watch(watch: dict) -> None:
         log_event("watch_error", topic=watch["topic"], error=repr(e))
     finally:
         _running_watches.discard(watch["id"])
-
-
-_running_jobs: set[str] = set()
 
 
 async def _run_job(job: dict) -> None:

@@ -166,11 +166,13 @@ class ResearchResult:
     sources: list[dict] = field(default_factory=list)  # {n, title, url, date}
     seconds: float = 0.0
 
+    def source_list(self) -> str:
+        """One "[n] title — url" line per source."""
+        return "\n".join(f"[{s['n']}] {s['title']} — {s['url']}" for s in self.sources)
+
     def as_text(self) -> str:
         """Answer + source list, as given back to the chat."""
-        lines = [self.answer.strip(), "", "Sources:"]
-        lines += [f"[{s['n']}] {s['title']} — {s['url']}" for s in self.sources]
-        return "\n".join(lines)
+        return f"{self.answer.strip()}\n\nSources:\n{self.source_list()}"
 
 
 class SourcePool:

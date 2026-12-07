@@ -15,16 +15,16 @@ Memory kinds:
 from __future__ import annotations
 
 import json
-import sqlite3
-import threading
-import time
-import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal, get_args
 
 import numpy as np
 
-KINDS = ("profile", "episode", "lesson", "skill")
+from .db import SQLiteStore, new_id, now_str
+
+Kind = Literal["profile", "episode", "lesson", "skill"]
+KINDS: tuple[str, ...] = get_args(Kind)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -54,14 +54,6 @@ CREATE TABLE IF NOT EXISTS usage (
 MEMORY_COLS = "id, kind, content, source, pinned, created_at, updated_at"
 
 
-def _now() -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S")
-
-
-def _id() -> str:
-    return uuid.uuid4().hex[:12]
-
-
 def _ollama_embedder() -> Callable[[list[str]], list[list[float]]]:
     import ollama
 
@@ -78,64 +70,31 @@ def _ollama_embedder() -> Callable[[list[str]], list[list[float]]]:
     ]
 
 
-class MemoryStore:
+class MemoryStore(SQLiteStore):
+    SCHEMA = SCHEMA
+
     def __init__(
         self,
         base_dir: Path | None = None,
         embed_fn: Callable[[list[str]], list[list[float]]] | None = None,
         dedupe_distance: float | None = None,
     ):
-        from .config import load_config, project_path
+        from .config import load_config
 
+        super().__init__(base_dir)
         cfg = load_config()
-        base = Path(base_dir) if base_dir else project_path(cfg["paths"]["memory_dir"])
-        base.mkdir(parents=True, exist_ok=True)
-        self.base_dir = base
         self.dedupe_distance = (
             dedupe_distance if dedupe_distance is not None else cfg["memory"]["dedupe_distance"]
         )
-        self.lock = threading.RLock()
-        self.db = sqlite3.connect(base / "vision.db", check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")  # faster writes, reads never blocked
-        self.db.execute("PRAGMA synchronous=NORMAL")  # safe with WAL, far fewer disk flushes
-        self.db.executescript(SCHEMA)
         self.embed = embed_fn or _ollama_embedder()
         # in-RAM vector index: memory id -> (kind, unit vector)
         self._vectors: dict[str, tuple[str, np.ndarray]] = {}
         for r in self._all("SELECT id, kind, embedding FROM memories WHERE embedding IS NOT NULL"):
             self._vectors[r["id"]] = (r["kind"], np.frombuffer(r["embedding"], dtype=np.float32))
 
-    # ---------- low level ----------
-    def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
-        with self.lock:
-            cur = self.db.execute(sql, params)
-            self.db.commit()
-            return cur
-
-    def _transaction(self, *statements: tuple[str, tuple]) -> None:
-        """Run several statements as one unit: all succeed or none are applied."""
-        with self.lock, self.db:
-            for sql, params in statements:
-                self.db.execute(sql, params)
-
-    def _all(self, sql: str, params: tuple = ()) -> list[dict]:
-        with self.lock:
-            return [dict(r) for r in self.db.execute(sql, params).fetchall()]
-
-    def _one(self, sql: str, params: tuple = ()) -> dict | None:
-        rows = self._all(sql, params)
-        return rows[0] if rows else None
-
-    def close(self) -> None:
-        self.db.close()
-
     # ---------- vectors ----------
     def vector(self, text: str) -> np.ndarray:
         """Normalized embedding of a text (also used to notice repeated requests)."""
-        return self._vector(text)
-
-    def _vector(self, text: str) -> np.ndarray:
         v = np.asarray(self.embed([text])[0], dtype=np.float32)
         n = float(np.linalg.norm(v))
         return v / n if n else v
@@ -157,7 +116,7 @@ class MemoryStore:
 
     # ---------- conversations & messages ----------
     def create_conversation(self, title: str, allow_cloud: bool = False) -> dict:
-        cid, now = _id(), _now()
+        cid, now = new_id(), now_str()
         self._exec(
             "INSERT INTO conversations VALUES (?,?,?,?,?)",
             (cid, title.strip()[:80] or "New conversation", int(allow_cloud), now, now),
@@ -186,7 +145,7 @@ class MemoryStore:
         return self.get_conversation(cid)
 
     def delete_conversation(self, cid: str) -> None:
-        self._transaction(
+        self._write(
             (
                 "DELETE FROM feedback WHERE message_id IN "
                 "(SELECT id FROM messages WHERE conversation_id=?)",
@@ -197,8 +156,8 @@ class MemoryStore:
         )
 
     def add_message(self, cid: str, role: str, content: str, meta: dict | None = None) -> str:
-        mid, now = _id(), _now()
-        self._transaction(
+        mid, now = new_id(), now_str()
+        self._write(
             (
                 "INSERT INTO messages VALUES (?,?,?,?,?,?)",
                 (mid, cid, role, content, json.dumps(meta or {}), now),
@@ -249,8 +208,8 @@ class MemoryStore:
         content = content.strip()
         if not content:
             raise ValueError("empty memory")
-        vec = self._vector(content)  # slow (model call): done outside the lock
-        mid, now = _id(), _now()
+        vec = self.vector(content)  # slow (model call): done outside the lock
+        mid, now = new_id(), now_str()
         with self.lock:  # duplicate check + insert must be atomic
             if dedupe:
                 hit = self._nearest(vec, 1)
@@ -269,17 +228,16 @@ class MemoryStore:
             m["pinned"] = bool(m["pinned"])
         return m
 
-    def list_memories(self, kind: str | None = None) -> list[dict]:
-        if kind:
-            rows = self._all(
-                f"SELECT {MEMORY_COLS} FROM memories WHERE kind=? "
-                "ORDER BY updated_at DESC, rowid DESC",
-                (kind,),
-            )
-        else:
-            rows = self._all(
-                f"SELECT {MEMORY_COLS} FROM memories ORDER BY updated_at DESC, rowid DESC"
-            )
+    def list_memories(self, kind: str | None = None, pinned_only: bool = False) -> list[dict]:
+        where = ["kind=?"] if kind else []
+        if pinned_only:
+            where.append("pinned=1")
+        rows = self._all(
+            f"SELECT {MEMORY_COLS} FROM memories "
+            + (f"WHERE {' AND '.join(where)} " if where else "")
+            + "ORDER BY updated_at DESC, rowid DESC",
+            (kind,) if kind else (),
+        )
         for r in rows:
             r["pinned"] = bool(r["pinned"])
         return rows
@@ -305,41 +263,43 @@ class MemoryStore:
         with self.lock:
             vec = self._vectors.get(mid, (None, None))[1]
         if new_content != m["content"] or vec is None:
-            vec = self._vector(new_content)  # re-embed only when the text changed
+            vec = self.vector(new_content)  # re-embed only when the text changed
         with self.lock:
             self._exec(
                 "UPDATE memories SET content=?, kind=?, pinned=?, updated_at=?, "
                 "embedding=? WHERE id=?",
-                (new_content, new_kind, int(new_pinned), _now(), vec.tobytes(), mid),
+                (new_content, new_kind, int(new_pinned), now_str(), vec.tobytes(), mid),
             )
             self._vectors[mid] = (new_kind, vec)
         return self.get_memory(mid)
 
     def delete_memory(self, mid: str) -> bool:
         with self.lock:
-            cur = self._exec("DELETE FROM memories WHERE id=?", (mid,))
+            deleted = self._exec("DELETE FROM memories WHERE id=?", (mid,))
             self._vectors.pop(mid, None)
-        return cur.rowcount > 0
+        return deleted > 0
 
     def search_memories(
         self, query: str, k: int = 6, kinds: tuple[str, ...] | None = None
     ) -> list[dict]:
         if not query.strip() or not self._vectors:
             return []
-        out = []
-        for mid, dist in self._nearest(self._vector(query), k, kinds):
-            m = self.get_memory(mid)
-            if m:
-                m["distance"] = round(dist, 3)
-                out.append(m)
-        return out
+        nearest = dict(self._nearest(self.vector(query), k, kinds))  # id -> distance
+        if not nearest:
+            return []
+        marks = ",".join("?" * len(nearest))
+        rows = self._all(f"SELECT {MEMORY_COLS} FROM memories WHERE id IN ({marks})", (*nearest,))
+        for r in rows:
+            r["pinned"] = bool(r["pinned"])
+            r["distance"] = round(nearest[r["id"]], 3)
+        return sorted(rows, key=lambda r: r["distance"])  # one query, closest first
 
     # ---------- feedback ----------
     def add_feedback(self, message_id: str, rating: int, correction: str | None = None) -> str:
-        fid = _id()
+        fid = new_id()
         self._exec(
             "INSERT INTO feedback VALUES (?,?,?,?,?)",
-            (fid, message_id, rating, (correction or "").strip() or None, _now()),
+            (fid, message_id, rating, (correction or "").strip() or None, now_str()),
         )
         return fid
 
@@ -360,15 +320,17 @@ class MemoryStore:
     def create_approval(
         self, *, tool: str, args: dict, tier: int, agent: str, conversation_id: str | None
     ) -> str:
-        aid = _id()
+        aid = new_id()
         self._exec(
             "INSERT INTO approvals VALUES (?,?,?,?,?,?,?,?,?)",
-            (aid, conversation_id, agent, tool, json.dumps(args), tier, "pending", _now(), None),
+            (aid, conversation_id, agent, tool, json.dumps(args), tier, "pending", now_str(), None),
         )
         return aid
 
     def set_approval(self, aid: str, status: str) -> None:
-        self._exec("UPDATE approvals SET status=?, decided_at=? WHERE id=?", (status, _now(), aid))
+        self._exec(
+            "UPDATE approvals SET status=?, decided_at=? WHERE id=?", (status, now_str(), aid)
+        )
 
     def list_approvals(self, status: str | None = None, limit: int = 100) -> list[dict]:
         if status:
@@ -388,7 +350,8 @@ class MemoryStore:
     def expire_stale_approvals(self) -> None:
         """Approvals left pending by a previous run can never be answered."""
         self._exec(
-            "UPDATE approvals SET status='expired', decided_at=? WHERE status='pending'", (_now(),)
+            "UPDATE approvals SET status='expired', decided_at=? WHERE status='pending'",
+            (now_str(),),
         )
 
     # ---------- usage ----------
@@ -407,7 +370,7 @@ class MemoryStore:
         self._exec(
             "INSERT INTO usage (provider, model, profile, tokens_in, tokens_out, "
             "seconds, ok, error, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (provider, model, profile, tokens_in, tokens_out, seconds, int(ok), error, _now()),
+            (provider, model, profile, tokens_in, tokens_out, seconds, int(ok), error, now_str()),
         )
 
     def usage_summary(self) -> list[dict]:

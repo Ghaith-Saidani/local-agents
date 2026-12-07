@@ -22,15 +22,13 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import httpx
 import ollama
-from dotenv import load_dotenv
 
-from .config import PROJECT_ROOT, load_config
+from .config import load_config
 from .logger import log_event
-
-load_dotenv(PROJECT_ROOT / ".env")
 
 
 @dataclass
@@ -138,10 +136,14 @@ class OllamaProvider:
 
     def __init__(self, name: str, pcfg: dict, cfg: dict):
         self.name = name
-        oc = cfg["ollama"]
-        self.client = ollama.AsyncClient(host=oc["host"], timeout=oc["timeout_seconds"])
-        self.num_ctx = oc.get("num_ctx")
+        self.host, self.timeout = cfg["ollama"]["host"], cfg["ollama"]["timeout_seconds"]
+        self.num_ctx = cfg["ollama"].get("num_ctx")
         self.thinking_models = set(cfg["models"].get("thinking") or [])
+
+    # HTTP clients are made on first use: each one takes ~0.25 s to set up (TLS certificates)
+    @cached_property
+    def client(self) -> ollama.AsyncClient:
+        return ollama.AsyncClient(host=self.host, timeout=self.timeout)
 
     def available(self) -> bool:
         return True
@@ -192,7 +194,11 @@ class OpenAICompatibleProvider:
         self.name = name
         self.base_url = pcfg["base_url"].rstrip("/")
         self.key = os.getenv(pcfg["api_key_env"], "").strip()
-        self.http = httpx.AsyncClient(timeout=cfg["ollama"]["timeout_seconds"])
+        self.timeout = cfg["ollama"]["timeout_seconds"]
+
+    @cached_property
+    def http(self) -> httpx.AsyncClient:  # made on first use, like OllamaProvider.client
+        return httpx.AsyncClient(timeout=self.timeout)
 
     def available(self) -> bool:
         return bool(self.key)

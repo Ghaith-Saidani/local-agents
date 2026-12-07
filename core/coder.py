@@ -16,11 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .agent import Emit, _no_emit
+from .agent import Approve, Emit, _no_emit
 from .config import load_config
 from .db import SQLiteStore, new_id, now_str
 from .language import NAMES, reply_language
@@ -29,9 +28,6 @@ from .projects import CodeWorkspace, GitError, Project, get_project
 from .research import bm25_rank
 from .router import Router
 from .sandbox import RunResult, Sandbox, tail
-
-# (action name, details) -> approved?
-Approve = Callable[[str, dict], Awaitable[bool]]
 
 CODE_SUFFIXES = {
     ".py", ".pyi", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".json", ".yaml", ".yml", ".toml",
@@ -285,8 +281,7 @@ class CodeTasks(SQLiteStore):
         )
 
     def get(self, tid: str) -> dict | None:
-        rows = self._all("SELECT * FROM code_tasks WHERE id = ?", (tid,))
-        return rows[0] if rows else None
+        return self._one("SELECT * FROM code_tasks WHERE id = ?", (tid,))
 
     def recent(self, limit: int = 30) -> list[dict]:
         return self._all("SELECT * FROM code_tasks ORDER BY created_at DESC LIMIT ?", (limit,))
