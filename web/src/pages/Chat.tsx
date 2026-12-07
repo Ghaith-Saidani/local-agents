@@ -3,6 +3,8 @@ import { api, streamChat, type ChatEvent, type Conversation, type Message } from
 import Mic, { speak } from "../components/Mic";
 import RichText, { sourcesFromText } from "../components/RichText";
 import Steps from "../components/Steps";
+import Icon from "../components/Icon";
+import Logo from "../components/Logo";
 
 interface Props {
   user: string;
@@ -134,16 +136,16 @@ export default function ChatPage({ user, cloudReady }: Props) {
     <div className="chat-layout">
       <aside className="conv-list">
         <button className="btn primary full" onClick={() => open(null)} disabled={busy}>
-          + New conversation
+          <Icon name="plus" /> New conversation
         </button>
         {convs.map((c) => (
           <div key={c.id} className={`conv ${current?.id === c.id ? "active" : ""}`} onClick={() => open(c)}>
             <span className="conv-title">
-              {c.allow_cloud && <span title="Cloud allowed">☁ </span>}
+              {c.allow_cloud && <span title="Cloud allowed"><Icon name="cloud" /> </span>}
               {c.title}
             </span>
             <button className="icon-btn" title="Delete" onClick={(e) => { e.stopPropagation(); remove(c); }}>
-              ✕
+              <Icon name="x" />
             </button>
           </div>
         ))}
@@ -151,7 +153,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
 
       <section className="chat">
         <header className="chat-header">
-          <button className="btn mobile-only" title="New conversation" onClick={() => open(null)} disabled={busy}>＋</button>
+          <button className="btn mobile-only" title="New conversation" onClick={() => open(null)} disabled={busy}><Icon name="plus" /></button>
           <h2 className="grow">{current?.title ?? "New conversation"}</h2>
           <label className={`cloud-toggle ${cloudOn ? "on" : ""}`} title={
             cloudReady
@@ -159,7 +161,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
               : "Add API keys to .env to enable free cloud models."
           }>
             <input type="checkbox" checked={cloudOn} onChange={toggleCloud} disabled={busy} />
-            ☁ Cloud {cloudOn ? "allowed" : "off"}
+            <Icon name="cloud" /> Cloud {cloudOn ? "allowed" : "off"}
             {cloudOn && !cloudReady && <span className="muted"> (no keys - local only)</span>}
           </label>
         </header>
@@ -167,9 +169,9 @@ export default function ChatPage({ user, cloudReady }: Props) {
         <div className="messages">
           {messages.length === 0 && !busy && (
             <div className="empty">
-              <div className="logo big">◉</div>
+              <Logo className="big" />
               <p>Hi{user ? ` ${user}` : ""}, I'm Vision. Ask me anything, tell me about yourself, or give me a file task.</p>
-              <p className="muted">Everything runs on your PC. I remember what matters and learn from your 👍 / 👎.</p>
+              <p className="muted">Everything runs on your PC. I remember what matters and learn from your ratings.</p>
             </div>
           )}
           {messages.map((m) => (
@@ -184,7 +186,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
               </div>
             </div>
           )}
-          {error && <div className="error">⚠ {error}</div>}
+          {error && <div className="error"><Icon name="alert" /> {error}</div>}
           <div ref={bottom} />
         </div>
 
@@ -279,11 +281,11 @@ function MessageView({ m, steps, busy, onSuggestion }: {
           {m.meta.models && m.meta.models.length > 0 && <span className="muted small">{m.meta.models.join(", ")}</span>}
           <span className="spacer" />
           <button className={`icon-btn ${rating === 1 ? "chosen" : ""}`} title="Good answer" onClick={() => rate(1)}>
-            👍
+            <Icon name="thumbUp" />
           </button>
           <button className={`icon-btn ${rating === -1 ? "chosen" : ""}`} title="Bad answer - teach Vision"
             onClick={() => setCorrecting((v) => !v)}>
-            👎
+            <Icon name="thumbDown" />
           </button>
         </div>
         {correcting && (
@@ -291,7 +293,7 @@ function MessageView({ m, steps, busy, onSuggestion }: {
             <textarea value={correction} rows={2} placeholder="What should Vision have done? (it will learn a lesson from this)"
               onChange={(e) => setCorrection(e.target.value)} />
             <div className="row">
-              <button className="btn" onClick={() => rate(-1)}>Just 👎</button>
+              <button className="btn" onClick={() => rate(-1)}><Icon name="thumbDown" /> Just rate it</button>
               <button className="btn primary" disabled={!correction.trim()} onClick={() => rate(-1, correction)}>
                 Teach Vision
               </button>
@@ -302,12 +304,12 @@ function MessageView({ m, steps, busy, onSuggestion }: {
         {suggestion?.type === "skill_suggestion" && (
           <div className="suggestion">
             <span>
-              💡 You've asked for this kind of thing several times. A small tool could do it:
+              <Icon name="bulb" /> You've asked for this kind of thing several times. A small tool could do it:
               <br />
               <i>{suggestion.idea}</i>
             </span>
             <button className="btn primary" disabled={busy} onClick={() => onSuggestion(suggestion.idea)}>
-              🧩 Write this tool
+              <Icon name="puzzle" /> Write this tool
             </button>
           </div>
         )}

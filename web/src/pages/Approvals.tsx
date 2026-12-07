@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Approval } from "../api";
 import { ArgsView } from "../components/Steps";
+import Icon from "../components/Icon";
 
 const TIER: Record<number, string> = {
   0: "read",
@@ -40,7 +41,7 @@ export default function ApprovalsPage() {
       <p className="muted">
         Agents ask here before risky actions (tier 2+). Unanswered requests are denied automatically after 5 minutes.
       </p>
-      {error && <div className="error">⚠ {error}</div>}
+      {error && <div className="error"><Icon name="alert" /> {error}</div>}
 
       <h3>Waiting for you</h3>
       {pending.length === 0 && <p className="muted">Nothing to approve.</p>}

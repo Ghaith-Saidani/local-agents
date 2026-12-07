@@ -15,7 +15,8 @@ Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅
 [Phase 3: the Coder](docs/reports/phase-3-coder.md) ·
 [Phase 4: Operator and Scheduler](docs/reports/phase-4-operator.md) ·
 [Phase 5: phone and voice](docs/reports/phase-5-phone-voice.md) ·
-[Phase 6: self-improvement](docs/reports/phase-6-self-improvement.md)
+[Phase 6: self-improvement](docs/reports/phase-6-self-improvement.md) ·
+[Visual update: bold red](docs/reports/visuals-bold-red.md)
 
 ## Install (Windows)
 Needs **Python 3.12**, **Node.js 20+**, **Git** and **[Ollama](https://ollama.com)**; a GPU

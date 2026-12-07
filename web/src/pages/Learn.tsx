@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, streamSkill, type ChatEvent, type Skill, type Training } from "../api";
 import Steps from "../components/Steps";
+import Icon from "../components/Icon";
 
 const STATUS: Record<Skill["status"], { label: string; cls: string }> = {
   approved: { label: "In use", cls: "st-ready" },
@@ -17,8 +18,8 @@ export default function LearnPage({ cloudReady }: { cloudReady: boolean }) {
     <div className="page wide">
       <h2>Learn</h2>
       <div className="tabs">
-        <button className={tab === "skills" ? "active" : ""} onClick={() => setTab("skills")}>🧩 Skills</button>
-        <button className={tab === "training" ? "active" : ""} onClick={() => setTab("training")}>🎓 Training</button>
+        <button className={tab === "skills" ? "active" : ""} onClick={() => setTab("skills")}><Icon name="puzzle" /> Skills</button>
+        <button className={tab === "training" ? "active" : ""} onClick={() => setTab("training")}><Icon name="learn" /> Training</button>
       </div>
       {tab === "skills" ? <Skills cloudReady={cloudReady} /> : <TrainingView />}
     </div>
@@ -84,7 +85,7 @@ function Skills({ cloudReady }: { cloudReady: boolean }) {
           <b>New skill</b>
           <span className="spacer" />
           <span className={`chip ${docker ? "ok" : "warn"}`} title="Skills are tested and run only in Docker">
-            {docker === null ? "…" : docker ? "🐳 Docker ready" : "🐳 Docker off: skills can't run"}
+            <Icon name="box" /> {docker === null ? "…" : docker ? "Docker ready" : "Docker off: skills can't run"}
           </span>
         </div>
         <textarea value={request} rows={2} disabled={busy}
@@ -94,7 +95,7 @@ function Skills({ cloudReady }: { cloudReady: boolean }) {
           <label className={`cloud-toggle ${cloud ? "on" : ""}`}
             title={cloudReady ? "Use free cloud models (stronger at code)" : "No cloud keys in .env"}>
             <input type="checkbox" checked={cloud} disabled={busy || !cloudReady} onChange={(e) => setCloud(e.target.checked)} />
-            ☁ Cloud
+            <Icon name="cloud" /> Cloud
           </label>
           <span className="muted small">~30 s per attempt with the local model, up to 4 attempts</span>
           <span className="spacer" />
@@ -104,7 +105,7 @@ function Skills({ cloudReady }: { cloudReady: boolean }) {
           </button>
         </div>
         {(busy || events.length > 0) && <Steps events={events} live={busy} />}
-        {error && <div className="error">⚠ {error}</div>}
+        {error && <div className="error"><Icon name="alert" /> {error}</div>}
       </div>
 
       <h3>Skills ({skills.filter((s) => s.status === "approved").length} in use)</h3>
@@ -126,18 +127,18 @@ function Skills({ cloudReady }: { cloudReady: boolean }) {
                 <pre>{s.code}</pre>
               </details>
               <details className="test-result">
-                <summary>test_skill.py · {s.test_output?.trim().endsWith("ok") ? "✅ passes" : "result"}</summary>
+                <summary>test_skill.py · {s.test_output?.trim().endsWith("ok") ? "passes" : "result"}</summary>
                 <pre>{s.test}</pre>
                 {s.test_output && <pre className="muted">{s.test_output}</pre>}
               </details>
               <div className="row">
                 {(s.status === "pending" || s.status === "rejected") && (
                   <button className="btn primary" disabled={busy} onClick={() => stream({ review: s.name })}>
-                    🛡 Review again
+                    <Icon name="shield" /> Review again
                   </button>
                 )}
                 <span className="spacer" />
-                <button className="btn danger" onClick={() => remove(s.name)}>🗑 Delete</button>
+                <button className="btn danger" onClick={() => remove(s.name)}><Icon name="trash" /> Delete</button>
               </div>
             </div>
           )}
@@ -190,7 +191,7 @@ function TryIt({ skill, onRan }: { skill: Skill; onRan: () => void }) {
           )}
         </label>
       ))}
-      <button className="btn" onClick={run} disabled={running}>{running ? "Running…" : "▶ Try it"}</button>
+      <button className="btn" onClick={run} disabled={running}>{running ? "Running…" : <><Icon name="play" /> Try it</>}</button>
       {result && <pre className="result">{result}</pre>}
     </div>
   );
@@ -210,7 +211,7 @@ function TrainingView() {
     load();
   };
 
-  if (error) return <div className="error">⚠ {error}</div>;
+  if (error) return <div className="error"><Icon name="alert" /> {error}</div>;
   if (!t) return <p className="muted">Loading…</p>;
   const ticked = t.items.filter((i) => i.include).length;
   const steps = [
@@ -231,7 +232,7 @@ function TrainingView() {
       <div className="pipeline">
         {steps.map((s) => (
           <div key={s.label} className={`card pipe-step ${s.done ? "done" : ""}`}>
-            <b>{s.done ? "✅" : "⏳"} {s.label}</b>
+            <b><Icon name={s.done ? "checkCircle" : "hourglass"} /> {s.label}</b>
             <span className="muted small">{s.detail}</span>
           </div>
         ))}
@@ -268,20 +269,20 @@ function TrainingView() {
 
       <h3>Your rated answers ({ticked} of {t.items.length} ticked)</h3>
       <p className="muted small">
-        Only ticked answers are uploaded to Kaggle (privately) for the next training. A 👍 is kept as it is; a 👎 with a
-        correction is rewritten to follow it. ⚠ marks answers that used your personal memories.
+        Only ticked answers are uploaded to Kaggle (privately) for the next training. A thumbs-up is kept as it is; a thumbs-down with a
+        correction is rewritten to follow it. The warning sign marks answers that used your personal memories.
       </p>
-      {t.items.length === 0 && <p className="muted">No rated answers yet: use 👍 / 👎 in Chat.</p>}
+      {t.items.length === 0 && <p className="muted">No rated answers yet: rate answers with the thumbs in Chat.</p>}
       {t.items.map((i) => (
         <label key={i.message_id} className="card train-item">
           <input type="checkbox" checked={!!i.include} onChange={(e) => tick(i.message_id, e.target.checked)} />
           <div className="grow">
             <div>
-              {i.rating > 0 ? "👍" : "👎"} {i.personal ? <span title="Used your personal memories">⚠ </span> : null}
+              <Icon name={i.rating > 0 ? "thumbUp" : "thumbDown"} /> {i.personal ? <span title="Used your personal memories" className="warn-text"><Icon name="alert" /> </span> : null}
               <b>{i.prompt.slice(0, 160)}</b>
             </div>
             <div className="muted small">{i.answer.slice(0, 220)}</div>
-            {i.correction && <div className="small">✏ {i.correction}</div>}
+            {i.correction && <div className="small"><Icon name="edit" /> {i.correction}</div>}
           </div>
         </label>
       ))}

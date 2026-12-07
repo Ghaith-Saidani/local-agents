@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { api, type ChatEvent } from "../api";
+import Icon, { type IconName } from "./Icon";
 
-const CODE_ICON: Record<string, string> = { test: "🧪", locate: "🧭", map: "🗺", context: "📂", edit: "✏️", queue: "⏳" };
+const CODE_ICON: Record<string, IconName> = {
+  test: "flask", locate: "compass", map: "map", context: "folder", edit: "edit", queue: "hourglass",
+};
 const CODE_LABEL: Record<string, string> = {
   test: "Running tests",
   locate: "Looking for the code",
@@ -44,14 +47,14 @@ export default function Steps({ events, live = false }: { events: ChatEvent[]; l
     : [
         `${models.length} model call${models.length === 1 ? "" : "s"}`,
         `${toolCalls} tool call${toolCalls === 1 ? "" : "s"}`,
-        ...(pagesRead ? [`🌐 ${pagesRead} page${pagesRead === 1 ? "" : "s"} read`] : []),
+        ...(pagesRead ? [`${pagesRead} page${pagesRead === 1 ? "" : "s"} read`] : []),
         `${seconds.toFixed(1)}s`,
       ].join(" · ");
 
   return (
     <div className="steps">
       <button className="steps-toggle" onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"} {summary}
+        <Icon name={open ? "chevronDown" : "chevronRight"} /> {summary}
       </button>
       {open && (
         <ol className="step-list">
@@ -75,24 +78,24 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
     case "memories_used":
       return e.items.length ? (
         <span title={e.items.map((m) => `[${m.kind}] ${m.content}`).join("\n")}>
-          🧠 Recalled {e.items.length} memor{e.items.length === 1 ? "y" : "ies"}
+          <Icon name="memory" /> Recalled {e.items.length} memor{e.items.length === 1 ? "y" : "ies"}
         </span>
       ) : (
-        <span className="muted">🧠 No relevant memories</span>
+        <span className="muted"><Icon name="memory" /> No relevant memories</span>
       );
     case "thinking":
-      return live && isLast ? <span className="pulse">⏳ {e.agent} is thinking (step {e.step})…</span> : null;
+      return live && isLast ? <span className="pulse"><Icon name="think" /> {e.agent} is thinking (step {e.step})…</span> : null;
     case "model":
       return (
         <span>
-          ⚙ {e.agent} · <code>{e.provider}/{e.model}</code> · {e.seconds}s
+          <Icon name="chip" /> {e.agent} · <code>{e.provider}/{e.model}</code> · {e.seconds}s
         </span>
       );
     case "reasoning":
       return (
         <span>
           <button className="link" onClick={() => setShowReasoning((v) => !v)}>
-            💭 {e.agent}'s reasoning {showReasoning ? "▾" : "▸"}
+            <Icon name="think" /> {e.agent}'s reasoning <Icon name={showReasoning ? "chevronDown" : "chevronRight"} />
           </button>
           {showReasoning && <pre className="reasoning">{e.text}</pre>}
         </span>
@@ -100,11 +103,11 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
     case "tool_call":
       return (
         <span>
-          🔧 {e.agent} → <code>{e.tool}</code> <span className="muted small">{JSON.stringify(e.args)}</span>
+          <Icon name="tool" /> {e.agent} → <code>{e.tool}</code> <span className="muted small">{JSON.stringify(e.args)}</span>
         </span>
       );
     case "tool_result":
-      return <span className="muted small result">↳ {e.result.length > 300 ? e.result.slice(0, 300) + "…" : e.result}</span>;
+      return <span className="muted small result"><Icon name="cornerDown" /> {e.result.length > 300 ? e.result.slice(0, 300) + "…" : e.result}</span>;
     case "approval": {
       const decide = async (ok: boolean) => {
         try {
@@ -116,7 +119,7 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       };
       return (
         <div className="approval-inline">
-          🛡️ <b>{e.agent}</b> wants to run <code>{e.tool}</code> (tier {e.tier})
+          <Icon name="shield" /> <b>{e.agent}</b> wants to run <code>{e.tool}</code> (tier {e.tier})
           <ArgsView args={e.args} />
           {live && !decided ? (
             <div className="row">
@@ -126,7 +129,7 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
           ) : (
             decided && (
               <span className={decided === "approved" || decided === "denied" ? "muted" : "error-text"}>
-                {decided === "approved" || decided === "denied" ? `You ${decided} this.` : `⚠ ${decided}`}
+                {decided === "approved" || decided === "denied" ? `You ${decided} this.` : `Error: ${decided}`}
               </span>
             )
           )}
@@ -134,76 +137,77 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       );
     }
     case "approval_decided":
-      return <span className="muted">🛡️ Action {e.status}</span>;
+      return <span className="muted"><Icon name="shield" /> Action {e.status}</span>;
     case "memories_saved":
       return (
         <span title={e.items.map((m) => m.content).join("\n")}>
-          💾 Remembered: {e.items.map((m) => m.content).join(" · ")}
+          <Icon name="save" /> Remembered: {e.items.map((m) => m.content).join(" · ")}
         </span>
       );
     case "research":
       switch (e.stage) {
         case "plan":
-          return <span>🔎 Plan: {e.queries.map((q) => `“${q}”`).join(" · ")}</span>;
+          return <span><Icon name="search" /> Plan: {e.queries.map((q) => `“${q}”`).join(" · ")}</span>;
         case "search":
           return (
             <span className={e.hits ? "" : "muted"}>
-              {e.news ? "📰" : "🔎"} {e.news ? "News" : "Search"} “{e.query}” → {e.hits} result{e.hits === 1 ? "" : "s"}
+              <Icon name={e.news ? "news" : "search"} /> {e.news ? "News" : "Search"} “{e.query}” → {e.hits} result{e.hits === 1 ? "" : "s"}
             </span>
           );
         case "read":
           return (
             <span className={e.ok ? "" : "muted"}>
-              {e.ok ? "📄 Read" : "⤫ Skipped"}{" "}
+              <Icon name={e.ok ? "file" : "x"} /> {e.ok ? "Read" : "Skipped"}{" "}
               <a href={e.url} target="_blank" rel="noopener noreferrer">{e.title || e.url}</a>
             </span>
           );
         case "section":
-          return <span>📑 Section {e.index}/{e.total}: {e.question}</span>;
+          return <span><Icon name="file" /> Section {e.index}/{e.total}: {e.question}</span>;
         case "write":
-          return live && isLast ? <span className="pulse">✍ Writing the {e.part}…</span> : null;
+          return live && isLast ? <span className="pulse"><Icon name="pen" /> Writing the {e.part}…</span> : null;
       }
       return null;
     case "research_saved":
-      return <span>📚 Saved to Library: {e.title} ({e.sources} source{e.sources === 1 ? "" : "s"})</span>;
+      return <span><Icon name="library" /> Saved to Library: {e.title} ({e.sources} source{e.sources === 1 ? "" : "s"})</span>;
     case "briefing":
-      return <span className={live && isLast ? "pulse" : ""}>☀ Briefing: {e.step}</span>;
+      return <span className={live && isLast ? "pulse" : ""}><Icon name="sun" /> Briefing: {e.step}</span>;
     case "code_task":
-      return <span>🌿 Working copy on branch <code>{e.branch}</code></span>;
+      return <span><Icon name="branch" /> Working copy on branch <code>{e.branch}</code></span>;
     case "code_step":
       return (
         <span className={live && isLast ? "pulse" : ""}>
-          {CODE_ICON[e.step] ?? "•"} {CODE_LABEL[e.step] ?? e.step}: <span className="small">{e.detail}</span>
+          <Icon name={CODE_ICON[e.step] ?? "chevronRight"} /> {CODE_LABEL[e.step] ?? e.step}: <span className="small">{e.detail}</span>
         </span>
       );
     case "code_test":
       return (
         <details className="test-result">
           <summary className={e.ok ? "ok-text" : "error-text"}>
-            {e.ok ? "✅ Tests pass" : "❌ Tests fail"} · {e.where === "docker" ? "🐳 Docker" : "💻 this PC"} · {e.seconds}s
+            <Icon name={e.ok ? "checkCircle" : "xCircle"} /> {e.ok ? "Tests pass" : "Tests fail"} ·{" "}
+            <Icon name={e.where === "docker" ? "box" : "monitor"} /> {e.where === "docker" ? "Docker" : "this PC"} · {e.seconds}s
           </summary>
           <pre>{e.output}</pre>
         </details>
       );
     case "code_done":
-      return <span>🏁 {e.task.status}: {e.task.summary} ({e.task.diff_stat || "no changes"})</span>;
+      return <span><Icon name="flag" /> {e.task.status}: {e.task.summary} ({e.task.diff_stat || "no changes"})</span>;
     case "skill":
       if (e.stage === "writing")
-        return <span className={live && isLast ? "pulse" : ""}>🧩 Writing the tool (attempt {e.attempt})</span>;
+        return <span className={live && isLast ? "pulse" : ""}><Icon name="puzzle" /> Writing the tool (attempt {e.attempt})</span>;
       return (
         <details className="test-result">
           <summary className={e.ok ? "ok-text" : "error-text"}>
-            {e.ok ? "✅ Test passes" : "❌ Test fails"} · 🐳 Docker · attempt {e.attempt}
+            <Icon name={e.ok ? "checkCircle" : "xCircle"} /> {e.ok ? "Test passes" : "Test fails"} · <Icon name="box" /> Docker · attempt {e.attempt}
           </summary>
           <pre>{e.output}</pre>
         </details>
       );
     case "skill_done":
-      return <span>🏁 Skill <code>{e.skill.name}</code>: {e.skill.status}</span>;
+      return <span><Icon name="flag" /> Skill <code>{e.skill.name}</code>: {e.skill.status}</span>;
     case "skill_suggestion":
-      return <span>💡 Idea for a tool: {e.idea}</span>;
+      return <span><Icon name="bulb" /> Idea for a tool: {e.idea}</span>;
     case "error":
-      return <span className="error-text">⚠ {e.message}</span>;
+      return <span className="error-text"><Icon name="alert" /> {e.message}</span>;
     default:
       return null;
   }

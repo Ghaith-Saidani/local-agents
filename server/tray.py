@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 import pystray
 import uvicorn
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from core.config import PROJECT_ROOT, load_config, logs_dir
 from core.logger import log_event
@@ -70,15 +70,52 @@ def set_autostart(enabled: bool) -> None:
 # ---------- tray ----------
 
 
+ACCENT = ((255, 46, 77), (255, 122, 61))  # the dashboard's red → orange
+
+
+def draw_iris(size: int, colors: tuple = ACCENT, background: bool = False) -> Image.Image:
+    """Vision's mark (the dashboard logo): a segmented ring and a pupil in a diagonal
+    gradient. With `background`, a dark glowing square for the phone app icon."""
+    s = size * 4  # drawn large, then scaled down: smooth edges
+    c, scale = s / 2, (0.30 if background else 0.40) * s  # ring radius; the phone crops icons
+    width = scale * (0.24 if background else 0.30)
+    ramp = Image.linear_gradient("L").rotate(45, expand=True).resize((s, s))
+
+    def solid(color: tuple) -> Image.Image:
+        return Image.new("RGBA", (s, s), color)
+
+    paint = Image.composite(solid(colors[1]), solid(colors[0]), ramp)
+
+    mask = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(mask)
+    box = (c - scale, c - scale, c + scale, c + scale)
+    for start, end in ((-150, 117), (144, 184)):  # a long arc and a short one, as in the logo
+        d.arc(box, start, end, fill=255, width=int(width))
+    pupil = scale * 0.40
+    d.ellipse((c - pupil, c - pupil, c + pupil, c + pupil), fill=255)
+
+    img = solid((5, 6, 8, 255) if background else (0, 0, 0, 0))
+    if background:
+        haze = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(haze).ellipse((s * 0.15, s * 0.1, s * 0.85, s * 0.8), fill=70)
+        img.paste(solid(colors[0]), (0, 0), haze.filter(ImageFilter.GaussianBlur(s / 8)))
+        glow = solid((0, 0, 0, 0))
+        glow.paste(paint, (0, 0), mask)
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(s / 40)))
+    img.paste(paint, (0, 0), mask)
+    shine, at = pupil * 0.32, c - pupil * 0.35
+    shine_box = (at - shine, at - shine, at + shine, at + shine)
+    ImageDraw.Draw(img).ellipse(shine_box, fill=(255, 255, 255, 215))
+    return img.resize((size, size), Image.LANCZOS)
+
+
 def icon_image(paused: bool = False, color: tuple | None = None) -> Image.Image:
-    """A ring with a dot (the dashboard's ◉ logo); grey while paused; voice states color it
-    (red: listening, amber: thinking, green: speaking)."""
-    color = color or ((139, 147, 167) if paused else (124, 156, 255))
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse((4, 4, 60, 60), outline=color, width=7)
-    d.ellipse((22, 22, 42, 42), fill=color)
-    return img
+    """The tray icon: the iris in red → orange; grey while paused; voice states color it
+    (cyan: listening, amber: thinking, green: speaking)."""
+    if color or paused:
+        color = color or (133, 140, 156)
+        return draw_iris(64, (color, color))
+    return draw_iris(64)
 
 
 def server_running(host: str, port: int) -> bool:
@@ -88,7 +125,7 @@ def server_running(host: str, port: int) -> bool:
 
 
 VOICE_COLORS = {
-    "recording": (248, 113, 113),
+    "recording": (56, 189, 248),
     "thinking": (251, 191, 36),
     "speaking": (74, 222, 128),
 }

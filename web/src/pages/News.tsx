@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ResearchItem, type Watch } from "../api";
 import RichText from "../components/RichText";
+import Icon from "../components/Icon";
 
 const INTERVALS = [
   { hours: 6, label: "every 6 hours" },
@@ -64,7 +65,7 @@ export default function NewsPage({ onRead }: { onRead: () => void }) {
         Follow topics and Vision checks the news for you, keeping only articles you haven't seen yet. Digests are
         written locally and saved in the Library.
       </p>
-      {error && <div className="error">⚠ {error}</div>}
+      {error && <div className="error"><Icon name="alert" /> {error}</div>}
 
       <div className="card add-memory">
         <input value={topic} placeholder="Follow a topic, e.g. “Qt 6 releases” or “AI agents”"
@@ -89,11 +90,11 @@ export default function NewsPage({ onRead }: { onRead: () => void }) {
             </span>
             <button className="btn" disabled={running.includes(w.id)} onClick={async () => { await api.runWatch(w.id); load(); }}>Check now</button>
             <button className="icon-btn" title={w.enabled ? "Pause" : "Resume"} onClick={async () => { await api.patchWatch(w.id, { enabled: !w.enabled }); load(); }}>
-              {w.enabled ? "⏸" : "▶"}
+              <Icon name={w.enabled ? "pause" : "play"} />
             </button>
             <button className="icon-btn" title="Stop following" onClick={async () => {
               if (confirm(`Stop following "${w.topic}"? Past digests stay in the Library.`)) { await api.deleteWatch(w.id); load(); }
-            }}>🗑</button>
+            }}><Icon name="trash" /></button>
           </div>
         ))}
       </div>
@@ -106,7 +107,7 @@ export default function NewsPage({ onRead }: { onRead: () => void }) {
             {!d.read && <span className="badge-dot" title="new" />}
             <b className="grow">{topicOf(d)}</b>
             <span className="muted small">{d.created_at.slice(0, 16)} · {d.sources.length} articles</span>
-            <span>{open[d.id] ? "▾" : "▸"}</span>
+            <Icon name={open[d.id] ? "chevronDown" : "chevronRight"} />
           </div>
           {open[d.id] && (
             <div className="digest-body">
