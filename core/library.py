@@ -135,10 +135,10 @@ class Library(SQLiteStore):
         return self.get_watch(wid)
 
     def get_watch(self, wid: str) -> dict | None:
-        rows = self._all("SELECT * FROM watches WHERE id=?", (wid,))
-        if rows:
-            rows[0]["enabled"] = bool(rows[0]["enabled"])
-        return rows[0] if rows else None
+        w = self._one("SELECT * FROM watches WHERE id=?", (wid,))
+        if w:
+            w["enabled"] = bool(w["enabled"])
+        return w
 
     def list_watches(self) -> list[dict]:
         rows = self._all("SELECT * FROM watches ORDER BY created_at, rowid")

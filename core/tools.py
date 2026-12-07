@@ -87,10 +87,7 @@ def make_tool(
     )
 
 
-def tool(func: Callable | None = None, *, tier: int = 0, dangerous: bool = False):
-    if dangerous:
-        tier = max(tier, 2)
-
+def tool(func: Callable | None = None, *, tier: int = 0):
     def register(f: Callable) -> Callable:
         REGISTRY[f.__name__] = make_tool(f, tier=tier)
         return f

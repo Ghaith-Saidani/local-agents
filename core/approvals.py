@@ -10,12 +10,11 @@ Permission tiers (see docs/VISION.md):
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 
+from .agent import Emit
 from .logger import log_event
 from .memory import MemoryStore
-
-Emit = Callable[[dict], Awaitable[None]]
 
 
 class ApprovalManager:

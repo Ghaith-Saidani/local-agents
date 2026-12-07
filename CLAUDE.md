@@ -3,7 +3,7 @@
 Vision is a personal, local-first AI agent system for one user, built in phases on this PC
 (Windows 11, i7-10750H, 24 GB RAM, **GTX 1650 with 4 GB VRAM** → ~4B models only).
 Roadmap and every decision: `docs/VISION.md`. One report per phase: `docs/reports/`.
-Phases 0–5 are done; next is Phase 6 (self-improvement).
+Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red visuals, an audit.
 
 ## Working rules (from the user)
 
@@ -52,6 +52,8 @@ Phases 0–5 are done; next is Phase 6 (self-improvement).
 | `core/coder.py`, `core/projects.py`, `core/sandbox.py` | Coder: worktrees, edit/test loop, Docker sandbox |
 | `core/scheduler.py`, `core/briefing.py`, `core/operator*.py` | Jobs, daily briefing, PC health, organizer |
 | `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
+| `core/skills.py` | Self-made skills: written, tested in Docker, saved after approval |
+| `core/finetune.py`, `core/evals.py`, `finetune/` | Vision's own model: data review, Kaggle jobs, eval set |
 | `core/mcp_server.py`, `core/mcp_client.py` | MCP: Vision's tools for other apps (`/mcp`, `vision.py mcp`); outside servers (GitHub, shared folder) |
 | `server/app.py`, `server/tray.py` | FastAPI + SSE; tray app (server, voice, notifications) |
 | `web/` | React + Vite + TypeScript dashboard (built into `web/dist`) |

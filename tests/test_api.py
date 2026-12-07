@@ -1,0 +1,92 @@
+"""Smoke tests for the dashboard API (server/app.py), with temporary stores and no models."""
+
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from core.approvals import ApprovalManager
+from core.library import Library
+from core.scheduler import Scheduler
+from server import app as api
+
+
+@pytest.fixture
+def client(store, tmp_path):
+    library, scheduler = Library(tmp_path), Scheduler(tmp_path)
+    saved = dict(api.state)
+    api.state.clear()
+    api.state.update(
+        store=store,
+        library=library,
+        approvals=ApprovalManager(store, timeout=1),
+        vision=SimpleNamespace(scheduler=scheduler),
+    )
+    yield TestClient(api.app)  # no `with`: the real startup (models, MCP) is not run
+    api.state.clear()
+    api.state.update(saved)
+    library.close()
+    scheduler.close()
+
+
+def test_conversations(client, store):
+    cid = store.create_conversation("First chat")["id"]
+    store.add_message(cid, "user", "hello")
+    assert [c["id"] for c in client.get("/api/conversations").json()] == [cid]
+    assert client.get(f"/api/conversations/{cid}/messages").json()[0]["content"] == "hello"
+    r = client.patch(f"/api/conversations/{cid}", json={"title": "Renamed", "allow_cloud": True})
+    assert r.json()["title"] == "Renamed" and r.json()["allow_cloud"] is True
+    assert client.delete(f"/api/conversations/{cid}").json() == {"ok": True}
+    assert client.get(f"/api/conversations/{cid}/messages").status_code == 404
+    assert client.patch("/api/conversations/nope", json={"title": "x"}).status_code == 404
+
+
+def test_memories(client):
+    m = client.post("/api/memories", json={"content": "The user likes tea."}).json()
+    assert m["kind"] == "profile" and m["pinned"] is False
+    # the same fact again is refused as a duplicate
+    assert client.post("/api/memories", json={"content": "The user likes tea."}).status_code == 409
+    assert client.post("/api/memories", json={"kind": "nope", "content": "x"}).status_code == 422
+    r = client.patch(f"/api/memories/{m['id']}", json={"pinned": True, "kind": "lesson"})
+    assert r.json()["pinned"] is True and r.json()["kind"] == "lesson"
+    assert [x["id"] for x in client.get("/api/memories?kind=lesson").json()] == [m["id"]]
+    assert client.get("/api/memories?q=tea").json()[0]["id"] == m["id"]
+    assert client.delete(f"/api/memories/{m['id']}").json() == {"ok": True}
+    assert client.delete(f"/api/memories/{m['id']}").status_code == 404
+    assert client.patch("/api/memories/nope", json={"pinned": True}).status_code == 404
+
+
+def test_approvals_cannot_be_decided_unless_pending(client):
+    assert client.get("/api/approvals").json() == []
+    r = client.post("/api/approvals/unknown", json={"approved": True})
+    assert r.status_code == 409
+
+
+def test_watches_and_library(client):
+    w = client.post("/api/watches", json={"topic": "local AI models"}).json()
+    assert w["topic"] == "local AI models" and w["interval_hours"] > 0
+    r = client.patch(f"/api/watches/{w['id']}", json={"enabled": False})
+    assert r.json()["enabled"] is False
+    listed = client.get("/api/watches").json()
+    assert [x["id"] for x in listed["watches"]] == [w["id"]] and listed["running"] == []
+    assert client.post("/api/watches/nope/run").status_code == 404
+    assert client.delete(f"/api/watches/{w['id']}").json() == {"ok": True}
+    assert client.delete(f"/api/watches/{w['id']}").status_code == 404
+    assert client.get("/api/library").json() == []
+    assert client.get("/api/library/nope").status_code == 404
+
+
+def test_today_jobs_and_pause(client):
+    sched = api.state["vision"].scheduler
+    job = sched.add_job("reminder", "Stretch", {"kind": "daily", "time": "09:00"}, "Stand up")
+    today = client.get("/api/today").json()
+    assert today["briefing"] is None and [j["id"] for j in today["jobs"]] == [job["id"]]
+    r = client.patch(f"/api/jobs/{job['id']}", json={"enabled": False})
+    assert r.json()["enabled"] is False
+    assert client.patch("/api/jobs/nope", json={"enabled": True}).status_code == 404
+    assert client.post("/api/jobs/nope/run").status_code == 404
+    assert client.post("/api/notifications/read").json() == {"ok": True}
+    assert client.post("/api/pause", json={"paused": True}).json() == {"paused": True}
+    assert sched.paused is True and sched.due_jobs() == []
+    assert client.delete(f"/api/jobs/{job['id']}").json() == {"ok": True}
+    assert client.delete(f"/api/jobs/{job['id']}").status_code == 404

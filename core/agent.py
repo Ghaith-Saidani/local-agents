@@ -18,7 +18,8 @@ from .logger import log_event
 from .safety import SafetyError
 from .tools import Tool, get_tools
 
-Emit = Callable[[dict], Awaitable[None]]
+Emit = Callable[[dict], Awaitable[None]]  # reports one live step to the dashboard
+Approve = Callable[[str, dict], Awaitable[bool]]  # (action name, details) -> approved?
 
 
 async def _no_emit(event: dict) -> None:

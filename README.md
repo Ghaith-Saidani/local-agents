@@ -7,7 +7,7 @@ See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
 **Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
 Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅ · Phase 4 (operator + scheduler) ✅ ·
-Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅
+Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅ · Phase 7 (MCP) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
 [Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
@@ -16,7 +16,9 @@ Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅
 [Phase 4: Operator and Scheduler](docs/reports/phase-4-operator.md) ·
 [Phase 5: phone and voice](docs/reports/phase-5-phone-voice.md) ·
 [Phase 6: self-improvement](docs/reports/phase-6-self-improvement.md) ·
-[Visual update: bold red](docs/reports/visuals-bold-red.md)
+[Phase 7: MCP](docs/reports/phase-7-mcp.md) ·
+[Visual update: bold red](docs/reports/visuals-bold-red.md) ·
+[Code audit](docs/reports/audit-2026-12-08.md)
 
 ## Install (Windows)
 Needs **Python 3.12**, **Node.js 20+**, **Git** and **[Ollama](https://ollama.com)**; a GPU
@@ -136,7 +138,7 @@ personal memories are never sent; only lessons are.
 | `fast` | routing, planning, reflection, lessons | local `qwen3:4b-instruct` |
 | `general` | chat and research writing, cloud off | local `qwen3:4b-instruct` |
 | `reason` | chat and research writing, cloud on | Gemini Flash → Groq Llama 70B → OpenRouter free → local |
-| `deep` | hard problems (later phases) | Gemini Pro → Groq Qwen3 32B → local `qwen3:4b` (thinking) |
+| `deep` | hard problems | Gemini Pro → Groq Qwen3 32B → local `qwen3:4b` (thinking) |
 | `code` | the Coder, cloud on (cloud off: `general`) | Groq Qwen3 32B → Gemini Flash → OpenRouter coder → local |
 
 On the GTX 1650: chat steps take about 2–15 s, a quick web answer about 35–90 s,

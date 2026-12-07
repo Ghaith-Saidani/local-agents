@@ -82,3 +82,20 @@ def test_usage_and_approvals(store):
     assert store.list_approvals("pending")[0]["args"] == {"path": "a"}
     store.expire_stale_approvals()
     assert store.list_approvals("expired")[0]["id"] == aid
+
+
+def test_pinned_filter_and_search_order(store):
+    tea = store.add_memory("profile", "The user drinks green tea every morning.", pinned=True)
+    store.add_memory("lesson", "Answer in short sentences.")
+    assert [m["id"] for m in store.list_memories(pinned_only=True)] == [tea["id"]]
+    assert store.list_memories("lesson", pinned_only=True) == []
+    found = store.search_memories("green tea morning", k=2)
+    assert found[0]["id"] == tea["id"] and found[0]["pinned"] is True
+    assert [m["distance"] for m in found] == sorted(m["distance"] for m in found)
+
+
+def test_cli_memory_kinds_match_the_store():
+    import vision
+    from core.memory import KINDS
+
+    assert list(KINDS) == vision.KINDS

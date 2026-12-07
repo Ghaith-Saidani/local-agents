@@ -1,5 +1,5 @@
 """Shared SQLite setup for the stores that live in memory/vision.db
-(library, coding tasks, scheduled jobs, notifications)."""
+(memory, library, coding tasks, scheduled jobs, notifications, skills...)."""
 
 from __future__ import annotations
 
@@ -30,11 +30,12 @@ class SQLiteStore:
 
         base = Path(base_dir) if base_dir else project_path(load_config()["paths"]["memory_dir"])
         base.mkdir(parents=True, exist_ok=True)
+        self.base_dir = base
         self.lock = threading.RLock()
         self.db = sqlite3.connect(base / "vision.db", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=NORMAL")
+        self.db.execute("PRAGMA journal_mode=WAL")  # faster writes, reads never blocked
+        self.db.execute("PRAGMA synchronous=NORMAL")  # safe with WAL, far fewer disk flushes
         if self.SCHEMA:
             self.db.executescript(self.SCHEMA)
 
@@ -44,6 +45,14 @@ class SQLiteStore:
     def _all(self, sql: str, params: tuple = ()) -> list[dict]:
         with self.lock:
             return [dict(r) for r in self.db.execute(sql, params).fetchall()]
+
+    def _one(self, sql: str, params: tuple = ()) -> dict | None:
+        rows = self._all(sql, params)
+        return rows[0] if rows else None
+
+    def _exec(self, sql: str, params: tuple = ()) -> int:
+        """One write statement; returns the rows it changed."""
+        return self._write((sql, params))
 
     def _write(self, *statements: tuple[str, tuple]) -> int:
         """Run statements in one transaction; returns rows changed by the last one."""

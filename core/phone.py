@@ -21,13 +21,12 @@ import threading
 from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv, set_key
+from dotenv import set_key
 
 from .config import PROJECT_ROOT, load_config
 from .logger import log_event
 
-ENV_FILE = PROJECT_ROOT / ".env"
-load_dotenv(ENV_FILE)  # PHONE_URL and NTFY_TOPIC, whichever command imports this first
+ENV_FILE = PROJECT_ROOT / ".env"  # PHONE_URL and NTFY_TOPIC (loaded by core/config.py)
 TAILSCALE_PATHS = [r"C:\Program Files\Tailscale\tailscale.exe"]
 
 
@@ -130,6 +129,14 @@ class PhonePush:
         threading.Thread(target=self._post, args=(body,), daemon=True).start()
 
     # ---------- what Vision pushes ----------
+    def test(self) -> None:
+        """A test push, sent now (the dashboard's "Send a test" button)."""
+        self._post({
+            "topic": ntfy_topic(), "title": "Vision test",
+            "message": "If you can read this on your phone, push notifications work.",
+            "tags": ["white_check_mark"],
+        })  # fmt: skip
+
     def notification(self, note: dict) -> None:
         """Scheduler listener: reminders, briefings, scheduled tasks."""
         message = note["body"] if self.details else "Open Vision to read it."

@@ -26,11 +26,11 @@ import json
 import re
 import shutil
 import subprocess
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import numpy as np
 
+from .agent import Approve, Emit, _no_emit
 from .config import load_config, project_path
 from .db import SQLiteStore, new_id, now_str
 from .logger import log_event
@@ -415,14 +415,6 @@ class SkillStore(SQLiteStore):
 
 
 # ---------- the skill maker ----------
-Emit = Callable[[dict], Awaitable[None]]
-Approve = Callable[[str, dict], Awaitable[bool]]
-
-
-async def _no_emit(event: dict) -> None:
-    return None
-
-
 class Skills:
     def __init__(self, router, memory_store, store: SkillStore | None = None, runner=None):
         self.cfg = load_config()["skills"]

@@ -46,7 +46,7 @@ from core.config import load_config
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-KINDS = ["profile", "episode", "lesson", "skill"]
+KINDS = ["profile", "episode", "lesson", "skill"]  # = core.memory.KINDS (not imported: fast CLI)
 
 
 def _cli_setup():
