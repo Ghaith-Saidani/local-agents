@@ -33,6 +33,10 @@ Phases 0–5 are done; next is Phase 6 (self-improvement).
   (`en_GB-alan`), French → Jessica (`fr_FR-upmc`, speaker 0).
 - ChromaDB is blocked by Windows Application Control here: vectors live in SQLite + NumPy.
   Check that new native packages import before relying on them.
+- **Outside MCP tools** (`core/mcp_client.py`): schemas are compacted, and only read-only
+  tools are given unless the task asks for a change (decided in code): GitHub's tools as
+  given overflowed the 4096-token context. MCP clients use `mode="legacy"` (the SDK's
+  default probe made GitHub's server refuse a "duplicate initialize request").
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
   `.env`, never in `config.yaml` or git.
 
@@ -48,6 +52,7 @@ Phases 0–5 are done; next is Phase 6 (self-improvement).
 | `core/coder.py`, `core/projects.py`, `core/sandbox.py` | Coder: worktrees, edit/test loop, Docker sandbox |
 | `core/scheduler.py`, `core/briefing.py`, `core/operator*.py` | Jobs, daily briefing, PC health, organizer |
 | `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
+| `core/mcp_server.py`, `core/mcp_client.py` | MCP: Vision's tools for other apps (`/mcp`, `vision.py mcp`); outside servers (GitHub, shared folder) |
 | `server/app.py`, `server/tray.py` | FastAPI + SSE; tray app (server, voice, notifications) |
 | `web/` | React + Vite + TypeScript dashboard (built into `web/dist`) |
 | `vision.py`, `healthcheck.py` | CLI; health check |

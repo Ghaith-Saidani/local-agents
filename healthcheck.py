@@ -250,6 +250,52 @@ def finetune_ready():
     return f"Kaggle key {'found' if key else 'missing'} · {name} {model}{in_use}"
 
 
+def mcp_server():
+    """Vision's /mcp: refuses a request without the token, lists its tools with it."""
+    import httpx
+    from mcp.client import Client
+    from mcp.client.streamable_http import streamable_http_client
+    from mcp.shared._httpx_utils import create_mcp_http_client
+
+    from core.mcp_server import server_token
+
+    if not server_token():
+        raise RuntimeError("no VISION_MCP_TOKEN: run `python vision.py mcp setup`")
+    url = f"http://{cfg['server']['host']}:{cfg['server']['port']}/mcp"
+    try:
+        refused = httpx.post(url, timeout=5).status_code
+    except httpx.HTTPError as e:
+        raise RuntimeError("Vision is not running (python vision.py tray)") from e
+    if refused != 401:
+        raise RuntimeError(f"a request without the token got {refused}, not 401")
+
+    async def list_names():
+        http = create_mcp_http_client(headers={"Authorization": f"Bearer {server_token()}"})
+        async with Client(streamable_http_client(url, http_client=http), mode="legacy") as c:
+            return [t.name for t in (await c.list_tools()).tools]
+
+    return f"{len(asyncio.run(list_names()))} tools over HTTP, no token -> 401"
+
+
+def mcp_connectors():
+    """Each outside MCP server starts and lists its tools (Docker, npx)."""
+    from core.mcp_client import Connectors
+
+    async def run():
+        cs = Connectors()
+        out = []
+        try:
+            for c in cs.items.values():
+                await c.connect()
+                free = sum(t["tier"] == 0 for t in c.status()["tools"])
+                out.append(f"{c.name} {len(c.tools)} tools ({free} free)")
+        finally:
+            await cs.close()
+        return " · ".join(out)
+
+    return asyncio.run(run())
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -269,6 +315,8 @@ check("Voice (models, mic, speakers)", voice_ready)
 check("Phone access", phone_access)
 check("Skills sandbox (Docker, no network)", skills_sandbox)
 check("Fine-tuned model", finetune_ready)
+check("MCP server (for other apps)", mcp_server)
+check("MCP connectors (GitHub, shared folder)", mcp_connectors)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

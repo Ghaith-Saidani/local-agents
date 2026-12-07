@@ -27,6 +27,8 @@ python vision.py memory [--kind K]          list memories
 python vision.py remember "fact"            add a memory yourself
 python vision.py forget <id>                delete a memory
 python vision.py skills list|new "..."|run <name> '{json}'|delete <name>   self-made tools
+python vision.py mcp                        MCP server on stdio, for apps like VS Code (a bridge to
+                                            the running Vision); mcp setup | mcp status
 python vision.py finetune <step>           Vision's own model: review, tick/untick <id>, build,
                                             upload, generate, train, status, download, import, eval
 """
@@ -342,6 +344,39 @@ def _finetune(vision, args) -> None:
         compare(args.models or None)
 
 
+def _mcp(args) -> None:
+    from core import mcp_server
+
+    cfg = load_config()["server"]
+    url = f"http://{cfg['host']}:{cfg['port']}/mcp"
+    if args.action == "serve":  # stdout is the MCP channel here: print nothing
+        mcp_server.bridge_main(url)
+    elif args.action == "setup":
+        _token, created = mcp_server.ensure_token()
+        print(
+            ("New token saved" if created else "Token found")
+            + f" in .env ({mcp_server.TOKEN_ENV})."
+        )
+        print(f"VS Code: added the 'vision' server to {mcp_server.vscode_setup()}")
+        print(f"Other apps: stdio command  {sys.executable} vision.py mcp")
+        print(f"            or HTTP  {url}  with header  Authorization: Bearer <the token in .env>")
+        print("Restart Vision (the tray app) so it reads the new token.")
+    else:
+        import httpx
+
+        try:
+            status = httpx.get(url.replace("/mcp", "/api/mcp"), timeout=5).json()
+        except httpx.HTTPError:
+            print("Vision is not running (start it with: python vision.py tray).")
+            return
+        print(f"Server: {status['server']['url']}  token set: {status['server']['token_set']}")
+        for c in status["connectors"]:
+            state = "connected" if c["connected"] else (c["error"] or "starts on first use")
+            print(f"- {c['name']}: {state}")
+            for t in c["tools"]:
+                print(f"    {t['name']}  (tier {t['tier']})")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="vision", description="Vision local agent system")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -405,6 +440,8 @@ def main() -> None:
     sk = sub.add_parser("skills", help="tools Vision wrote itself (list, new, run, delete)")
     sk.add_argument("action", choices=["list", "new", "run", "delete"])
     sk.add_argument("text", nargs="?", default="", help="new: the request · run: name '{\"a\": 1}'")
+    mc = sub.add_parser("mcp", help="MCP: stdio server for other apps, setup, status")
+    mc.add_argument("action", nargs="?", choices=["serve", "setup", "status"], default="serve")
     ft = sub.add_parser("finetune", help="Vision's own model, trained on Kaggle")
     ft.add_argument("action", choices=FINETUNE_ACTIONS)
     ft.add_argument("id", nargs="?", help="item id for tick / untick")
@@ -428,6 +465,9 @@ def main() -> None:
         return
     if args.cmd in ("voice", "say"):
         _voice(args)
+        return
+    if args.cmd == "mcp":
+        _mcp(args)
         return
     if args.cmd == "autostart":
         from server.tray import STARTUP_LINK, set_autostart

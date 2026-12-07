@@ -170,6 +170,37 @@ finetune:                        # Phase 6: Vision's own model, trained free on 
   kaggle_dataset: vision-finetune-data
   kernels: {generate: vision-generate, train: vision-train}
 
+mcp:                             # Phase 7: Model Context Protocol (see core/mcp_server.py, mcp_client.py)
+  # Vision as a server: /mcp on this server + `python vision.py mcp` (stdio bridge) for apps like
+  # VS Code. Needs VISION_MCP_TOKEN in .env (`python vision.py mcp setup`); local apps only.
+  # Vision as a client: the outside MCP servers below. Each is started on first use, and its tools
+  # go to one small specialist. Read-only tools run freely; every other tool asks you (tier 2);
+  # `tiers: {tool: 0..3}` overrides one tool. `words`: a message must contain one of them before
+  # routing may send it to that server (decided in code, like the web and code routes).
+  secret_commands:               # where a secret comes from when it is not in .env
+    GITHUB_TOKEN: [gh, auth, token]              # your gh login; never written to a file
+  servers:
+    github:
+      description: issues, pull requests, commits and repositories on GitHub
+      words: [github, issue, issues, pull request, pull requests, PR, PRs, repo, repos,
+              repository, repositories, commit, commits, ticket, tickets]
+      context:                   # asked once when it starts, kept in memory only
+        tool: get_me
+        hint: "The user's GitHub login is {login}: it is the owner of their repositories."
+      command: docker
+      args: [run, -i, --rm, -e, GITHUB_PERSONAL_ACCESS_TOKEN, ghcr.io/github/github-mcp-server,
+             stdio, "--tools=get_me,list_issues,issue_read,list_pull_requests,pull_request_read,add_issue_comment,issue_write"]
+      env: {GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_TOKEN}"}
+    files:
+      description: files in the shared folder (workspace/shared), where the user drops files for Vision
+      words: [shared folder, shared, dossier partagé, partagé, partagée]
+      hint: "The shared folder is {folder} (it exists): always use full paths inside it."
+      command: npx
+      args: [-y, "@modelcontextprotocol/server-filesystem"]
+      folders: [workspace/shared]  # the ONLY folder it may see (made if missing)
+      tools: [list_directory, read_text_file, search_files,
+              get_file_info, write_file, create_directory]
+
 server:
   host: 127.0.0.1                # local only
   port: 8765

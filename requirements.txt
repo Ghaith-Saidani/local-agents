@@ -4,6 +4,7 @@ numpy==2.5.5
 fastapi==0.165.0
 uvicorn[standard]==0.55.0
 httpx==0.29.0
+mcp==2.3.0                     # Model Context Protocol (Phase 7): server and client
 python-dotenv==1.2.4
 ddgs==9.16.1
 trafilatura==2.4.0

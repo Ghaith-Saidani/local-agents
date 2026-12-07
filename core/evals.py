@@ -32,13 +32,13 @@ DONT_KNOW = (
 
 
 def _prompts():
-    from .orchestrator import PERSONA, ROUTE_PROMPT, ROUTE_SCHEMA
+    from .orchestrator import PERSONA, ROUTE_SCHEMA, route_template
 
     cfg = load_config()
     persona = PERSONA.format(
         user=cfg["user"]["name"], date=time.strftime("%Y-%m-%d"), projects="local-agents"
     )
-    return persona, ROUTE_PROMPT, ROUTE_SCHEMA
+    return persona, route_template(), ROUTE_SCHEMA
 
 
 class Evaluator:

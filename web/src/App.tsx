@@ -3,6 +3,7 @@ import { api, type Health } from "./api";
 import ApprovalsPage from "./pages/Approvals";
 import ChatPage from "./pages/Chat";
 import CodePage from "./pages/Code";
+import ConnectionsPage from "./pages/Connections";
 import LearnPage from "./pages/Learn";
 import LibraryPage from "./pages/Library";
 import MemoryPage from "./pages/Memory";
@@ -10,7 +11,7 @@ import NewsPage from "./pages/News";
 import TodayPage from "./pages/Today";
 import UsagePage from "./pages/Usage";
 
-type Page = "today" | "chat" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage";
+type Page = "today" | "chat" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage" | "connections";
 
 const NAV: { id: Page; label: string; icon: string }[] = [
   { id: "today", label: "Today", icon: "☀" },
@@ -22,6 +23,7 @@ const NAV: { id: Page; label: string; icon: string }[] = [
   { id: "learn", label: "Learn", icon: "🎓" },
   { id: "approvals", label: "Approvals", icon: "🛡️" },
   { id: "usage", label: "Models", icon: "📊" },
+  { id: "connections", label: "Connections", icon: "🔌" },
 ];
 
 export default function App() {
@@ -89,6 +91,7 @@ export default function App() {
         {page === "learn" && <LearnPage cloudReady={cloudCount > 0} />}
         {page === "approvals" && <ApprovalsPage />}
         {page === "usage" && <UsagePage />}
+        {page === "connections" && <ConnectionsPage />}
       </main>
     </div>
   );

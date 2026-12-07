@@ -278,6 +278,8 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  mcp: () => req<McpStatus>("GET", "/api/mcp"),
+  mcpConnect: (name: string) => req<Connector>("POST", `/api/mcp/${name}/connect`),
   usage: () => req<{ models: UsageRow[]; providers: ProviderStatus[] }>("GET", "/api/usage"),
 
   conversations: () => req<Conversation[]>("GET", "/api/conversations"),
@@ -360,6 +362,19 @@ export const api = {
     return r.blob();
   },
 };
+
+export interface Connector {
+  name: string;
+  description: string;
+  connected: boolean;
+  error: string;
+  tools: { name: string; tier: number }[];
+}
+
+export interface McpStatus {
+  server: { url: string; token_set: boolean };
+  connectors: Connector[];
+}
 
 export interface PhoneStatus {
   tailscale: { installed: boolean; online: boolean; url: string; error?: string };

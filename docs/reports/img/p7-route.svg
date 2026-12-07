@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="800" height="300" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">"Which issues are open on my GitHub repo?": who decides what</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="60" width="140" height="150" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="32" y="84" font-size="14" font-weight="600" fill="#111827">1 · Words</text>
+    <text x="32" y="106">code: does the</text><text x="32" y="122">message name one?</text><text x="32" y="138">"github", "issue",</text><text x="32" y="154">"shared folder"…</text><text x="32" y="176">no → routing as before</text><text x="32" y="192">(prompt unchanged)</text>
+
+    <rect x="176" y="60" width="140" height="150" rx="8" fill="#ede9fe" stroke="#c4b5fd"/>
+    <text x="188" y="84" font-size="14" font-weight="600" fill="#111827">2 · Route</text>
+    <text x="188" y="106">the small model picks</text><text x="188" y="122">from a fixed list</text><text x="188" y="138">(JSON schema):</text><text x="188" y="154">none · web · code ·</text><text x="188" y="170">github</text><text x="188" y="192">~7 s</text>
+
+    <rect x="332" y="60" width="140" height="150" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="344" y="84" font-size="14" font-weight="600" fill="#111827">3 · Tools</text>
+    <text x="344" y="106">code: change asked?</text><text x="344" y="122">("open a new issue",</text><text x="344" y="138">"écris", "comment"…)</text><text x="344" y="160">no → 5 read tools</text><text x="344" y="176">yes → + 2 write tools</text><text x="344" y="192">+ your login (code)</text>
+
+    <rect x="488" y="60" width="140" height="150" rx="8" fill="#dbeafe" stroke="#93c5fd"/>
+    <text x="500" y="84" font-size="14" font-weight="600" fill="#111827">4 · Specialist</text>
+    <text x="500" y="106">the "github" agent</text><text x="500" y="122">calls list_issues and</text><text x="500" y="138">list_pull_requests</text><text x="500" y="160">write tool?</text><text x="500" y="176">→ approval card,</text><text x="500" y="192">you decide</text>
+
+    <rect x="644" y="60" width="136" height="150" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="656" y="84" font-size="14" font-weight="600" fill="#111827">5 · Answer</text>
+    <text x="656" y="106">the brain reports</text><text x="656" y="122">what the tools said</text><text x="656" y="144">"No open issues</text><text x="656" y="160">or pull requests"</text><text x="656" y="182">(checked with gh)</text>
+
+    <line x1="160" y1="135" x2="174" y2="135" stroke="#4b5563" marker-end="url(#a)"/>
+    <line x1="316" y1="135" x2="330" y2="135" stroke="#4b5563" marker-end="url(#a)"/>
+    <line x1="472" y1="135" x2="486" y2="135" stroke="#4b5563" marker-end="url(#a)"/>
+    <line x1="628" y1="135" x2="642" y2="135" stroke="#4b5563" marker-end="url(#a)"/>
+  </g>
+  <text x="24" y="246" font-size="12" fill="#6b7280">Purple: decided by the model, with a fixed list of answers. Grey and yellow: decided in code. Same lesson as Phase 1:</text>
+  <text x="24" y="264" font-size="12" fill="#6b7280">the 4B model is good at filling in a choice, bad at picking among many tools on its own.</text>
+</svg>
