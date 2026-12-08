@@ -144,6 +144,8 @@ textarea { resize: vertical; }
 .msg.user .bubble { white-space: pre-wrap; border-bottom-right-radius: 3px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--a1) 26%, #100a0d), color-mix(in srgb, var(--a2) 20%, #100a0d));
   border: 1px solid color-mix(in srgb, var(--a1) 45%, transparent); box-shadow: 0 0 20px -8px var(--glow); }
+.screen-text { margin-top: 6px; }
+.screen-text pre { max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; margin: 4px 0 0; }
 .msg.assistant .bubble { background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 3px;
   min-width: 260px; }
 .bubble.live { border-style: dashed; border-color: color-mix(in srgb, var(--a1) 45%, var(--border)) !important; }

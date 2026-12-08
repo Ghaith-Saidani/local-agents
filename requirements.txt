@@ -19,3 +19,4 @@ sounddevice==0.5.6
 vosk==0.3.45
 piper-tts==1.8.0
 pynput==1.8.2; sys_platform == "win32"  # global hotkey (Windows tray only)
+rapidocr-onnxruntime==1.4.4; sys_platform == "win32"  # screen helper OCR, CPU (Phase 11)

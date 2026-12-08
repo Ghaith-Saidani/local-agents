@@ -12,6 +12,7 @@ import asyncio
 import json
 import mimetypes
 import os
+import time
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
@@ -152,6 +153,15 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1)
     conversation_id: str | None = None
     allow_cloud: bool = False  # only used when creating a conversation
+
+
+class ScreenIn(BaseModel):
+    """A question about text the tray read from the screen (the API never captures)."""
+
+    question: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=20_000)
+    title: str = Field("", max_length=300)
+    app: str = Field("", max_length=100)
 
 
 class ConversationPatch(BaseModel):
@@ -334,6 +344,25 @@ async def chat(body: ChatIn):
 
     return _stream_run(
         lambda emit: state["vision"].handle(cid, body.message, emit),
+        first={"type": "conversation", "id": cid},
+    )
+
+
+def screen_conversation(store: MemoryStore) -> str:
+    """Today's "Screen" conversation: local only (cloud models are never offered)."""
+    title = f"Screen · {time.strftime('%Y-%m-%d')}"
+    found = next((c for c in store.list_conversations() if c["title"] == title), None)
+    return (found or store.create_conversation(title, allow_cloud=False))["id"]
+
+
+@app.post("/api/screen")
+async def screen_ask(body: ScreenIn):
+    """Answer a question about screen text (core/screen.py), locally, in the Screen
+    conversation. The picture itself never reaches this server."""
+    cid = screen_conversation(_store())
+    screen = {"text": body.text, "title": body.title, "app": body.app}
+    return _stream_run(
+        lambda emit: state["vision"].handle(cid, body.question, emit, screen=screen),
         first={"type": "conversation", "id": cid},
     )
 
