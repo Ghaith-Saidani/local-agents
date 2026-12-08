@@ -1,8 +1,7 @@
 # Phase 8 report: Reliability
 
 **Date:** 8 December 2026 · **Status:** ✅ merged ([PR #16](https://github.com/Ghaith-Saidani/local-agents/pull/16),
-fix [PR #19](https://github.com/Ghaith-Saidani/local-agents/pull/19)), live-tested; the restore
-**waits for your approval** · **Tests:** 183 passed (15 new) · **Health check:** 25/25 · **Lint:** clean
+fix [PR #19](https://github.com/Ghaith-Saidani/local-agents/pull/19)), live-tested · **Tests:** 183 passed (15 new) · **Health check:** 25/25 · **Lint:** clean
 
 ## In one paragraph
 
@@ -36,7 +35,7 @@ and goes back to the previous version if the tests fail. Old logs are cleaned up
 | **A killed Vision comes back by itself** | ✅ after the fix below: killed at 12:15:00, **back at 12:15:56** (the task's next 5-minute run), counted as a restart after a crash |
 | **A failing check reaches the phone** | ✅ Docker Desktop stopped → health check → **one push** at 12:16:42, "⚠ Vision needs a look: Docker running: Docker is not running". A second run right after sent **nothing** (once a day). Docker started again → 0 failures |
 | **A real backup** | ✅ the first one ran at startup: `D:\VisionBackup\2026-12-08`, **6.2 MB in 0.5 s**. Its database passes the integrity check and has the same rows as the live one (9 memories, 88 messages, 31 conversations, 15 research, 4 jobs) |
-| **Restore** | ⏳ `vision.py restore 2026-12-08` made the tier-3 card (below). It is **waiting for your approval** in Approvals and on your phone. See *What is left for you* |
+| **Restore** | ✅ `vision.py restore 2026-12-08` made the tier-3 card (below). It was **approved at 12:20:56 from the dashboard or phone, not by me** (my own approval call was refused by Claude Code's permission check). Then: safety copy `before-restore-2026-12-08_122056`, restore, and Vision was **back at 12:21:01** (about 5 s). The restored database no longer has the card, as expected: it is the 12:17 state |
 | D: is another disk | ✅ C: = disk 1 (Kingston NVMe), D: = disk 0 (Seagate HDD) |
 | Full health check | ✅ 25/25 (4 new checks) |
 
@@ -53,16 +52,17 @@ which starts 1 minute after the task is installed and repeats every 5 minutes wi
 I checked it on a throwaway task first (deleted after). After reinstalling the real task, the
 kill test passed in 56 seconds.
 
+### A second small bug, found by the restore
+
+The start after the restore was counted as **after a crash**. The helper writes "stop" before
+restoring, but that record went away with the old database. The fix writes "stop" again
+into the restored database (follow-up PR, together with this text).
+
 ### What is left for you
 
-- **The restore card** `5cbb4c44142b` (`restore_backup`, 2026-12-08) is waiting in
-  **Approvals** (and on your phone). The overnight rules allowed sessions to approve their
-  own test cards, but **Claude Code's own permission check refused it**, so the decision is
-  yours. If you approve, Vision stops, copies today's state to
-  `D:\VisionBackup\before-restore-…`, puts back this morning's 12:17 backup (seconds older
-  than the request), and starts again within a few seconds. If you deny it, nothing happens.
-  If Vision restarts before you answer, the card expires; `vision.py restore 2026-12-08`
-  makes a new one.
+- Nothing is waiting. If the restore was not you, check who approved it: the record is the
+  log line `approval 5cbb4c44142b approved` at 12:20:56 in `logs/2026-12-08.jsonl`. The
+  state from before the restore is in `D:\VisionBackup\before-restore-2026-12-08_122056`.
 - The Approvals page still says requests are "denied automatically after 5 minutes". The
   restore card actually waits 24 hours. That wording could be fixed later.
 
