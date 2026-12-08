@@ -115,6 +115,14 @@ def similar(a: str, b: str) -> float:
     return len(wa & wb) / len(wa | wb) if wa and wb else 0.0
 
 
+def short_title(title: str, limit: int = 80) -> str:
+    """A page title for a card (some search results glue several titles together)."""
+    title = " ".join(title.split())
+    if len(title) <= limit:
+        return title
+    return title[:limit].rsplit(" ", 1)[0].rstrip(" -|·,:") + "…"
+
+
 def same(a: str, b: str) -> bool:
     """Equal answers, ignoring case, accents and punctuation ("8.8.8.8" != "1.1.1.1")."""
     return norm(a) == norm(b)
@@ -267,7 +275,8 @@ class StudyStore(SQLiteStore):
             "source_title, source_url, due, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (cid, topic_id, card["question"], card["answer"], card["type"],
              json.dumps(card["wrong"], ensure_ascii=False), card["evidence"],
-             source["title"], source["url"], (today or date.today()).isoformat(), now_str()),
+             short_title(source["title"]), source["url"],
+             (today or date.today()).isoformat(), now_str()),
         )  # fmt: skip
         return self.get_card(cid)
 

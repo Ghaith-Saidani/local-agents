@@ -3,9 +3,8 @@
 **Goal:** say "quiz me on X": Vision learns the topic from real web sources, makes question
 cards, and brings each card back right before you would forget it.
 
-Status: built and tested offline and on a preview server; **not merged yet** (the overnight
-hard stop came first). The live tests ran on a preview server (real web, real Ollama, its own database); not yet on the
-real Vision (port 8765).
+Status: merged (PR #17) and live-tested on the real Vision (port 8765) after the merge.
+Still to try: a spoken quiz with the microphone.
 
 ![pipeline](img/p12-pipeline.svg)
 
@@ -91,6 +90,30 @@ true until the last answer (the voice keeps listening without "Vision").
 **Briefing:** "Briefing now" on the preview server gave a *Study* section:
 "- 14 cards due (Docker networking) · Say “quiz me” or open the Study page."
 
+### Live on the real Vision (after the merge, port 8765)
+- **Chat:** "quiz me on Docker networking" → "I'm making about 20 question cards…"; the cards
+  were made in the background in about 9 minutes (local model) and a "📚 Study cards ready"
+  notification arrived. Result: **21 cards from 18 passages; 3 dropped by the code checks**
+  (2 questions gave the answer away, 1 duplicate).
+- **Hand check of all 21 cards: none is wrong.** Weaker ones: one repeats a site's claim of
+  "three core networking modes" (bridge, host, overlay: true but incomplete), and four are
+  filler ("Where can Docker containers be run?", "What should you explore beyond Docker
+  Swarm?"). The *Bad card* button is there for those.
+- **5-card quiz, typed through the chat** (the path the voice uses): 5 questions, the
+  multiple-choice one answered "B" → "Right!" (graded in code), "Done: 5 of 5 right. 16 cards
+  due tomorrow." No model call; `listen` stayed true until the last answer.
+- **Found and fixed:** one card's source title was several search-result titles glued
+  together (it came from the search engine). Card titles are now cut to 80 characters
+  (`short_title`).
+- **Briefing now:** the *Study* section lists the due cards:
+
+  ![Study section of the briefing](img/p12-briefing-study.jpg)
+
+![Study page on the real Vision](img/p12-study-live.jpg)
+
 ## Left to do
-- Run the same checks on the real Vision (port 8765) after the merge, and a spoken quiz
-  ("Vision, quiz me") with the microphone.
+- A spoken quiz ("Vision, quiz me") with the microphone: the code path is the one tested above,
+  but the follow-up listening (no wake word between answers) needs a person to speak.
+- Ollama stopped answering near the end of the live tests (the dashboard said "Ollama not
+  running"). The quiz and the briefing's study line don't need it, but chat answers do: check
+  that Ollama is running.

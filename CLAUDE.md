@@ -5,6 +5,7 @@ Vision is a personal, local-first AI agent system for one user, built in phases 
 Roadmap and every decision: `docs/VISION.md`. One report per phase: `docs/reports/`.
 Phases 0–8 are done (through MCP and Reliability); later work so far: phone chat fix, bold red visuals, an audit, full spoken answers.
 Phase 10 (CI + GitHub watcher) is done.
+Phase 12 (study / quiz mode) is done.
 
 ## Working rules (from the user)
 

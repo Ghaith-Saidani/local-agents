@@ -22,6 +22,7 @@ from core.study import (
     grade_words,
     next_review,
     pick_passages,
+    short_title,
     study_request,
 )
 from server import app as api
@@ -412,3 +413,15 @@ def test_study_api(client, study):
     )
     assert client.delete(f"/api/study/topics/{t['id']}").json() == {"ok": True}
     assert client.get("/api/study").json() == {"topics": [], "due": 0}
+
+
+def test_long_source_titles_are_shortened():
+    glued = (
+        "Docker Networking - Basics, Network Types & ExamplesDocker Networking Basics - "
+        "Kev's Robots"
+    )
+    assert (
+        short_title(glued)
+        == "Docker Networking - Basics, Network Types & ExamplesDocker Networking Basics…"
+    )
+    assert short_title("Docker docs") == "Docker docs"
