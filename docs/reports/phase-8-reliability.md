@@ -35,7 +35,7 @@ and goes back to the previous version if the tests fail. Old logs are cleaned up
 |---|---|
 | **A killed Vision comes back by itself** | ✅ after the fix below: killed at 12:15:00, **back at 12:15:56** (the task's next 5-minute run), counted as a restart after a crash |
 | **A failing check reaches the phone** | ✅ Docker Desktop stopped → health check → **one push** at 12:16:42, "⚠ Vision needs a look: Docker running: Docker is not running". A second run right after sent **nothing** (once a day). Docker started again → 0 failures |
-| **A real backup** | ✅ the first one ran at startup: `D:\VisionBackup6-12-08`, **6.2 MB in 0.5 s**. Its database passes the integrity check and has the same rows as the live one (9 memories, 88 messages, 31 conversations, 15 research, 4 jobs) |
+| **A real backup** | ✅ the first one ran at startup: `D:\VisionBackup\2026-12-08`, **6.2 MB in 0.5 s**. Its database passes the integrity check and has the same rows as the live one (9 memories, 88 messages, 31 conversations, 15 research, 4 jobs) |
 | **Restore** | ⏳ `vision.py restore 2026-12-08` made the tier-3 card (below). It is **waiting for your approval** in Approvals and on your phone. See *What is left for you* |
 | D: is another disk | ✅ C: = disk 1 (Kingston NVMe), D: = disk 0 (Seagate HDD) |
 | Full health check | ✅ 25/25 (4 new checks) |
@@ -59,7 +59,7 @@ kill test passed in 56 seconds.
   **Approvals** (and on your phone). The overnight rules allowed sessions to approve their
   own test cards, but **Claude Code's own permission check refused it**, so the decision is
   yours. If you approve, Vision stops, copies today's state to
-  `D:\VisionBackupefore-restore-…`, puts back this morning's 12:17 backup (seconds older
+  `D:\VisionBackup\before-restore-…`, puts back this morning's 12:17 backup (seconds older
   than the request), and starts again within a few seconds. If you deny it, nothing happens.
   If Vision restarts before you answer, the card expires; `vision.py restore 2026-12-08`
   makes a new one.
