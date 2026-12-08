@@ -3,7 +3,8 @@
 Vision is a personal, local-first AI agent system for one user, built in phases on this PC
 (Windows 11, i7-10750H, 24 GB RAM, **GTX 1650 with 4 GB VRAM** → ~4B models only).
 Roadmap and every decision: `docs/VISION.md`. One report per phase: `docs/reports/`.
-Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red visuals, an audit, full spoken answers.
+Phases 0–8 are done (through MCP and Reliability); later work so far: phone chat fix, bold red visuals, an audit, full spoken answers.
+Phase 10 (CI + GitHub watcher) is done.
 
 ## Working rules (from the user)
 
@@ -54,7 +55,9 @@ Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red
 | `core/reliability.py`, `core/health.py` | Phase 8: watchdog task, health checks + alerts, backup/restore, update, logs |
 | `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
 | `core/skills.py` | Self-made skills: written, tested in Docker, saved after approval |
+| `core/recap.py` | Weekly recap: Sunday eval (score trend), recap built in code, suggestion buttons |
 | `core/finetune.py`, `core/evals.py`, `finetune/` | Vision's own model: data review, Kaggle jobs, eval set |
+| `core/watcher.py`, `.github/workflows/ci.yml` | GitHub watcher (gh, every 10 min: failed CI, new issues/PRs, mentions; Fix it / Ignore buttons); CI on GitHub (ruff + pytest) |
 | `core/mcp_server.py`, `core/mcp_client.py` | MCP: Vision's tools for other apps (`/mcp`, `vision.py mcp`); outside servers (GitHub, shared folder) |
 | `core/reviewer.py`, `finetune/review_set/` | PR reviewer: checks in code + Docker, per-file draft, post = tier 3 (comment only); review eval set |
 | `server/app.py`, `server/tray.py` | FastAPI + SSE; tray app (server, voice, notifications) |

@@ -2,7 +2,8 @@
 
 The briefing is assembled in code (fast and predictable) from:
     weather for your cities · new articles on the topics you follow · PC health ·
-    coding tasks waiting for you · what is scheduled today
+    coding tasks waiting for you · GitHub alerts held during quiet hours ·
+    what is scheduled today
 It is saved in the Library (kind "briefing") and announced with a notification.
 """
 
@@ -99,6 +100,7 @@ async def build_briefing(vision: Vision, emit: Emit = _no_emit) -> ResearchResul
         ("News on your topics", news),
         ("PC health", health_text(health)),
         ("Coding", coding_section(vision)),
+        ("GitHub", vision.watcher.briefing_section()),
         ("Today", schedule_section(vision)),
     ]
     day = datetime.now().strftime("%A %d %B")
@@ -139,10 +141,16 @@ def _reliability_job(sched, kind: str) -> None:
 
 
 async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
-    """Run one due job and plan its next run (always, even if it failed)."""
+    """Run one due job and plan its next run (always, even if it failed; a postponed
+    weekly job has already moved its next run)."""
     sched = vision.scheduler
+    postponed = False
     try:
-        if job["kind"] == "briefing":
+        if job["kind"] in ("eval", "recap"):  # weekly (core/recap.py)
+            from .recap import run_weekly_job
+
+            postponed = not await run_weekly_job(vision, job)
+        elif job["kind"] == "briefing":
             result = await build_briefing(vision, emit)
             rid = await asyncio.to_thread(vision.library.save, result)
             sched.notify(result.title, headline(result), link=f"library:{rid}")
@@ -159,4 +167,5 @@ async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
         log_event("job_error", id=job["id"], error=repr(e))
         sched.notify("⚠ " + job["title"], f"This scheduled task failed: {e}")
     finally:
-        await asyncio.to_thread(sched.finish_job, job["id"])
+        if not postponed:
+            await asyncio.to_thread(sched.finish_job, job["id"])

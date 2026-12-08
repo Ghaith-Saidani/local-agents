@@ -2,8 +2,8 @@
 
 Chat replies and research stream as Server-Sent Events so the dashboard can show
 every agent step (model used, tool calls, approvals, searches, pages read) live.
-A background loop runs scheduled jobs (daily briefing, reminders, your tasks) and
-checks topic watches for news digests.
+A background loop runs scheduled jobs (daily briefing, reminders, your tasks), checks
+topic watches for news digests, and watches GitHub (core/watcher.py).
 """
 
 from __future__ import annotations
@@ -37,11 +37,13 @@ from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
 from core.phone import PhonePush, ntfy_topic, phone_url, tailscale_status
 from core.projects import GitError, load_projects
+from core.recap import EVAL_JOB, RECAP_JOB, publish_recap
 from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
 from core.skills import SkillError
 from core.voice import Speaker, Transcriber, speak_parts, speakable
+from core.watcher import ACTIONS
 
 state: dict = {}
 _background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
@@ -81,11 +83,18 @@ async def lifespan(app: FastAPI):
     sched.ensure_daily("health", "Morning health check", rcfg["health_time"])
     state["reliability"] = rel.ReliabilityStore(sched.base_dir)
     state["reliability"].mark_start(pid=os.getpid())
+    for job in (EVAL_JOB, RECAP_JOB):  # Sunday 19:00 eval, 20:00 recap (core/recap.py)
+        sched.ensure_job(*job)
+    # the weekly eval waits while you talk to the tray's voice assistant
+    state["vision"].voice_state = lambda: (
+        app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
+    )
     state["vision"].reviewer.reviews.expire_running()  # cut short by the last restart
     # phone pushes (ntfy) for notifications and approval requests, when a topic is set
     phone = PhonePush()
     state["vision"].scheduler.listeners.append(phone.notification)
     approvals.listeners.append(phone.approval)
+    state["vision"].watcher.listeners.append(phone.github)
     # voice engines: shared with the tray's voice assistant when it runs, else loaded
     # on first use by the dashboard's microphone
     state.update(
@@ -110,6 +119,8 @@ async def lifespan(app: FastAPI):
     state["vision"].reviewer.reviews.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
+    state["vision"].recaps.close()
+    state["vision"].watcher.close()
     state["vision"].skills.store.close()
     state["training"].close()
     library.close()
@@ -240,6 +251,10 @@ class RestoreIn(BaseModel):
 
 class TrainingPatch(BaseModel):
     include: bool
+
+
+class SuggestionIn(BaseModel):
+    action: Literal["keep", "delete", "done", "dismiss"]
 
 
 class WatchPatch(BaseModel):
@@ -693,6 +708,40 @@ async def briefing_now():
     return _stream_run(start)
 
 
+# ---------- weekly recap (core/recap.py) ----------
+@app.post("/api/recap")
+async def recap_now():
+    rid, data = await publish_recap(state["vision"])
+    return {"id": rid, "push": data["push"]}
+
+
+@app.get("/api/recap/{rid}")
+async def recap(rid: str):
+    data = state["vision"].recaps.get_recap(rid)
+    if data is None:
+        raise HTTPException(404, "recap not found")
+    return data
+
+
+DECIDED = {"keep": "kept", "delete": "deleted", "done": "done", "dismiss": "dismissed"}
+
+
+@app.post("/api/recap/suggestions/{key}")
+async def recap_suggestion(key: str, body: SuggestionIn):
+    """Your answer to a suggestion button. Only "delete" changes anything besides the
+    suggestion itself (an unused lesson); a skill goes through the normal skill approval."""
+    recaps = state["vision"].recaps
+    s = recaps.suggestion(key)
+    if s is None:
+        raise HTTPException(404, "suggestion not found")
+    if body.action == "delete":
+        if s["kind"] != "lesson":
+            raise HTTPException(400, "only a lesson can be deleted")
+        _store().delete_memory(s["data"]["memory_id"])
+    recaps.decide(key, DECIDED[body.action])
+    return {"ok": True}
+
+
 @app.get("/api/pc")
 async def pc():
     return await asyncio.to_thread(pc_health)
@@ -889,6 +938,8 @@ async def _scheduler_loop() -> None:
                 for w in await asyncio.to_thread(_library().due_watches):
                     if w["id"] not in _running_watches:
                         await _run_watch(w)
+                if _watcher().due():
+                    _auto_review(await asyncio.to_thread(_watcher().poll))
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
@@ -963,6 +1014,61 @@ async def restore_request(body: RestoreIn):
 
     _spawn(ask())
     return {"ok": True, "message": f"Waiting for your approval (up to {hours} h)."}
+
+
+# ---------- GitHub watcher ----------
+def _watcher():
+    return state["vision"].watcher
+
+
+@app.get("/api/github")
+async def github_status():
+    return {**_watcher().status(), "alerts": _watcher().recent()}
+
+
+@app.post("/api/github/check")
+async def github_check():
+    new = await asyncio.to_thread(_watcher().poll)
+    return {"new": len(new), **_watcher().status()}
+
+
+# Pressing a button (dashboard, or the phone push through Tailscale) IS the user's request;
+# what each button may do is checked in code (core/watcher.py, ACTIONS).
+@app.post("/api/github/alerts/{aid}/{name}")
+async def github_action(aid: str, name: str):
+    try:
+        alert = _watcher().claim(aid, name)
+    except KeyError as e:
+        raise HTTPException(404, "alert not found") from e
+    except PermissionError as e:
+        raise HTTPException(409, str(e)) from e
+    action = ACTIONS[name]
+    if action.coder:  # long: runs in the background, after any other coding task
+        _spawn(_github_action(action, alert))
+    else:
+        await action.run(_watcher(), alert, state["vision"])
+    return {"ok": True, "status": _watcher().get(aid)["status"]}
+
+
+def _auto_review(new: list[dict]) -> None:
+    """`reviewer.auto` (off by default): new PR alerts get a draft review by themselves
+    (a draft only: posting still waits for your approval)."""
+    if not load_config().get("reviewer", {}).get("auto"):
+        return
+    for alert in new:
+        try:
+            alert = _watcher().claim(alert["id"], "review")
+        except (KeyError, PermissionError):
+            continue  # not a PR, or already handled
+        _spawn(_github_action(ACTIONS["review"], alert))
+
+
+async def _github_action(action, alert: dict) -> None:
+    try:
+        async with _code_lock:
+            await action.run(_watcher(), alert, state["vision"])
+    except Exception as e:
+        log_event("github_action_error", id=alert["id"], error=repr(e))
 
 
 # ---------- MCP ----------

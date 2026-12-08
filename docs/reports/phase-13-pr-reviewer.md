@@ -1,8 +1,8 @@
 # Phase 13 report: PR reviewer
 
-**Date:** 8 December 2026 · **Status:** 🟡 built and tested from the worktree; waiting for
-Phase 10 to merge (the "Review it" button), then the live test on the real Vision ·
-**Tests:** 202 passed (19 new) · **Lint:** clean · **Review eval:** 5/5 planted bugs found
+**Date:** 8 December 2026 · **Status:** 🟡 built, tested from the worktree, "Review it" added
+to the Phase 10 watcher; live test on the real Vision after the merge ·
+**Tests:** 237 passed (22 new) · **Lint:** clean · **Review eval:** 5/5 planted bugs found
 by the local model, no remarks on clean files
 
 ## In one paragraph
@@ -42,6 +42,7 @@ merges a PR.
 | `core/reviewer.py` (new) | Reads the PR with `gh`, parses the diff, makes the checklist in code, runs the sandbox checks, reviews file by file, filters remarks in code, stores drafts, posts after approval, runs the eval |
 | `core/projects.py` | `CodeWorkspace.for_pull`: a worktree on the PR's head (`pull/N/head`, so forks work too), without a branch of its own, removed right after the checks |
 | `core/sandbox.py` | `run_docker(..., image_dir=)`: the Docker image is built from **the project's own** `requirements.txt`, never the PR's (a stranger can't make the build install packages) |
+| `core/watcher.py` (Phase 10) | **Review it** button on new PR alerts (phone push and Today card): drafts the review in the background, then the alert says "Draft ready on the Reviews page: N remark(s)…" and a push tells you. Never posts. `reviewer.auto: true` (off) does the same by itself for each new PR alert |
 | `core/orchestrator.py` | "review PR 12" / "relis la PR #7 de owner/repo" is recognised by a regex **in code**, before any routing model |
 | `server/app.py` | `/api/reviews` (start with live steps, list, read, edit, post, discard) |
 | `web/` | New **Reviews** page, live review steps, approval cards show the review body open and wrap long lines |
@@ -116,6 +117,10 @@ are in `docs/reports/data/p13-eval-run1.txt` and `-run2.txt`.
 - API: Post creates a pending card and returns at once. A second click gets 409. Nothing is
   posted.
 - The eval set: every planted bug is on an added line, and the scoring is checked.
+- Watcher (`tests/test_watcher.py`): **Review it** appears only on PR alerts (next to Ignore). A
+  double tap starts nothing twice. It drafts, notifies, and asks no approval. A failed review
+  can be retried. `reviewer.auto` is off by default; when on, new PR alerts are claimed and
+  reviewed by themselves.
 
 ## Checked from the worktree (preview server on port 8793, real Ollama, Docker and GitHub)
 

@@ -42,12 +42,14 @@ from .mcp_client import ConnectorError, Connectors
 from .operator import Organizer
 from .operator_tools import make_operator_tools
 from .projects import load_projects
+from .recap import RecapStore
 from .research import Researcher, ResearchResult
 from .reviewer import Reviewer, Reviews, for_chat, parse_request
 from .router import NoModelAvailable, Router
 from .scheduler import Scheduler
 from .skills import MAKE_SKILL, SkillError, Skills, result_text
 from .tools import Tool, make_tool
+from .watcher import Watcher
 
 PERSONA = """You are Vision, the personal AI assistant of {user}, running locally on their PC.
 Today is {date}.
@@ -239,6 +241,9 @@ class Vision:
         self.reviewer = reviewer or Reviewer(self.router, Reviews(store.base_dir))
         self.scheduler = scheduler or Scheduler(store.base_dir)
         self.organizer = Organizer(store.base_dir)
+        self.recaps = RecapStore(store.base_dir)  # eval trend, weekly recaps (core/recap.py)
+        self.voice_state = lambda: "off"  # set by the server when the tray's voice runs
+        self.watcher = Watcher(store.base_dir)  # GitHub alerts (polled by the server)
         self.operator_tools = make_operator_tools(self)
         self.skills = skills or Skills(self.router, store)
         self.connectors = connectors if connectors is not None else Connectors()
