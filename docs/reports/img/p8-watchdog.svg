@@ -31,6 +31,6 @@
 
     <path d="M500,276 C300,276 110,276 100,196" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
     <text x="150" y="268" fill="#dc2626">the next 5-minute run starts it again</text>
-    <text x="150" y="300" fill="#16a34a" font-weight="600">Live test: killed at 12:06, back in under 5 minutes</text>
+    <text x="150" y="300" fill="#16a34a" font-weight="600">Live test: killed at 12:15:00, back at 12:15:56</text>
   </g>
 </svg>

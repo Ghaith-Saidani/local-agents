@@ -1,7 +1,8 @@
 # Phase 8 report: Reliability
 
-**Date:** 8 December 2026 · **Status:** ✅ merged ([PR #16](https://github.com/Ghaith-Saidani/local-agents/pull/16)),
-live-tested · **Tests:** 183 passed (15 new) · **Lint:** clean
+**Date:** 8 December 2026 · **Status:** ✅ merged ([PR #16](https://github.com/Ghaith-Saidani/local-agents/pull/16),
+fix [PR #19](https://github.com/Ghaith-Saidani/local-agents/pull/19)), live-tested; the restore
+**waits for your approval** · **Tests:** 183 passed (15 new) · **Health check:** 25/25 · **Lint:** clean
 
 ## In one paragraph
 
@@ -30,7 +31,42 @@ and goes back to the previous version if the tests fail. Old logs are cleaned up
 
 ### Goals and results
 
-LIVE_RESULTS
+| Goal | Result |
+|---|---|
+| **A killed Vision comes back by itself** | ✅ after the fix below: killed at 12:15:00, **back at 12:15:56** (the task's next 5-minute run), counted as a restart after a crash |
+| **A failing check reaches the phone** | ✅ Docker Desktop stopped → health check → **one push** at 12:16:42, "⚠ Vision needs a look: Docker running: Docker is not running". A second run right after sent **nothing** (once a day). Docker started again → 0 failures |
+| **A real backup** | ✅ the first one ran at startup: `D:\VisionBackup6-12-08`, **6.2 MB in 0.5 s**. Its database passes the integrity check and has the same rows as the live one (9 memories, 88 messages, 31 conversations, 15 research, 4 jobs) |
+| **Restore** | ⏳ `vision.py restore 2026-12-08` made the tier-3 card (below). It is **waiting for your approval** in Approvals and on your phone. See *What is left for you* |
+| D: is another disk | ✅ C: = disk 1 (Kingston NVMe), D: = disk 0 (Seagate HDD) |
+| Full health check | ✅ 25/25 (4 new checks) |
+
+![A failing check, as a notification](img/p8-alert.jpg)
+
+### A bug found by the live test, and the fix
+
+The first kill test **failed**: Vision did not come back within 8 minutes. The task showed
+**no next run time**. A logon trigger's "repeat every 5 minutes" only starts **at the next
+logon**, and I had created the task after you were already logged in. So until your next
+login, the watchdog would never have run. The fix
+([PR #19](https://github.com/Ghaith-Saidani/local-agents/pull/19)) adds a second trigger,
+which starts 1 minute after the task is installed and repeats every 5 minutes with no end.
+I checked it on a throwaway task first (deleted after). After reinstalling the real task, the
+kill test passed in 56 seconds.
+
+### What is left for you
+
+- **The restore card** `5cbb4c44142b` (`restore_backup`, 2026-12-08) is waiting in
+  **Approvals** (and on your phone). The overnight rules allowed sessions to approve their
+  own test cards, but **Claude Code's own permission check refused it**, so the decision is
+  yours. If you approve, Vision stops, copies today's state to
+  `D:\VisionBackupefore-restore-…`, puts back this morning's 12:17 backup (seconds older
+  than the request), and starts again within a few seconds. If you deny it, nothing happens.
+  If Vision restarts before you answer, the card expires; `vision.py restore 2026-12-08`
+  makes a new one.
+- The Approvals page still says requests are "denied automatically after 5 minutes". The
+  restore card actually waits 24 hours. That wording could be fixed later.
+
+![The restore card in Approvals](img/p8-restore-card.jpg)
 
 ---
 
