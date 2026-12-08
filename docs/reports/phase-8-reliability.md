@@ -62,7 +62,7 @@ into the restored database (follow-up PR, together with this text).
 
 - Nothing is waiting. If the restore was not you, check who approved it: the record is the
   log line `approval 5cbb4c44142b approved` at 12:20:56 in `logs/2026-12-08.jsonl`. The
-  state from before the restore is in `D:\VisionBackupefore-restore-2026-12-08_122056`.
+  state from before the restore is in `D:\VisionBackup\before-restore-2026-12-08_122056`.
 - The Approvals page still says requests are "denied automatically after 5 minutes". The
   restore card actually waits 24 hours. That wording could be fixed later.
 
