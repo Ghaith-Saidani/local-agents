@@ -198,7 +198,7 @@ async def fix(watcher: Watcher, alert: dict, vision: Vision) -> None:
         watcher.update(aid, status="fix_failed", note=note)
         vision.scheduler.notify("GitHub · Fix it failed", f"{alert['title']}\n{note}")
         return
-    watcher.update(aid, status="fix_ready", note="Tests pass. Waiting for your approval.")
+    watcher.update(aid, status="fix_ready", note=f"branch {record['branch']}")
     details = {
         "task_id": record["id"],
         "branch": record["branch"],
