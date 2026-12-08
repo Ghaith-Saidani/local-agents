@@ -573,6 +573,9 @@ def run_restore(date: str, approval: str | None, say=print) -> dict:
     try:
         info = restore_backup(date)  # no connection to vision.db may stay open here
         with closing(ReliabilityStore()) as store:
+            # the stop recorded above went with the old database: record it again, so the
+            # next start does not count as a crash
+            store.record("stop", reason="restore")
             store.record("restore", date=date, safety=info["safety"], approval=approval)
         say(f"Restored {date} ({', '.join(info['restored'])}). Before: {info['safety']}")
         return info
