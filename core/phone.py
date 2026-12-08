@@ -4,8 +4,9 @@
    `tailscale serve` publishes the dashboard at https://<your-pc>.<tailnet>.ts.net, which
    only your own devices can open. The server itself still listens on 127.0.0.1 only.
 2. ntfy sends push notifications to the ntfy app on your phone: reminders, briefings, and
-   approval requests with Approve / Deny buttons. The buttons call this PC through
-   Tailscale, so the ntfy server can deliver a request but can never approve one.
+   approval requests with Approve / Deny buttons, GitHub alerts with Fix it / Ignore. The
+   buttons call this PC through Tailscale, so the ntfy server can deliver a request but can
+   never approve one.
    The topic name is a long random secret (in .env); anyone who knows it could read the
    pushes, which is why approval pushes never include the action's details.
 """
@@ -166,4 +167,29 @@ class PhonePush:
                 {**action, "label": "Approve", "body": '{"approved": true}'},
                 {**action, "label": "Deny", "body": '{"approved": false}'},
             ],
+        )
+
+    def github(self, alert: dict) -> None:
+        """A GitHub alert (core/watcher.py) with its buttons (Fix it, Ignore...): like the
+        approval buttons, they call this PC through Tailscale."""
+        message = "Open Vision to read it."
+        if self.details:
+            message = f"{alert['title']}\n{alert['repo']}"
+        extra: dict = {}
+        if self.url:
+            extra["click"] = f"{self.url}/"
+            extra["actions"] = [
+                {"action": "http", "method": "POST", "label": a["label"], "clear": True,
+                 "url": f"{self.url}/api/github/alerts/{alert['id']}/{a['name']}"}
+                for a in alert["actions"][:3]  # ntfy shows at most 3 buttons
+            ]  # fmt: skip
+        if self.details and alert.get("url"):
+            extra["click"] = alert["url"]
+        failed = alert["kind"] == "ci_failed"
+        self.send(
+            f"GitHub · {alert['headline']}",
+            message,
+            priority=4 if failed else 3,
+            tags=["x" if failed else "octopus"],
+            **extra,
         )

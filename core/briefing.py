@@ -2,7 +2,8 @@
 
 The briefing is assembled in code (fast and predictable) from:
     weather for your cities · new articles on the topics you follow · PC health ·
-    coding tasks waiting for you · what is scheduled today
+    coding tasks waiting for you · GitHub alerts held during quiet hours ·
+    what is scheduled today
 It is saved in the Library (kind "briefing") and announced with a notification.
 """
 
@@ -99,6 +100,7 @@ async def build_briefing(vision: Vision, emit: Emit = _no_emit) -> ResearchResul
         ("News on your topics", news),
         ("PC health", health_text(health)),
         ("Coding", coding_section(vision)),
+        ("GitHub", vision.watcher.briefing_section()),
         ("Today", schedule_section(vision)),
     ]
     day = datetime.now().strftime("%A %d %B")

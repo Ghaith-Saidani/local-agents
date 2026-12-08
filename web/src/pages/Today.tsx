@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, streamBriefing, type ChatEvent, type PcHealth, type PhoneStatus, type Reliability, type Today } from "../api";
+import { api, streamBriefing, type ChatEvent, type GitHubStatus, type PcHealth, type PhoneStatus, type Reliability, type Today } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
 import Icon, { type IconName } from "../components/Icon";
@@ -123,6 +123,8 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
 
           <ReliabilityCard />
 
+          <GitHubCard />
+
           <PhoneCard />
 
           <div className="card">
@@ -232,6 +234,92 @@ function ReliabilityCard() {
           {note && <div className="muted small">{note}</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+const ALERT_ICON: Record<string, IconName> = { ci_failed: "alert", issue: "flag", pr: "merge", notification: "bell" };
+const ALERT_STATUS: Record<string, string> = {
+  held: "arrived during quiet hours",
+  fixing: "the Coder is fixing it…",
+  fix_ready: "tests pass: waiting for your approval (Approvals tab)",
+  fixed: "pull request opened",
+  fix_failed: "fix failed",
+  not_pushed: "fix not pushed",
+};
+
+/** GitHub alerts (core/watcher.py): failed CI runs, new issues and PRs, mentions. */
+function GitHubCard() {
+  const [gh, setGh] = useState<GitHubStatus | null>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => api.github().then(setGh).catch((e) => setError(String(e))), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const run = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    setError("");
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="row">
+        <h3 className="grow">GitHub</h3>
+        <button className="icon-btn" title="Check now" disabled={!!busy} onClick={() => run("check", api.githubCheck)}>
+          <Icon name="refresh" />
+        </button>
+      </div>
+      {gh && (
+        <div className="muted small">
+          {!gh.enabled
+            ? "Watcher off (watch.github.enabled in config.yaml)."
+            : `${gh.repos.join(", ")} · every ${gh.every_minutes} min`
+              + (gh.quiet_hours ? ` · quiet ${gh.quiet_hours} (held for the briefing)` : "")
+              + (gh.last_ok ? ` · checked ${gh.last_ok.slice(11, 16)}` : "")}
+        </div>
+      )}
+      {(error || gh?.error) && <div className="error"><Icon name="alert" /> {error || gh?.error}</div>}
+      {gh?.alerts.length === 0 && <p className="muted">Nothing new.</p>}
+      {gh?.alerts.map((a) => (
+        <div key={a.id} className="notice">
+          <div className="row">
+            <span className="accent"><Icon name={ALERT_ICON[a.kind] ?? "bell"} /></span>
+            <b className="grow ellipsis" title={a.title}>{a.headline}</b>
+            <span className="muted small">{a.created_at.slice(5, 16)}</span>
+          </div>
+          <div className="small">
+            {a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.title}</a> : a.title}
+            <span className="muted"> · {a.repo}{a.author ? ` · ${a.author}` : ""}</span>
+          </div>
+          {a.kind === "ci_failed" && !a.own && (
+            <div className="muted small">Not your branch: report only (its log is never given to the Coder).</div>
+          )}
+          {(ALERT_STATUS[a.status] || a.note) && (
+            <div className="muted small">{ALERT_STATUS[a.status]}{a.note ? ` · ${a.note}` : ""}</div>
+          )}
+          {a.actions.length > 0 && (
+            <div className="row">
+              {a.actions.map((x) => (
+                <button key={x.name} className={`btn ${x.name === "fix" ? "primary" : ""}`} disabled={!!busy}
+                  onClick={() => run(a.id + x.name, () => api.githubAction(a.id, x.name))}>
+                  {busy === a.id + x.name ? "…" : x.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

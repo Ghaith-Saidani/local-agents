@@ -378,6 +378,20 @@ def mcp_connectors():
     return asyncio.run(run())
 
 
+def github_watcher():
+    import tempfile
+
+    from .watcher import Watcher
+
+    with tempfile.TemporaryDirectory() as tmp:  # a real check, in a throwaway database
+        w = Watcher(tmp)
+        w.poll()
+        w.close()
+    if w.last_error:
+        raise RuntimeError(w.last_error)
+    return f"gh as {w.login} · watching {', '.join(w.repo_names)}"
+
+
 # name, function, quick (run by Vision on its own)
 CHECKS: list[tuple[str, Callable[[], str], bool]] = [
     ("Unit tests", unit_tests, False),
@@ -405,6 +419,7 @@ CHECKS: list[tuple[str, Callable[[], str], bool]] = [
     ("Fine-tuned model", finetune_ready, False),
     ("MCP server (for other apps)", mcp_server, False),
     ("MCP connectors (GitHub, shared folder)", mcp_connectors, False),
+    ("GitHub watcher (CI, issues, PRs)", github_watcher, False),
 ]
 
 

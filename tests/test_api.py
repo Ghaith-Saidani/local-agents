@@ -106,3 +106,25 @@ def test_speak_returns_the_whole_answer_part_by_part(client):
     assert said == [("Il fait beau à Tunis aujourd'hui.", "fr"),
                     ("Demain, il va pleuvoir toute la journée.", "fr")]  # fmt: skip
     assert client.post("/api/voice/speak", json={"text": text, "part": 2}).status_code == 404
+
+
+def test_github_alerts_and_buttons(client, tmp_path, monkeypatch):
+    from core import watcher
+
+    monkeypatch.setattr(watcher, "load_projects", lambda: {"local-agents": object()})
+    w = watcher.Watcher(tmp_path, gh=lambda args: (1, "offline"))
+    api.state["vision"].watcher = w
+    base = {"repo": "me/local-agents", "headline": "CI failed on x", "title": "CI", "at": "t"}
+    w._add({**base, "key": "run:1", "kind": "ci_failed", "own": False}, "new")
+    w._add({**base, "key": "issue:7", "kind": "issue", "own": False}, "new")
+    stranger, issue = w.get_by_key("run:1"), w.get_by_key("issue:7")
+    status = client.get("/api/github").json()
+    assert len(status["alerts"]) == 2 and status["quiet_hours"] == w.quiet
+    # a stranger's failure: the Fix it button is refused in code
+    assert client.post(f"/api/github/alerts/{stranger['id']}/fix").status_code == 409
+    assert client.post(f"/api/github/alerts/{issue['id']}/nope").status_code == 409
+    assert client.post("/api/github/alerts/unknown/ignore").status_code == 404
+    r = client.post(f"/api/github/alerts/{issue['id']}/ignore")
+    assert r.json() == {"ok": True, "status": "ignored"}
+    assert client.post("/api/github/check").json()["error"]  # gh failing is reported, not raised
+    w.close()

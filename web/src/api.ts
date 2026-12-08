@@ -392,6 +392,9 @@ export const api = {
   voice: () => req<{ state: string; hotkey?: string; wake_word?: boolean; models: boolean }>("GET", "/api/voice"),
   phone: () => req<PhoneStatus>("GET", "/api/phone"),
   phoneTest: () => req("POST", "/api/phone/test"),
+  github: () => req<GitHubStatus>("GET", "/api/github"),
+  githubCheck: () => req<GitHubStatus & { new: number }>("POST", "/api/github/check"),
+  githubAction: (id: string, name: string) => req<{ ok: boolean; status: string }>("POST", `/api/github/alerts/${id}/${name}`),
   transcribe: async (audio: Blob) => {
     const r = await fetch("/api/voice/transcribe", { method: "POST", body: audio });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `error ${r.status}`);
@@ -420,6 +423,35 @@ export interface Connector {
 export interface McpStatus {
   server: { url: string; token_set: boolean };
   connectors: Connector[];
+}
+
+/** A GitHub alert (core/watcher.py) and the buttons it offers. */
+export interface GitHubAlert {
+  id: string;
+  kind: "ci_failed" | "issue" | "pr" | "notification";
+  repo: string;
+  headline: string;
+  title: string;
+  url: string;
+  branch: string;
+  author: string;
+  own: boolean;
+  status: string;
+  note: string;
+  task_id: string;
+  created_at: string;
+  actions: { name: string; label: string }[];
+}
+
+export interface GitHubStatus {
+  enabled: boolean;
+  login: string;
+  repos: string[];
+  every_minutes: number;
+  quiet_hours: string;
+  last_ok: string;
+  error: string;
+  alerts: GitHubAlert[];
 }
 
 export interface PhoneStatus {
