@@ -388,3 +388,5 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .checklist li { padding: 3px 0; }
 .remark { padding: 8px 10px; margin: 6px 0; }
 .remark textarea { width: 100%; margin-top: 6px; }
+.library-view textarea { width: 100%; box-sizing: border-box; }
+.approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }

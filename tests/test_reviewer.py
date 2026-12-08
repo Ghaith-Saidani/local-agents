@@ -461,3 +461,18 @@ def test_eval_set_bugs_sit_on_added_lines_and_scoring():
     style = {"path": "a.py", "line": 10, "kind": "style", "comment": "z"}
     assert score(bug, [near, far, style]) == (True, [far])
     assert score(bug, [style]) == (False, [])
+
+
+def test_a_sandbox_failure_is_a_check_not_a_failed_review(reviews, monkeypatch):
+    async def broken(*a):
+        raise RuntimeError("Docker image build failed: daemon not running")
+
+    router = FakeRouter([remarks((4, "bug", "Divides by len - 1 instead of len."))])
+    reviewer = make(router, reviews)
+    monkeypatch.setattr(reviewer, "sandbox_checks", broken)
+    r = asyncio.run(reviewer.review("o/r", 6))
+    assert r["status"] == "draft" and len(r["comments"]) == 1
+    assert r["checks"][-1] == {
+        "name": "Tests pass", "ok": False,
+        "detail": "not run: Docker image build failed: daemon not running",
+    }  # fmt: skip

@@ -506,7 +506,11 @@ class Reviewer:
         files = parse_diff(await asyncio.to_thread(self.github.diff, repo, number))
         checks = diff_checks(files, self.max_lines)
         await step("checks", ", ".join(f"{c['name']} {'ok' if c['ok'] else 'NO'}" for c in checks))
-        checks += await self.sandbox_checks(repo, number, step)
+        try:
+            checks += await self.sandbox_checks(repo, number, step)
+        except Exception as e:  # Docker or git trouble: the checklist says so, the review goes on
+            log_event("review_sandbox_error", id=rid, error=str(e))
+            checks.append(check("Tests pass", False, f"not run: {str(e)[:200]}"))
         await asyncio.to_thread(self.reviews.update, rid, checks=checks)
 
         cloud = await self.cloud_ok(repo)
