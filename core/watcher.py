@@ -258,6 +258,12 @@ class Watcher(SQLiteStore):
         self.last_poll = 0.0  # time.time() of the last check
         self.last_ok = ""
         self.last_error = ""
+        # a fix (or its approval card) never survives a restart: offer Fix it again
+        self._exec(
+            "UPDATE github_alerts SET status='not_pushed', note=? "
+            "WHERE status IN ('fixing', 'fix_ready')",
+            ("Vision restarted before the fix finished: press Fix it again.",),
+        )
 
     # ---------- gh ----------
     def api(self, path: str):

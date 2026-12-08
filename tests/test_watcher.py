@@ -255,6 +255,17 @@ def test_a_failed_fix_asks_nothing_and_tells_you(make):
     assert vision.notes == ["GitHub · Fix it failed"] and done["task_id"] == "t1"
 
 
+def test_a_fix_cut_by_a_restart_can_be_started_again(make, tmp_path):
+    w = make(FakeGh(runs=[run(1)]))
+    alert = w.poll(DAY)[0]
+    w.claim(alert["id"], "fix")  # Vision stops while the Coder works (or the card waits)
+    restarted = Watcher(tmp_path, gh=FakeGh())
+    again = restarted.get(alert["id"])
+    restarted.close()
+    assert again["status"] == "not_pushed" and "restarted" in again["note"]
+    assert [a["name"] for a in again["actions"]] == ["fix", "ignore"]
+
+
 def test_ignore_hides_the_alert(make):
     w = make(FakeGh(issues=[issue(7)]))
     press(w, w.poll(DAY)[0], "ignore", FakeVision())
