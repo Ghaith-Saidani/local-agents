@@ -172,6 +172,7 @@ T = {
         "models": "Model calls: {local} on this PC, {cloud} in the cloud ({pct}% local)",
         "lessons": "New lessons: {n}", "skills": "New skills: {n}",
         "memories": "New memories: {n}",
+        "study": "Study: {reviews} cards reviewed ({yes} right, {almost} almost, {no} missed)",
         "eval": "Eval: {score}/{total} on {date}{delta}",
         "no_eval": "Eval: no run yet (it runs on Sundays at 19:00)",
         "old_eval": "Eval: no run this week (last: {score}/{total} on {date})",
@@ -202,6 +203,8 @@ T = {
         "models": "Appels de modèle : {local} sur ce PC, {cloud} dans le cloud ({pct} % local)",
         "lessons": "Nouvelles leçons : {n}", "skills": "Nouveaux outils : {n}",
         "memories": "Nouveaux souvenirs : {n}",
+        "study": "Révisions : {reviews} cartes revues ({yes} justes, {almost} presque, "
+        "{no} ratées)",
         "eval": "Évaluation : {score}/{total} le {date}{delta}",
         "no_eval": "Évaluation : pas encore lancée (le dimanche à 19 h)",
         "old_eval": "Évaluation : pas cette semaine (dernière : {score}/{total} le {date})",
@@ -457,6 +460,9 @@ async def build_recap(vision: Vision, now: datetime | None = None,
         t["memories"].format(n=sum(v for k, v in counts["memories"].items()
                                    if k in ("profile", "episode"))),
     ]  # fmt: skip
+    study = await asyncio.to_thread(vision.study.review_stats, since)  # Phase 12
+    if study["reviews"]:
+        learning.append(t["study"].format(**study))
     quality = [eval_line, t["ratings"].format(up=counts["thumbs_up"], down=counts["thumbs_down"])]
 
     # suggestions: rules in code; requests over 30 days, compared by meaning

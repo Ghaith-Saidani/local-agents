@@ -157,6 +157,7 @@ def ask_vision(url: str, conversation: dict) -> Callable[[str], str]:
                     conversation["id"] = ev["id"]
                 elif ev["type"] == "answer":
                     answer = ev["content"]
+                    conversation["listen"] = bool(ev.get("listen"))  # a quiz waits for a reply
                 elif ev["type"] == "error":
                     answer = ev["message"]
         return answer
@@ -183,7 +184,14 @@ def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
         if kind == "answer":  # the full answer stays readable after it was spoken
             icon.notify(data["answer"][:250] or "(no answer)", data["question"][:60])
 
-    voice = VoiceAssistant(ask_vision(url, {}), on_event, transcriber, speaker)
+    conversation: dict = {}
+    voice = VoiceAssistant(
+        ask_vision(url, conversation),
+        on_event,
+        transcriber,
+        speaker,
+        keep_listening=lambda: bool(conversation.get("listen")),
+    )
     app.state.voice = voice
     try:
         voice.start()

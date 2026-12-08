@@ -17,6 +17,9 @@ pushing and opening pull requests always need the user's approval.
 
 Connectors (Phase 7): outside MCP servers (GitHub, the shared folder) are offered to the
 router only when the message names them (core/mcp_client.py); each runs as a specialist.
+
+Study (Phase 12): "quiz me on X" and a running quiz are handled in code before anything else
+(core/study.py): no model call for grading, nothing saved as a memory.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from .research import Researcher, ResearchResult
 from .router import NoModelAvailable, Router
 from .scheduler import Scheduler
 from .skills import MAKE_SKILL, SkillError, Skills, result_text
+from .study import CardMaker, Quiz, StudyStore, study_turn
 from .tools import Tool, make_tool
 from .watcher import Watcher
 
@@ -241,6 +245,16 @@ class Vision:
         self.operator_tools = make_operator_tools(self)
         self.skills = skills or Skills(self.router, store)
         self.connectors = connectors if connectors is not None else Connectors()
+        self.study = StudyStore(store.base_dir)
+        self.card_maker = CardMaker(
+            self.study,
+            self.router,
+            self.researcher,
+            self.library,
+            notify=lambda title, body: self.scheduler.notify(title, body, link="study"),
+        )
+        self.quiz = Quiz(self.study)
+        self._background: set[asyncio.Task] = set()
         self.auto_route = self.cfg["research"].get("auto_route", True)
         workspace = Agent(
             "workspace",
@@ -516,6 +530,20 @@ class Vision:
         log_event("watch_run", topic=watch["topic"], new=len(new_urls), saved=rid)
         return rid
 
+    def build_cards(self, topic_id: str, emit: Emit = _no_emit) -> asyncio.Task:
+        """Make a study topic's cards in the background (a few minutes)."""
+
+        async def run() -> None:
+            try:
+                await self.card_maker.build(topic_id, emit)
+            except Exception as e:  # logged and shown on the topic by CardMaker
+                log_event("study_task_error", error=repr(e))
+
+        task = asyncio.create_task(run())
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+        return task
+
     # ---------- context ----------
     def _memory_block(self, query: str, include_personal: bool) -> tuple[str, list[dict]]:
         kinds = mem.KINDS if include_personal else ("lesson", "skill")
@@ -569,6 +597,9 @@ class Vision:
         if conv is None:
             raise ValueError(f"unknown conversation {conversation_id}")
         allow_cloud = conv["allow_cloud"] and self.router.cloud_available()
+        studied = await study_turn(self, conversation_id, user_text)
+        if studied is not None:
+            return await self._study_reply(conversation_id, user_text, *studied, emit)
 
         history = self._history(conversation_id)
         self.store.add_message(conversation_id, "user", user_text)
@@ -681,6 +712,18 @@ class Vision:
             "memories_saved": saved,
             "skill_suggestion": suggestion,
         }
+
+    async def _study_reply(
+        self, conversation_id: str, user_text: str, reply: str, listen: bool, emit: Emit
+    ) -> dict:
+        """A quiz step: answered in code, no memories, no reflection. `listen`: a quiz is
+        still running, so the voice listens for the answer without the wake word."""
+        self.store.add_message(conversation_id, "user", user_text)
+        mid = self.store.add_message(conversation_id, "assistant", reply, meta={"study": True})
+        await emit({"type": "answer", "message_id": mid, "content": reply, "models": [],
+                    "listen": listen})  # fmt: skip
+        return {"message_id": mid, "answer": reply, "memories_saved": [],
+                "skill_suggestion": None, "listen": listen}  # fmt: skip
 
     # ---------- learning ----------
     async def reflect(
