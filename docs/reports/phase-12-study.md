@@ -21,6 +21,8 @@ real Vision (port 8765).
   During a quiz every reply is an answer; "stop" ends it, "bad card" removes a card. By voice,
   Vision listens again right after each question (no "Vision" needed); silence ends the quiz.
 - **Morning briefing:** a *Study* section, e.g. "8 cards due (Docker networking)".
+- **Weekly recap** (Phase 9), under *Learning*: "Study: 42 cards reviewed (30 right, 8 almost,
+  4 missed)", only in a week with reviews.
 
 ## How it works (and why)
 1. **Cards from sources, one passage at a time.** The Researcher's deep search reads ~10 pages
@@ -92,5 +94,3 @@ true until the last answer (the voice keeps listening without "Vision").
 ## Left to do
 - Run the same checks on the real Vision (port 8765) after the merge, and a spoken quiz
   ("Vision, quiz me") with the microphone.
-- Weekly recap line: `core/recap.py` is not in main yet (Phase 9). `StudyStore.review_stats`
-  is ready for it.

@@ -409,6 +409,17 @@ class SkillStore(SQLiteStore):
                 out.append({**r, "distance": round(d, 3)})
         return out
 
+    def requests_since(self, since: str) -> list[dict]:
+        """Requests since a time, oldest first, with their vectors (for the weekly recap)."""
+        rows = self._all(
+            "SELECT id, text, embedding, created_at FROM skill_requests WHERE created_at>=? "
+            "ORDER BY created_at, rowid",
+            (since,),
+        )
+        for r in rows:
+            r["vector"] = np.frombuffer(r.pop("embedding"), dtype=np.float32)
+        return rows
+
     def mark_suggested(self, ids: list[str]) -> None:
         for i in ids:
             self._write(("UPDATE skill_requests SET suggested=1 WHERE id=?", (i,)))

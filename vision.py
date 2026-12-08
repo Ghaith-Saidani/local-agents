@@ -2,11 +2,15 @@
 
 python vision.py serve                      start the dashboard + API (http://127.0.0.1:8765)
 python vision.py tray                       run in the background with an icon by the clock
-python vision.py autostart on|off           start the tray app when you log in
+python vision.py autostart on|off           start at login + restart within 5 min (watchdog task)
+python vision.py update                     pull, install, rebuild, test; rolls back if tests fail
+python vision.py backup                     back up memory + settings now (nightly at 03:00)
+python vision.py restore [<date>]           list backups / restore one (needs your approval)
 python vision.py phone [setup]              phone access status / set up Tailscale + push
 python vision.py voice                      talk to Vision from the terminal (hotkey or "Vision")
 python vision.py say "text"                 hear a voice (test the speakers)
 python vision.py briefing                   build today's briefing now
+python vision.py recap [--eval]             build the weekly recap now (--eval: run the eval first)
 python vision.py schedule "every day at 18:00 remind me to ..."   add a scheduled task
 python vision.py jobs                       list scheduled tasks (unschedule <id> to delete)
 python vision.py pc                         PC health
@@ -147,6 +151,19 @@ def _operator(vision, args) -> None:
         result = asyncio.run(build_briefing(vision, _print_event))
         rid = vision.library.save(result)
         print(f"\n# {result.title}\n\n{result.answer}\n\n(saved to library: {rid})")
+    elif args.cmd == "recap":
+        from core.phone import PhonePush
+        from core.recap import publish_recap, run_eval
+
+        if args.eval:
+            print("Running the eval set on the default model (a few minutes)...")
+            run = run_eval(vision)
+            print(f"Eval: {run['score']}/{run['total']} (saved to the trend)")
+        sched.listeners.append(PhonePush(background=False).notification)
+        rid, data = asyncio.run(publish_recap(vision))
+        item = vision.library.get(rid)
+        print(f"\n# {item['title']}\n\n{item['answer']}\n\n(saved to library: {rid})")
+        print(f"Push: {data['push']}")
     elif args.cmd == "schedule":
         try:
             spec = asyncio.run(parse_schedule(vision, args.request))
@@ -268,6 +285,7 @@ def _voice(args) -> None:
 
 OPERATOR_COMMANDS = (
     "briefing",
+    "recap",
     "schedule",
     "jobs",
     "unschedule",
@@ -377,12 +395,64 @@ def _mcp(args) -> None:
                 print(f"    {t['name']}  (tier {t['tier']})")
 
 
+def _reliability(args) -> None:
+    from core import reliability as rel
+
+    if args.cmd == "update":
+        r = rel.update()
+        if not r["ok"]:
+            print(f"Update failed: {r['reason']}")
+            sys.exit(1)
+        return
+    if args.cmd == "backup":
+        import contextlib as cl
+
+        with cl.closing(rel.ReliabilityStore()) as store:
+            info = rel.nightly(store)
+        print(f"Backed up to {info['path']} ({info['size_mb']} MB, {info['seconds']} s)")
+        print(rel.disk_layout()["detail"])
+        return
+    # restore
+    if not args.date:
+        backups = rel.list_backups()
+        print(f"Backups in {rel.backup_root()}:" if backups else "No backups yet.")
+        for b in backups:
+            print(f"  {b['date']}  {b['size_mb']:>6} MB  {b['created_at']}")
+        return
+    if args.approved:  # started by Vision once you approved the card
+        import contextlib as cl
+
+        with cl.closing(rel.ReliabilityStore()) as store:
+            approval = rel.approved_restore(store, args.date)
+        if not approval:
+            sys.exit("No approved restore for that date.")
+        rel.run_restore(args.date, approval)
+        return
+    cfg = load_config()["server"]
+    if rel.vision_pid():  # Vision runs: the approval card is in the dashboard and on the phone
+        import httpx
+
+        url = f"http://{cfg['host']}:{cfg['port']}/api/backups/restore"
+        r = httpx.post(url, json={"date": args.date}, timeout=30)
+        print(r.json().get("message") or r.json().get("detail"))
+        return
+    answer = input(f"Replace Vision's memory with the backup of {args.date}? [y/N] ")
+    if answer.strip().lower() in {"y", "yes", "o", "oui"}:  # typing it is the approval
+        rel.run_restore(args.date, None)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="vision", description="Vision local agent system")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="start the dashboard and API")
     s.add_argument("--port", type=int)
-    sub.add_parser("tray", help="run in the background with a tray icon")
+    tr = sub.add_parser("tray", help="run in the background with a tray icon")
+    tr.add_argument("--quiet", action="store_true", help="no browser if it already runs")
+    sub.add_parser("update", help="pull, install, rebuild, test (rolls back on failure)")
+    sub.add_parser("backup", help="back up memory and settings now")
+    rt = sub.add_parser("restore", help="list backups, or restore one (needs approval)")
+    rt.add_argument("date", nargs="?", help="YYYY-MM-DD")
+    rt.add_argument("--approved", action="store_true", help=argparse.SUPPRESS)
     au = sub.add_parser("autostart", help="start the tray app when you log in")
     au.add_argument("state", choices=["on", "off"])
     ph = sub.add_parser("phone", help="phone access: status, or set it up")
@@ -390,6 +460,8 @@ def main() -> None:
     sub.add_parser("voice", help="talk to Vision from the terminal")
     sub.add_parser("say", help="speak a text aloud (test the voice)").add_argument("text")
     sub.add_parser("briefing", help="build today's briefing now")
+    rc = sub.add_parser("recap", help="build the weekly recap now (Library page + push)")
+    rc.add_argument("--eval", action="store_true", help="run the eval set first (minutes)")
     sc = sub.add_parser("schedule", help="add a scheduled task from your own words")
     sc.add_argument("request")
     sub.add_parser("jobs", help="list scheduled tasks")
@@ -458,7 +530,10 @@ def main() -> None:
     if args.cmd == "tray":
         from server.tray import run_tray
 
-        run_tray()
+        run_tray(quiet=args.quiet)
+        return
+    if args.cmd in ("update", "backup", "restore"):
+        _reliability(args)
         return
     if args.cmd == "phone":
         _phone(args)
@@ -470,10 +545,10 @@ def main() -> None:
         _mcp(args)
         return
     if args.cmd == "autostart":
-        from server.tray import STARTUP_LINK, set_autostart
+        from server.tray import set_autostart
 
         set_autostart(args.state == "on")
-        print(f"Start at login: {args.state} ({STARTUP_LINK})")
+        print(f"Start at login + watchdog (Task Scheduler task 'Vision'): {args.state}")
         return
 
     store, vision = _cli_setup()
