@@ -144,6 +144,21 @@ voice:                           # runs inside the tray app; everything stays on
   max_record_seconds: 15
   silence_seconds: 0.9           # this much quiet ends what you say
 
+screen:                          # Phase 11: ask about what is on your screen (core/screen.py)
+  hotkey_window: <ctrl>+<alt>+s  # the active window
+  hotkey_screen: <ctrl>+<alt>+<shift>+s   # the whole screen
+  wait_seconds: 3                # silence after the beep -> "explain this / what's wrong?"
+  max_tokens: 1500               # screen text given to the model (keeps the error part)
+  speak: short                   # the full answer is in the "Screen" conversation
+  never:                         # never captured: a window whose title or program contains one
+    - 1password
+    - bitwarden
+    - keepass
+    - lastpass
+    - dashlane
+    - password
+    - mot de passe
+
 phone:                           # reach Vision from your phone (see README: Phone)
   # your PC's Tailscale address (PHONE_URL) and the push topic (NTFY_TOPIC) are kept in
   # .env, out of git; `python vision.py phone setup` writes both
@@ -210,6 +225,12 @@ mcp:                             # Phase 7: Model Context Protocol (see core/mcp
       folders: [workspace/shared]  # the ONLY folder it may see (made if missing)
       tools: [list_directory, read_text_file, search_files,
               get_file_info, write_file, create_directory]
+
+study:                           # Phase 12: "quiz me on X" (see core/study.py); web topics only
+  target_cards: 20               # cards made per topic (from a deep search, one passage at a time)
+  max_passages: 18               # source passages read to write them (2 cards asked per passage)
+  cards_per_passage: 2
+  quiz_cards: 5                  # cards per quiz in the chat or by voice
 
 reliability:                     # Phase 8: always on, warns on failure, nightly backups (core/reliability.py)
   backup_dir: 'D:\VisionBackup'  # another disk than C: (VISION_BACKUP_DIR in .env overrides it)

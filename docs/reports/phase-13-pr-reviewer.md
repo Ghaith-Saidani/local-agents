@@ -2,7 +2,7 @@
 
 **Date:** 8 December 2026 · **Status:** 🟡 built, tested from the worktree, "Review it" added
 to the Phase 10 watcher; live test on the real Vision after the merge ·
-**Tests:** 237 passed (22 new) · **Lint:** clean · **Review eval:** 5/5 planted bugs found
+**Tests:** 289 passed (22 new) · **Lint:** clean · **Review eval:** 5/5 planted bugs found
 by the local model, no remarks on clean files
 
 ## In one paragraph

@@ -38,6 +38,7 @@ SKIP_DIRS = {"node_modules", "dist", "build", ".venv", "venv", "__pycache__", "v
 MAX_FILE_BYTES = 150_000
 WINDOW, STEP = 40, 30  # lines per code snippet, and how far the next one starts
 # code names in a task: snake_case, camelCase or PascalCase words (safe_path, getUser...)
+IMPORT = re.compile(r"^\s*(?:from|import)\s+([\w.]+)", re.MULTILINE)  # Python imports
 IDENTIFIER = re.compile(r"\b(?:[a-z]+_\w+|[a-z]+[A-Z]\w*|[A-Z][a-z]+[A-Z]\w*)\b")
 FILE_REF = re.compile(r"([\w./\\-]+\.[a-zA-Z]{1,5})(?:[:\"', line]+(\d+))?")
 # names a file defines (Python, JS/TS, Java/C#-style classes), for the project map
@@ -205,6 +206,10 @@ def select_context(
         for i, s in enumerate(snippets)
         if s.path in refs and (any(s.start <= n <= s.end for n in refs[s.path]) or not refs[s.path])
     ]
+    # the project modules a named file imports: a failing test names only itself, while the
+    # bug is usually in the code it tests (seen live with Fix it, Phase 10)
+    modules = {m.replace(".", "/") + ".py" for f in refs for m in IMPORT.findall(ws.read(f) or "")}
+    imported = [i for i, s in enumerate(snippets) if s.path in modules and s.path not in refs]
     # (file or None, name): names written in the task, then the model's picks from the map
     wanted = [(None, n) for n in dict.fromkeys(IDENTIFIER.findall(query))]
     for p in picks or []:  # "file:name", or a whole map line "file: a, b, c"
@@ -222,7 +227,7 @@ def select_context(
             if (f is None or s.path == f) and definition.search(s.text)
         ]
     picked, used = [], 0
-    for i in dict.fromkeys(named + defined + order):
+    for i in dict.fromkeys(named + imported + defined + order):
         s = snippets[i]
         if used + len(s.text) > budget:
             continue

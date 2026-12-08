@@ -266,7 +266,15 @@ function MessageView({ m, steps, busy, onSuggestion }: {
   if (m.role === "user") {
     return (
       <div className="msg user">
-        <div className="bubble">{m.content}</div>
+        <div className="bubble">
+          {m.content}
+          {typeof m.meta.screen === "object" && (
+            <details className="screen-text">
+              <summary className="muted small">Screen text{m.meta.screen.title ? ` · ${m.meta.screen.title}` : ""}</summary>
+              <pre>{m.meta.screen.text}</pre>
+            </details>
+          )}
+        </div>
       </div>
     );
   }

@@ -324,3 +324,16 @@ def test_reliability_section_with_real_phase_8_data(vision, tmp_path, monkeypatc
     result, _data = asyncio.run(recap.build_recap(vision, intro=False))
     assert "Starts: 1 (1 after a crash" in result.answer
     assert "failed: ollama (1x)" in result.answer and "No backup yet" in result.answer
+
+
+def test_recap_counts_study_reviews(vision):
+    t = vision.study.add_topic("Docker networking", "beginner", None, "en")
+    card = {"question": "Which address does Docker's DNS use?", "answer": "127.0.0.11",
+            "evidence": "", "type": "open", "wrong": []}  # fmt: skip
+    c = vision.study.add_card(t["id"], card, {"title": "Docs", "url": "https://docs.x"})
+    result, _data = asyncio.run(recap.build_recap(vision, intro=False))
+    assert "Study:" not in result.answer  # no review this week: no line
+    for grade in ("yes", "almost", "no"):
+        vision.study.grade(c["id"], grade)
+    result, _data = asyncio.run(recap.build_recap(vision, intro=False))
+    assert "Study: 3 cards reviewed (1 right, 1 almost, 1 missed)" in result.answer

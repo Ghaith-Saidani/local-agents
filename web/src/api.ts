@@ -16,7 +16,11 @@ export interface Message {
   conversation_id: string;
   role: "user" | "assistant";
   content: string;
-  meta: { models?: string[]; memories_used?: string[] };
+  meta: {
+    models?: string[];
+    memories_used?: string[];
+    screen?: { text: string; title?: string; app?: string } | boolean;
+  };
   created_at: string;
   rating: number | null;
   correction: string | null;
@@ -312,6 +316,65 @@ export interface Training {
   eval: EvalSummary[];
 }
 
+export type StudyLevel = "beginner" | "intermediate" | "advanced";
+
+export interface StudyTopic {
+  id: string;
+  name: string;
+  level: StudyLevel;
+  exam_date: string | null;
+  lang: "en" | "fr";
+  status: "building" | "ready" | "failed";
+  note: string;
+  research_id: string | null;
+  created_at: string;
+  cards: number;
+  due: number;
+  running: boolean;
+}
+
+export interface StudyCard {
+  id: string;
+  topic_id: string;
+  question: string;
+  answer: string;
+  type: "open" | "mcq";
+  wrong: string[];
+  evidence: string;
+  source_title: string;
+  source_url: string;
+  box: number;
+  due: string;
+  reviews: number;
+  lapses: number;
+}
+
+/** A card to review: no answer until it is answered or revealed. */
+export interface ReviewCard {
+  id: string;
+  topic: string;
+  question: string;
+  type: "open" | "mcq";
+  box: number;
+  choices: string[];
+}
+
+export interface StudyAnswer {
+  id: string;
+  answer: string;
+  evidence: string;
+  source_title: string;
+  source_url: string;
+  box: number;
+  due: string;
+  correct?: boolean;
+}
+
+export type StudyEvent =
+  | { type: "study"; stage: "research"; topic: string }
+  | { type: "study"; stage: "cards"; done: number; total: number; cards: number }
+  | { type: "study"; stage: "done"; topic_id: string; cards: number };
+
 export type ResearchEvent =
   | { type: "research"; stage: "plan"; queries: string[] }
   | { type: "research"; stage: "search"; query: string; news: boolean; hits: number }
@@ -330,13 +393,15 @@ export type ChatEvent =
   | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
   | { type: "approval_decided"; id: string; status: string }
-  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean }
+  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean; listen?: boolean }
   | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
   | CodeEvent
   | ReviewEvent
   | SkillEvent
+  | StudyEvent
+  | { type: "study_topic"; id: string }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -410,8 +475,8 @@ export const api = {
   openPr: (id: string) => req<{ url: string }>("POST", `/api/code/tasks/${id}/pr`),
   discardTask: (id: string) => req("DELETE", `/api/code/tasks/${id}`),
 
-  reviews: () => req<Review[]>("GET", "/api/reviews"),
-  review: (id: string) => req<Review>("GET", `/api/reviews/${id}`),
+  prReviews: () => req<Review[]>("GET", "/api/reviews"),
+  prReview: (id: string) => req<Review>("GET", `/api/reviews/${id}`),
   editReview: (id: string, patch: { summary?: string; comments?: Pick<ReviewComment, "id" | "comment">[] }) =>
     req<Review>("PATCH", `/api/reviews/${id}`, patch),
   postReview: (id: string) => req<{ ok: boolean; status: string }>("POST", `/api/reviews/${id}/post`),
@@ -439,6 +504,23 @@ export const api = {
   deleteSkill: (name: string) => req("DELETE", `/api/skills/${name}`),
   training: () => req<Training>("GET", "/api/training"),
   setTrainingItem: (id: string, include: boolean) => req("PATCH", `/api/training/items/${id}`, { include }),
+
+  study: () => req<{ topics: StudyTopic[]; due: number }>("GET", "/api/study"),
+  studyCards: (topicId: string) => req<StudyCard[]>("GET", `/api/study/topics/${topicId}/cards`),
+  setExamDate: (topicId: string, exam_date: string) =>
+    req<StudyTopic>("PATCH", `/api/study/topics/${topicId}`, { exam_date }),
+  deleteTopic: (topicId: string) => req("DELETE", `/api/study/topics/${topicId}`),
+  review: (topicId?: string, practice = false) => {
+    const p = new URLSearchParams();
+    if (topicId) p.set("topic_id", topicId);
+    if (practice) p.set("practice", "true");
+    return req<ReviewCard[]>("GET", `/api/study/review?${p}`);
+  },
+  answerCard: (id: string, choice: string) => req<StudyAnswer>("POST", `/api/study/cards/${id}/answer`, { choice }),
+  revealCard: (id: string) => req<StudyAnswer>("POST", `/api/study/cards/${id}/reveal`),
+  gradeCard: (id: string, grade: "yes" | "almost" | "no") =>
+    req<StudyAnswer>("POST", `/api/study/cards/${id}/grade`, { grade }),
+  badCard: (id: string) => req("DELETE", `/api/study/cards/${id}`),
 
   voice: () => req<{ state: string; hotkey?: string; wake_word?: boolean; models: boolean }>("GET", "/api/voice"),
   phone: () => req<PhoneStatus>("GET", "/api/phone"),
@@ -537,6 +619,16 @@ export function streamSkill(
   return "review" in body
     ? streamEvents(`/api/skills/${body.review}/review`, {}, onEvent)
     : streamEvents("/api/skills", body, onEvent);
+}
+
+/** Make a study topic's cards (new topic, or `rebuild` an existing one), with live events. */
+export function streamStudy(
+  body: { topic: string; level: StudyLevel; exam_date?: string; language: string } | { rebuild: string },
+  onEvent: (e: ChatEvent) => void,
+): Promise<void> {
+  return "rebuild" in body
+    ? streamEvents(`/api/study/topics/${body.rebuild}/build`, {}, onEvent)
+    : streamEvents("/api/study/topics", body, onEvent);
 }
 
 /** Send a chat message and receive the run's events as they happen. */

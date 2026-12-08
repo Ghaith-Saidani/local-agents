@@ -27,9 +27,9 @@ export default function ReviewsPage() {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => setItems(await api.reviews()), []);
+  const load = useCallback(async () => setItems(await api.prReviews()), []);
   const show = useCallback(async (id: string) => {
-    const r = await api.review(id);
+    const r = await api.prReview(id);
     setOpen(r);
     setSummary(r.summary);
     setComments(r.comments);

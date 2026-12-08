@@ -11,14 +11,16 @@ import LibraryPage from "./pages/Library";
 import MemoryPage from "./pages/Memory";
 import NewsPage from "./pages/News";
 import ReviewsPage from "./pages/Reviews";
+import StudyPage from "./pages/Study";
 import TodayPage from "./pages/Today";
 import UsagePage from "./pages/Usage";
 
-type Page = "today" | "chat" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage" | "connections" | "reviews";
+type Page = "today" | "chat" | "study" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage" | "connections" | "reviews";
 
 const NAV: { id: Page; label: string; icon: IconName }[] = [
   { id: "today", label: "Today", icon: "sun" },
   { id: "chat", label: "Chat", icon: "chat" },
+  { id: "study", label: "Study", icon: "cards" },
   { id: "code", label: "Code", icon: "code" },
   { id: "reviews", label: "Reviews", icon: "merge" },
   { id: "library", label: "Library", icon: "library" },
@@ -39,13 +41,15 @@ export default function App() {
   const [pending, setPending] = useState(0);
   const [unread, setUnread] = useState(0);
   const [notices, setNotices] = useState(0);
+  const [studyDue, setStudyDue] = useState(0);
   const [more, setMore] = useState(false);
 
   const tick = useCallback(async () => {
     try {
-      const [h, a, w, t] = await Promise.all([
-        api.health(), api.approvals("pending"), api.watches(), api.today(),
+      const [h, a, w, t, s] = await Promise.all([
+        api.health(), api.approvals("pending"), api.watches(), api.today(), api.study(),
       ]);
+      setStudyDue(s.due);
       setHealth(h);
       setPending(a.length);
       setUnread(w.unread);
@@ -63,7 +67,9 @@ export default function App() {
   }, [tick]);
 
   const cloudCount = health?.providers.filter((p) => !p.local && p.available).length ?? 0;
-  const badge: Partial<Record<Page, number>> = { approvals: pending, news: unread, today: notices };
+  const badge: Partial<Record<Page, number>> = {
+    approvals: pending, news: unread, today: notices, study: studyDue,
+  };
   const moreBadge = NAV.slice(PHONE_BAR).reduce((n, p) => n + (badge[p.id] ?? 0), 0);
   const moreActive = NAV.slice(PHONE_BAR).some((p) => p.id === page);
   const go = (p: Page) => {
@@ -118,6 +124,7 @@ export default function App() {
         {page === "reviews" && <ReviewsPage />}
         {page === "library" && <LibraryPage cloudReady={cloudCount > 0} />}
         {page === "news" && <NewsPage onRead={tick} />}
+        {page === "study" && <StudyPage onChange={tick} />}
         {page === "memory" && <MemoryPage />}
         {page === "learn" && <LearnPage cloudReady={cloudCount > 0} />}
         {page === "approvals" && <ApprovalsPage />}

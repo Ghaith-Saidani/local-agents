@@ -12,6 +12,7 @@ import asyncio
 import json
 import mimetypes
 import os
+import time
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
@@ -42,6 +43,7 @@ from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
 from core.skills import SkillError
+from core.study import LEVELS, choices, grade_choice, parse_day
 from core.voice import Speaker, Transcriber, speak_parts, speakable
 from core.watcher import ACTIONS
 
@@ -89,6 +91,7 @@ async def lifespan(app: FastAPI):
     state["vision"].voice_state = lambda: (
         app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
     )
+    state["vision"].study.fail_interrupted()  # cards being made when Vision stopped
     state["vision"].reviewer.reviews.expire_running()  # cut short by the last restart
     # phone pushes (ntfy) for notifications and approval requests, when a topic is set
     phone = PhonePush()
@@ -122,6 +125,7 @@ async def lifespan(app: FastAPI):
     state["vision"].recaps.close()
     state["vision"].watcher.close()
     state["vision"].skills.store.close()
+    state["vision"].study.close()
     state["training"].close()
     library.close()
     store.close()
@@ -151,6 +155,15 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1)
     conversation_id: str | None = None
     allow_cloud: bool = False  # only used when creating a conversation
+
+
+class ScreenIn(BaseModel):
+    """A question about text the tray read from the screen (the API never captures)."""
+
+    question: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=20_000)
+    title: str = Field("", max_length=300)
+    app: str = Field("", max_length=100)
 
 
 class ConversationPatch(BaseModel):
@@ -253,6 +266,25 @@ class TrainingPatch(BaseModel):
     include: bool
 
 
+class StudyTopicIn(BaseModel):
+    topic: str = Field(min_length=2, max_length=120)
+    level: Literal[LEVELS] = "intermediate"
+    exam_date: str | None = None  # YYYY-MM-DD
+    language: Literal["auto", "en", "fr"] = "auto"
+
+
+class StudyTopicPatch(BaseModel):
+    exam_date: str | None = None  # "" clears it
+
+
+class StudyAnswerIn(BaseModel):
+    choice: str = Field(min_length=1)
+
+
+class StudyGradeIn(BaseModel):
+    grade: Literal["yes", "almost", "no"]
+
+
 class SuggestionIn(BaseModel):
     action: Literal["keep", "delete", "done", "dismiss"]
 
@@ -329,6 +361,25 @@ async def chat(body: ChatIn):
 
     return _stream_run(
         lambda emit: state["vision"].handle(cid, body.message, emit),
+        first={"type": "conversation", "id": cid},
+    )
+
+
+def screen_conversation(store: MemoryStore) -> str:
+    """Today's "Screen" conversation: local only (cloud models are never offered)."""
+    title = f"Screen · {time.strftime('%Y-%m-%d')}"
+    found = next((c for c in store.list_conversations() if c["title"] == title), None)
+    return (found or store.create_conversation(title, allow_cloud=False))["id"]
+
+
+@app.post("/api/screen")
+async def screen_ask(body: ScreenIn):
+    """Answer a question about screen text (core/screen.py), locally, in the Screen
+    conversation. The picture itself never reaches this server."""
+    cid = screen_conversation(_store())
+    screen = {"text": body.text, "title": body.title, "app": body.app}
+    return _stream_run(
+        lambda emit: state["vision"].handle(cid, body.question, emit, screen=screen),
         first={"type": "conversation", "id": cid},
     )
 
@@ -943,6 +994,120 @@ async def _scheduler_loop() -> None:
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
+
+
+# ---------- study (Phase 12) ----------
+def _study():
+    return state["vision"].study
+
+
+def _exam_date(text: str | None) -> str | None:
+    if text and not parse_day(text):
+        raise HTTPException(422, "exam date must be YYYY-MM-DD")
+    return text or None
+
+
+def _card(cid: str) -> dict:
+    card = _study().get_card(cid)
+    if not card or card["status"] != "active":
+        raise HTTPException(404, "card not found")
+    return card
+
+
+def _answer_side(card: dict) -> dict:
+    """What the user sees after answering: the answer and where it comes from."""
+    keys = ("id", "answer", "evidence", "source_title", "source_url", "box", "due")
+    return {k: card[k] for k in keys}
+
+
+@app.get("/api/study")
+async def study_list():
+    running = state["vision"].card_maker.running
+    topics = [{**t, "running": t["id"] in running} for t in _study().list_topics()]
+    return {"topics": topics, "due": sum(t["due"] for t in topics)}
+
+
+@app.post("/api/study/topics")
+async def study_add(body: StudyTopicIn):
+    lang = language_of(body.topic) if body.language == "auto" else body.language
+    topic = _study().add_topic(body.topic, body.level, _exam_date(body.exam_date), lang)
+    return _stream_run(
+        lambda emit: state["vision"].card_maker.build(topic["id"], emit),
+        first={"type": "study_topic", "id": topic["id"]},
+    )
+
+
+@app.post("/api/study/topics/{tid}/build")
+async def study_rebuild(tid: str):
+    if not _study().get_topic(tid):
+        raise HTTPException(404, "topic not found")
+    if tid in state["vision"].card_maker.running:
+        raise HTTPException(409, "cards are already being made for this topic")
+    return _stream_run(lambda emit: state["vision"].card_maker.build(tid, emit))
+
+
+@app.patch("/api/study/topics/{tid}")
+async def study_patch(tid: str, body: StudyTopicPatch):
+    if not _study().get_topic(tid):
+        raise HTTPException(404, "topic not found")
+    return _study().update_topic(tid, exam_date=_exam_date(body.exam_date))
+
+
+@app.delete("/api/study/topics/{tid}")
+async def study_delete(tid: str):
+    if not _study().delete_topic(tid):
+        raise HTTPException(404, "topic not found")
+    return {"ok": True}
+
+
+@app.get("/api/study/topics/{tid}/cards")
+async def study_cards(tid: str):
+    return _study().cards(tid)
+
+
+@app.get("/api/study/review")
+async def study_review(topic_id: str | None = None, practice: bool = False, limit: int = 20):
+    """Cards to review now, without their answers (multiple choice: shuffled options)."""
+    store = _study()
+    cards = store.due_cards(topic_id, limit)
+    if not cards and practice:
+        cards = store.practice_cards(topic_id, limit)
+    names = {t["id"]: t["name"] for t in store.list_topics()}
+    return [
+        {"id": c["id"], "topic": names.get(c["topic_id"], ""), "question": c["question"],
+         "type": c["type"], "box": c["box"], "choices": choices(c) if c["type"] == "mcq" else []}
+        for c in cards
+    ]  # fmt: skip
+
+
+@app.post("/api/study/cards/{cid}/answer")
+async def study_answer(cid: str, body: StudyAnswerIn):
+    """Multiple choice, graded here (right -> next box, wrong -> box 1)."""
+    card = _card(cid)
+    if card["type"] != "mcq":
+        raise HTTPException(400, "open questions are self-graded")
+    correct = grade_choice(card, body.choice)
+    card = _study().grade(cid, "yes" if correct else "no")
+    return {"correct": correct, **_answer_side(card)}
+
+
+@app.post("/api/study/cards/{cid}/reveal")
+async def study_reveal(cid: str):
+    return _answer_side(_card(cid))
+
+
+@app.post("/api/study/cards/{cid}/grade")
+async def study_grade(cid: str, body: StudyGradeIn):
+    _card(cid)
+    return _answer_side(_study().grade(cid, body.grade))
+
+
+@app.delete("/api/study/cards/{cid}")
+async def study_bad_card(cid: str):
+    """The "bad card" button: the card is never shown again."""
+    _card(cid)
+    _study().mark_bad(cid)
+    return {"ok": True}
 
 
 # ---------- reliability (Phase 8) ----------

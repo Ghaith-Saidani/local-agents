@@ -227,6 +227,16 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       );
     case "skill_done":
       return <span><Icon name="flag" /> Skill <code>{e.skill.name}</code>: {e.skill.status}</span>;
+    case "study":
+      if (e.stage === "research")
+        return <span className={live && isLast ? "pulse" : ""}><Icon name="search" /> Deep search on {e.topic}</span>;
+      if (e.stage === "cards")
+        return (
+          <span className={live && isLast ? "pulse" : ""}>
+            <Icon name="learn" /> Cards: passage {e.done}/{e.total} · {e.cards} card{e.cards === 1 ? "" : "s"} kept
+          </span>
+        );
+      return <span><Icon name="flag" /> {e.cards} card{e.cards === 1 ? "" : "s"} ready</span>;
     case "skill_suggestion":
       return <span><Icon name="bulb" /> Idea for a tool: {e.idea}</span>;
     case "error":

@@ -165,6 +165,8 @@ class ResearchResult:
     answer: str  # markdown, with [n] citations
     sources: list[dict] = field(default_factory=list)  # {n, title, url, date}
     seconds: float = 0.0
+    # every chunk of the pages read (deep reports), for study cards; not saved in the Library
+    passages: list[dict] = field(default_factory=list, repr=False)  # {n, title, url, text, used}
 
     def source_list(self) -> str:
         """One "[n] title — url" line per source."""
@@ -182,6 +184,8 @@ class SourcePool:
         self.pages: dict[int, Page] = {}
         self._by_url: dict[str, int] = {}
         self.given: set[int] = set()  # pages whose passages were shown to the model
+        self.chunks: dict[int, list[str]] = {}  # every chunk of every page, by source number
+        self.used: set[str] = set()  # the chunks shown to the model
 
     def add(self, page: Page) -> int:
         key = normalize_url(page.url)
@@ -202,6 +206,15 @@ class SourcePool:
             for n, p in sorted(self.pages.items())
             if n in used
         ]
+
+    def passages(self) -> list[dict]:
+        """Every chunk read, with its source; `used` when the model saw it."""
+        return [
+            {"n": n, "title": self.pages[n].title, "url": self.pages[n].url, "text": c,
+             "used": c in self.used}
+            for n, chunks in sorted(self.chunks.items())
+            for c in chunks
+        ]  # fmt: skip
 
 
 # ---------- text helpers ----------
@@ -399,7 +412,8 @@ class Researcher:
         items = []
         for p in pages:
             n = pool.add(p)
-            items += [(n, p, c) for c in chunk_text(p.text, self.chunk_chars)]
+            pool.chunks[n] = chunk_text(p.text, self.chunk_chars)
+            items += [(n, p, c) for c in pool.chunks[n]]
         if not items:
             return ""
         order = bm25_rank(query, [c for _, _, c in items])
@@ -413,6 +427,7 @@ class Researcher:
                 break
         picked.sort(key=lambda x: x[0])
         pool.given.update(n for n, _, _ in picked)
+        pool.used.update(c for _, _, c in picked)
         return "\n\n".join(fence(n, p, c) for n, p, c in picked)
 
     async def _collect(
@@ -542,6 +557,7 @@ class Researcher:
             answer,
             pool.cited(answer),
             round(time.perf_counter() - start, 1),
+            pool.passages(),
         )
 
     async def digest(
