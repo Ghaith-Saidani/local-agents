@@ -155,6 +155,15 @@ news:
   default_interval_hours: 24
   articles_per_digest: 6
 
+watch:                           # Phase 10: GitHub watcher (see core/watcher.py), through your
+  github:                        # `gh` login; no model, no Docker
+    enabled: true
+    repos: [local-agents]        # CI runs, new issues and PRs; a bare name is one of your repos
+                                 # (notifications: mentions, review requests, replies, all repos)
+    every_minutes: 10
+    quiet_hours: "23:00-07:00"   # no push then: alerts wait for the morning briefing ("" = never)
+    approval_hours: 12           # how long a Fix it pull request waits for your approval
+
 skills:                          # Phase 6: tools Vision writes itself (see core/skills.py)
   suggest: true                  # offer to write a tool when you repeat a kind of request
   repeat_count: 3                # this many similar requests (this one included)...

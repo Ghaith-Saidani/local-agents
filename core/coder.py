@@ -113,8 +113,9 @@ CREATE TABLE IF NOT EXISTS code_tasks (
     id TEXT PRIMARY KEY, project TEXT NOT NULL, task TEXT NOT NULL, branch TEXT NOT NULL,
     path TEXT NOT NULL, status TEXT NOT NULL, summary TEXT, attempts INTEGER DEFAULT 0,
     tests TEXT, where_run TEXT, diff_stat TEXT, commit_sha TEXT, pr_url TEXT,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, base TEXT NOT NULL DEFAULT '');
 """
+# base: the GitHub branch the task started from and its PR goes to ('' = the project's own)
 # status: running | ready (tests pass, committed) | failed | untested | pushed | pr | discarded
 
 
@@ -260,12 +261,18 @@ class CodeTasks(SQLiteStore):
 
     SCHEMA = SCHEMA
 
-    def create(self, project: str, task: str, ws: CodeWorkspace, tid: str) -> None:
+    def __init__(self, base_dir=None):
+        super().__init__(base_dir)
+        columns = {r["name"] for r in self._all("PRAGMA table_info(code_tasks)")}
+        if "base" not in columns:  # databases made before Phase 10
+            self._exec("ALTER TABLE code_tasks ADD COLUMN base TEXT NOT NULL DEFAULT ''")
+
+    def create(self, project: str, task: str, ws: CodeWorkspace, tid: str, base: str = "") -> None:
         self._write(
             (
                 "INSERT INTO code_tasks (id, project, task, branch, path, status, created_at,"
-                " updated_at) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)",
-                (tid, project, task, ws.branch, str(ws.path), now_str(), now_str()),
+                " updated_at, base) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)",
+                (tid, project, task, ws.branch, str(ws.path), now_str(), now_str(), base),
             )
         )
 
@@ -402,12 +409,15 @@ class Coder:
         emit: Emit = _no_emit,
         approve: Approve | None = None,
         allow_cloud: bool = False,
+        name: str = "",
+        base: str = "",
     ) -> dict:
-        """Do a coding task in a new worktree; returns the task record."""
+        """Do a coding task in a new worktree; returns the task record. `name` names the
+        branch; `base` starts it from that GitHub branch (its PR then goes there too)."""
         proj: Project = get_project(project)
         tid = new_id()
-        ws = await asyncio.to_thread(CodeWorkspace.create, proj, task, tid)
-        await asyncio.to_thread(self.tasks.create, proj.name, task, ws, tid)
+        ws = await asyncio.to_thread(CodeWorkspace.create, proj, task, tid, name, base)
+        await asyncio.to_thread(self.tasks.create, proj.name, task, ws, tid, base)
         await emit({"type": "code_task", "id": tid, "branch": ws.branch, "project": proj.name})
         try:
             return await self._fix_loop(tid, task, ws, emit, approve, allow_cloud)
@@ -530,7 +540,7 @@ class Coder:
             f"{'passed' if task['status'] != 'untested' else 'not run'}"
             f" ({task['where_run'] or 'n/a'}).\nChanges: {task['diff_stat']}"
         )
-        url = ws.open_pr(task["summary"] or task["task"][:72], body)
+        url = ws.open_pr(task["summary"] or task["task"][:72], body, task.get("base", ""))
         self.tasks.update(tid, status="pr", pr_url=url)
         return url
 

@@ -296,6 +296,20 @@ def mcp_connectors():
     return asyncio.run(run())
 
 
+def github_watcher():
+    import tempfile
+
+    from core.watcher import Watcher
+
+    with tempfile.TemporaryDirectory() as tmp:  # a real check, in a throwaway database
+        w = Watcher(tmp)
+        w.poll()
+        w.close()
+    if w.last_error:
+        raise RuntimeError(f"{w.last_error} (is gh logged in? run: gh auth login)")
+    return f"gh logged in as {w.login} · watching {', '.join(w.repo_names)}"
+
+
 print("Vision - health check\n")
 check("Unit tests", unit_tests)
 check("Ollama server reachable", ollama_running)
@@ -317,6 +331,7 @@ check("Skills sandbox (Docker, no network)", skills_sandbox)
 check("Fine-tuned model", finetune_ready)
 check("MCP server (for other apps)", mcp_server)
 check("MCP connectors (GitHub, shared folder)", mcp_connectors)
+check("GitHub watcher (gh CLI)", github_watcher)
 
 print(f"\n{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

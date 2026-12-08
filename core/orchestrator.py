@@ -44,6 +44,7 @@ from .router import NoModelAvailable, Router
 from .scheduler import Scheduler
 from .skills import MAKE_SKILL, SkillError, Skills, result_text
 from .tools import Tool, make_tool
+from .watcher import Watcher
 
 PERSONA = """You are Vision, the personal AI assistant of {user}, running locally on their PC.
 Today is {date}.
@@ -233,6 +234,7 @@ class Vision:
         self.code_tools = self._make_code_tools()
         self.scheduler = scheduler or Scheduler(store.base_dir)
         self.organizer = Organizer(store.base_dir)
+        self.watcher = Watcher(store.base_dir)  # GitHub alerts (polled by the server)
         self.operator_tools = make_operator_tools(self)
         self.skills = skills or Skills(self.router, store)
         self.connectors = connectors if connectors is not None else Connectors()

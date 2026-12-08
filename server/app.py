@@ -2,8 +2,8 @@
 
 Chat replies and research stream as Server-Sent Events so the dashboard can show
 every agent step (model used, tool calls, approvals, searches, pages read) live.
-A background loop runs scheduled jobs (daily briefing, reminders, your tasks) and
-checks topic watches for news digests.
+A background loop runs scheduled jobs (daily briefing, reminders, your tasks), checks
+topic watches for news digests, and watches GitHub (core/watcher.py).
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ from core.safety import SafetyError
 from core.scheduler import ScheduleError
 from core.skills import SkillError
 from core.voice import Speaker, Transcriber, speak_parts, speakable
+from core.watcher import ACTIONS
 
 state: dict = {}
 _background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
@@ -75,6 +76,7 @@ async def lifespan(app: FastAPI):
     phone = PhonePush()
     state["vision"].scheduler.listeners.append(phone.notification)
     approvals.listeners.append(phone.approval)
+    state["vision"].watcher.listeners.append(phone.github)
     # voice engines: shared with the tray's voice assistant when it runs, else loaded
     # on first use by the dashboard's microphone
     state.update(
@@ -95,6 +97,7 @@ async def lifespan(app: FastAPI):
     state["vision"].coder.tasks.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
+    state["vision"].watcher.close()
     state["vision"].skills.store.close()
     state["training"].close()
     library.close()
@@ -807,9 +810,53 @@ async def _scheduler_loop() -> None:
                 for w in await asyncio.to_thread(_library().due_watches):
                     if w["id"] not in _running_watches:
                         await _run_watch(w)
+                if _watcher().due():
+                    await asyncio.to_thread(_watcher().poll)
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
+
+
+# ---------- GitHub watcher ----------
+def _watcher():
+    return state["vision"].watcher
+
+
+@app.get("/api/github")
+async def github_status():
+    return {**_watcher().status(), "alerts": _watcher().recent()}
+
+
+@app.post("/api/github/check")
+async def github_check():
+    new = await asyncio.to_thread(_watcher().poll)
+    return {"new": len(new), **_watcher().status()}
+
+
+# Pressing a button (dashboard, or the phone push through Tailscale) IS the user's request;
+# what each button may do is checked in code (core/watcher.py, ACTIONS).
+@app.post("/api/github/alerts/{aid}/{name}")
+async def github_action(aid: str, name: str):
+    try:
+        alert = _watcher().claim(aid, name)
+    except KeyError as e:
+        raise HTTPException(404, "alert not found") from e
+    except PermissionError as e:
+        raise HTTPException(409, str(e)) from e
+    action = ACTIONS[name]
+    if action.coder:  # long: runs in the background, after any other coding task
+        _spawn(_github_action(action, alert))
+    else:
+        await action.run(_watcher(), alert, state["vision"])
+    return {"ok": True, "status": _watcher().get(aid)["status"]}
+
+
+async def _github_action(action, alert: dict) -> None:
+    try:
+        async with _code_lock:
+            await action.run(_watcher(), alert, state["vision"])
+    except Exception as e:
+        log_event("github_action_error", id=alert["id"], error=repr(e))
 
 
 # ---------- MCP ----------

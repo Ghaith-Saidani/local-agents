@@ -4,6 +4,7 @@ import asyncio
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import FakeRouter, say
@@ -276,3 +277,29 @@ def test_push_and_pr_need_approval_in_chat(store):
     tiers = {t.name: t.tier for t in v.code_tools}
     assert tiers["push_code"] >= 3 and tiers["open_pull_request"] >= 3
     assert tiers["code_question"] == 0 and tiers["code_change"] == 1
+
+
+def test_a_task_can_start_from_a_github_branch_and_its_pr_goes_there(repo, tmp_path):
+    """Fix it (Phase 10): the Coder starts from the failed branch, fetched from GitHub."""
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "clone", "-q", "--bare", str(repo.path), str(origin))
+    git(repo.path, "remote", "add", "origin", str(origin))
+    other = tmp_path / "other"  # someone pushes a branch the local checkout has never seen
+    git(tmp_path, "clone", "-q", str(origin), str(other))
+    git(other, "checkout", "-q", "-b", "my-feature")
+    (other / "app" / "new.py").write_text("X = 1\n", encoding="utf-8")
+    git(other, "add", "-A")
+    git(other, "-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "-m", "feature")
+    git(other, "push", "-q", "origin", "my-feature")
+
+    coder = Coder(FakeRouter([PICK, GOOD]), CodeTasks(tmp_path), FakeSandbox())
+    t = asyncio.run(coder.fix("CI failed", "proj", name="fix-ci-7", base="my-feature"))
+    assert t["branch"] == f"vision/fix-ci-7-{t['id'][:6]}" and t["base"] == "my-feature"
+    assert (Path(t["path"]) / "app" / "new.py").exists()  # the feature branch's code
+    asked = []
+    coder.tasks.workspace = lambda task: SimpleNamespace(
+        project=repo,
+        push=lambda: None,
+        open_pr=lambda title, body, base: asked.append(base) or "URL",
+    )
+    assert coder.open_pr(t["id"]) == "URL" and asked == ["my-feature"]
