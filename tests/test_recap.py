@@ -285,3 +285,29 @@ def test_recap_api_and_suggestion_buttons(vision):
     finally:
         api.state.clear()
         api.state.update(saved)
+
+
+def test_reliability_section_uses_phase_8_summary(vision, monkeypatch):
+    import sys
+    import types
+
+    class FakeStore:
+        def __init__(self, base_dir=None):
+            pass
+
+        def summary(self, days):
+            return {"starts": 3, "restarts_after_crash": 1, "server_deaths": 0,
+                    "health_runs": 8, "health_failures": [{"name": "docker", "count": 2}],
+                    "backups_made": 7, "backup_errors": [],
+                    "last_backup": {"date": "2026-12-13", "size_mb": 12.5}}  # fmt: skip
+
+        def close(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "core.reliability",
+                        types.SimpleNamespace(ReliabilityStore=FakeStore))  # fmt: skip
+    result, data = asyncio.run(recap.build_recap(vision, intro=False))
+    assert "Starts: 3 (1 after a crash" in result.answer
+    assert "failed: docker (2x)" in result.answer
+    assert "Last backup: 2026-12-13 (12.5 MB); 7 made this week" in result.answer
+    assert data["reliability"]["starts"] == 3

@@ -179,6 +179,12 @@ T = {
         "worst": "Answers you rated down:",
         "correction": "your correction",
         "no_reliability": "Not available yet (Phase 8 data is missing).",
+        "starts": "Starts: {n} ({crashes} after a crash, server stopped {deaths} times)",
+        "health_ok": "Health checks: {runs} runs, all passed",
+        "health_bad": "Health checks: {runs} runs; failed: {checks}",
+        "backup": "Last backup: {date} ({mb} MB); {n} made this week",
+        "no_backup": "No backup yet",
+        "backup_errors": "Backup errors this week: {n}",
         "none": "Nothing to suggest this week.",
         "push": "Recap: {score}, {n} suggestion{s}",
         "skill": "You asked {n} times for something like “{text}”. Make it a skill?",
@@ -203,6 +209,12 @@ T = {
         "worst": "Réponses que tu as mal notées :",
         "correction": "ta correction",
         "no_reliability": "Pas encore disponible (données de la phase 8 absentes).",
+        "starts": "Démarrages : {n} ({crashes} après un plantage, serveur arrêté {deaths} fois)",
+        "health_ok": "Contrôles de santé : {runs}, tous réussis",
+        "health_bad": "Contrôles de santé : {runs} ; en échec : {checks}",
+        "backup": "Dernière sauvegarde : {date} ({mb} Mo) ; {n} cette semaine",
+        "no_backup": "Aucune sauvegarde pour l'instant",
+        "backup_errors": "Erreurs de sauvegarde cette semaine : {n}",
         "none": "Rien à suggérer cette semaine.",
         "push": "Bilan : {score}, {n} suggestion{s}",
         "skill": "Tu as demandé {n} fois quelque chose comme « {text} ». En faire un outil ?",
@@ -289,35 +301,35 @@ def make_suggestions(t: dict, *, runs: list[dict], groups: list[list[dict]],
 
 # ---------- the trend chart ----------
 def trend_svg(runs: list[dict]) -> str:
-    """Eval score (% of checks passed) per run, as a line; '' without any run."""
+    """Eval score (% of checks passed) per run, as a line; '' without any run.
+    Drawn for the dashboard's dark panels (transparent background, light text)."""
     if not runs:
         return ""
     w, h, left, right, top, bottom = 640, 240, 48, 24, 48, 40
     pct = [100 * r["score"] / max(r["total"], 1) for r in runs]
-    low = max(0, min(50, int(min(pct) // 10 * 10)))
+    low = max(0, int(min(pct) // 10) * 10 - 10)  # zoomed in: a 2-check change shows
     y = lambda p: top + (100 - p) / (100 - low) * (h - top - bottom)  # noqa: E731
     step = (w - left - right) / max(len(runs) - 1, 1)
     x = lambda i: left + i * step if len(runs) > 1 else (left + w - right) / 2  # noqa: E731
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" '
-        'font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">',
-        f'<rect width="{w}" height="{h}" rx="10" fill="#ffffff"/>',
-        '<text x="20" y="28" font-size="15" font-weight="600" fill="#111827">'
+        'font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#9ca3af">',
+        '<text x="20" y="28" font-size="15" font-weight="600" fill="#e5e7eb">'
         f"Eval score ({runs[-1]['total']} checks)</text>",
     ]
     for p in sorted({low, (low + 100) // 2, 100}):
         parts.append(f'<line x1="{left}" x2="{w - right}" y1="{y(p):.0f}" y2="{y(p):.0f}" '
-                     f'stroke="#e5e7eb"/><text x="{left - 6}" y="{y(p) + 4:.0f}" '
+                     f'stroke="#33333d"/><text x="{left - 6}" y="{y(p) + 4:.0f}" '
                      f'text-anchor="end">{p}%</text>')  # fmt: skip
     points = " ".join(f"{x(i):.0f},{y(p):.0f}" for i, p in enumerate(pct))
     if len(runs) > 1:
-        parts.append(f'<polyline points="{points}" fill="none" stroke="#dc2626" '
+        parts.append(f'<polyline points="{points}" fill="none" stroke="#ff4d4d" '
                      'stroke-width="2.5" stroke-linejoin="round"/>')  # fmt: skip
     for i, (r, p) in enumerate(zip(runs, pct, strict=True)):
         last = i == len(runs) - 1
-        bold = ' font-weight="600" fill="#111827"' if last else ""
+        bold = ' font-weight="600" fill="#ffffff"' if last else ""
         parts.append(f'<circle cx="{x(i):.0f}" cy="{y(p):.0f}" r="{5 if last else 3.5}" '
-                     f'fill="#dc2626"/><text x="{x(i):.0f}" y="{y(p) - 10:.0f}" '
+                     f'fill="#ff4d4d"/><text x="{x(i):.0f}" y="{y(p) - 10:.0f}" '
                      f'text-anchor="middle"{bold}>{r["score"]}</text>'
                      f'<text x="{x(i):.0f}" y="{h - bottom + 18}" text-anchor="middle">'
                      f'{r["created_at"][5:10]}</text>')  # fmt: skip
@@ -325,26 +337,51 @@ def trend_svg(runs: list[dict]) -> str:
 
 
 # ---------- reliability (Phase 8) ----------
-def reliability_facts(since: str) -> dict | None:
-    """Restarts, health failures and the last backup, from Phase 8 (None without it)."""
+def reliability_facts(base_dir=None) -> dict | None:
+    """Phase 8's week (restarts, health failures, backups): ReliabilityStore.summary(7).
+    None without Phase 8 or when it cannot be read."""
     try:
-        from . import reliability  # noqa: F401  (Phase 8)
+        from .reliability import ReliabilityStore  # Phase 8
     except ImportError:
         return None
-    return None  # wired to Phase 8's data once its format is settled
+    try:
+        rs = ReliabilityStore(base_dir)
+        try:
+            return rs.summary(days=7)
+        finally:
+            rs.close()
+    except Exception as e:  # the recap never fails because of this section
+        log_event("recap_reliability_error", error=repr(e))
+        return None
 
 
 def reliability_lines(facts: dict | None, t: dict) -> list[str]:
     if facts is None:
         return [t["no_reliability"]]
-    return [f"{k}: {v}" for k, v in facts.items()]
+    lines = [t["starts"].format(n=facts.get("starts", 0),
+                                crashes=facts.get("restarts_after_crash", 0),
+                                deaths=facts.get("server_deaths", 0))]  # fmt: skip
+    fails = facts.get("health_failures") or []
+    if fails:
+        lines.append(t["health_bad"].format(runs=facts.get("health_runs", 0), checks=", ".join(
+            f"{f['name']} ({f['count']}x)" for f in fails[:4])))  # fmt: skip
+    else:
+        lines.append(t["health_ok"].format(runs=facts.get("health_runs", 0)))
+    last = facts.get("last_backup")
+    lines.append(t["backup"].format(date=last["date"], mb=last.get("size_mb", "?"),
+                                    n=facts.get("backups_made", 0))
+                 if last else t["no_backup"])  # fmt: skip
+    if facts.get("backup_errors"):
+        lines.append(t["backup_errors"].format(n=len(facts["backup_errors"])))
+    return lines
 
 
 # ---------- the recap ----------
-INTRO_PROMPT = """You write the opening of a weekly report about Vision, a personal AI \
-assistant, for the person who uses it. Use only the facts below: add no number, event or \
-advice that is not in them. Write 2 or 3 plain, friendly sentences in {language}, \
-addressing the reader as "you". No title, no list.
+INTRO_PROMPT = """You are Vision, a personal AI assistant. Write the opening of your weekly \
+report to the person who uses you. Use only the facts below, which cover the last 7 days \
+("you" in them is that person): add no number, event or advice that is not in them. Write \
+2 or 3 plain, friendly sentences in {language}, saying "I" for yourself and "you" for the \
+person. No title, no list.
 
 Facts:
 {facts}"""
@@ -400,7 +437,7 @@ async def build_recap(vision: Vision, now: datetime | None = None,
     new_skills = [s for s in vision.skills.store.list("approved") if s["created_at"] >= since]
     runs = recaps.evals(model)
     worst = store.worst_rated(since)
-    facts = await asyncio.to_thread(reliability_facts, since)
+    facts = await asyncio.to_thread(reliability_facts, store.base_dir)
 
     approvals = counts["approvals"]
     local, cloud = counts["local_calls"], counts["cloud_calls"]
