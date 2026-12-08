@@ -1,4 +1,4 @@
-"""Voice: talk to Vision on the PC (hotkey or "Vision, ...") and hear short answers.
+"""Voice: talk to Vision on the PC (hotkey or "Vision, ...") and hear the answers.
 
 Everything runs on this PC:
     wake word   Vosk, two small models (English + French), full vocabulary, so that
@@ -18,6 +18,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 from collections import deque
 from collections.abc import Callable
 from io import BytesIO
@@ -31,6 +32,7 @@ from .logger import log_event
 
 RATE = 16_000  # Hz, mono int16: what Vosk and Whisper expect
 CHUNK = 1_600  # 0.1 s
+SURE_LANGUAGE = 0.95  # below this, speech is written in both English and French
 WAKE = re.compile(r"^\W*(vision|visions)\b[\s,.!?:]*", re.IGNORECASE)
 
 
@@ -50,10 +52,22 @@ _MD = [
 ]
 
 
+def is_emoji(ch: str) -> bool:
+    """Emojis and their joiners / skin tones (Piper would read their names); "°" stays."""
+    return (unicodedata.category(ch) == "So" and ch != "°") or (
+        ch in "‍️" or "\U0001f3fb" <= ch <= "\U0001f3ff"
+    )
+
+
 def speakable(text: str, short: bool = True, limit: int = 300) -> str:
-    """Plain sentences without links, citations or markdown; the first two if short."""
+    """Plain sentences without links, citations, markdown or emojis; the first two if
+    short."""
+    text = "".join(ch for ch in text if not is_emoji(ch))
     for pattern, repl in _MD:
         text = pattern.sub(repl, text)
+    # each line ends like a sentence, so headings and list items get a pause
+    lines = [line.strip() for line in text.splitlines()]
+    text = " ".join(line if line[-1] in ".!?:;," else f"{line}." for line in lines if line)
     text = re.sub(r"\s+", " ", text).strip()
     if not short:
         return text
@@ -64,6 +78,18 @@ def speakable(text: str, short: bool = True, limit: int = 300) -> str:
             break
         out = f"{out} {s}".strip()
     return out[:limit]
+
+
+def speak_parts(text: str, min_length: int = 20) -> list[str]:
+    """The sentences to voice one after another (a very short one joins the next), so
+    speech starts after the first sentence instead of after the whole answer."""
+    parts: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if parts and len(parts[-1]) < min_length:
+            parts[-1] = f"{parts[-1]} {sentence}"
+        elif sentence:
+            parts.append(sentence)
+    return parts
 
 
 def strip_wake_word(text: str) -> str:
@@ -107,23 +133,49 @@ class Transcriber:
 
     def transcribe(self, audio) -> tuple[str, str]:
         """audio: int16/float32 samples at 16 kHz, or an audio file (bytes or path).
-        Returns (text, "fr" | "en")."""
+        Returns (text, "fr" | "en").
+
+        Whisper's own language guess is unreliable with an accent: English was written in
+        Arabic, or "translated" into French. So it may only choose English or French, and
+        when it is not sure, both are written and the one it is more confident about wins."""
         model = self._load()
         if isinstance(audio, bytes | bytearray):
             audio = decode(bytes(audio))
         if isinstance(audio, np.ndarray) and audio.dtype == np.int16:
             audio = audio.astype(np.float32) / 32768
         start = time.perf_counter()
-        segments, info = model.transcribe(
-            audio, beam_size=1, vad_filter=True, initial_prompt=self.hints
+        # Whisper guesses the language first; the text is only written when it is read
+        segments, info = self._run(model, audio, None)
+        sure = info.language in ("en", "fr") and info.language_probability >= SURE_LANGUAGE
+        if sure:
+            text, lang, _ = self._read(segments, info.language)
+        else:
+            tries = [self._read(self._run(model, audio, lang)[0], lang) for lang in ("en", "fr")]
+            text, lang, _ = max(tries, key=lambda r: r[2])
+            lang = language_of(text, default=lang)  # "fr" can win while writing English words
+        log_event(
+            "voice_transcribe",
+            seconds=round(time.perf_counter() - start, 1),
+            lang=lang,
+            guess=f"{info.language} {info.language_probability:.2f}",
+            both=not sure,
         )
-        text = " ".join(s.text.strip() for s in segments).strip()
-        lang = info.language
-        if lang not in ("fr", "en"):  # we only speak these two: take the likelier one
-            probs = dict(info.all_language_probs or [])
-            lang = "fr" if probs.get("fr", 0) >= probs.get("en", 0) else "en"
-        log_event("voice_transcribe", seconds=round(time.perf_counter() - start, 1), lang=lang)
         return text, lang
+
+    def _run(self, model, audio, lang: str | None):
+        return model.transcribe(
+            audio, beam_size=1, vad_filter=True, language=lang, initial_prompt=self.hints
+        )
+
+    @staticmethod
+    def _read(segments, lang: str) -> tuple[str, str, float]:
+        """(text, language, Whisper's mean confidence in it)."""
+        segments = list(segments)
+        text = " ".join(s.text.strip() for s in segments).strip()
+        confidence = (
+            sum(s.avg_logprob for s in segments) / len(segments) if segments else float("-inf")
+        )
+        return text, lang, confidence
 
 
 # ---------- text to speech ----------
@@ -179,13 +231,21 @@ class Speaker:
             w.writeframes(audio.tobytes())
         return buf.getvalue()
 
-    def say(self, text: str, lang: str) -> None:
+    def say(self, text: str, lang: str, stop: threading.Event | None = None) -> None:
+        """Speak sentence by sentence: the next one is voiced while the current one plays.
+        Setting `stop` (and calling sounddevice.stop) ends it early."""
         import sounddevice as sd
 
-        audio, rate = self.synthesize(text, lang)
-        if len(audio):
-            sd.play(audio, rate)
-            sd.wait()
+        for part in speak_parts(text):
+            if stop and stop.is_set():
+                break
+            audio, rate = self.synthesize(part, lang)
+            sd.wait()  # the previous sentence has finished
+            if stop and stop.is_set():
+                break
+            if len(audio):
+                sd.play(audio, rate)
+        sd.wait()
 
 
 # ---------- wake word ----------
@@ -272,7 +332,7 @@ Ask = Callable[[str], str]  # question -> answer (the tray sends it to Vision's 
 
 class VoiceAssistant:
     """Listens in the background: hotkey or wake word -> record -> transcribe -> ask ->
-    speak a short answer. `on_event(kind, data)` lets the tray show what happens."""
+    speak the answer. `on_event(kind, data)` lets the tray show what happens."""
 
     def __init__(
         self,
@@ -290,6 +350,7 @@ class VoiceAssistant:
         self.state = "off"  # off | idle | recording | thinking | speaking
         self.wake_enabled = bool(cfg.get("wake_word", True))
         self._trigger = threading.Event()
+        self._hush = threading.Event()  # stop speaking now
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._hotkeys = None
@@ -315,7 +376,13 @@ class VoiceAssistant:
         self.state = "off"
 
     def trigger(self) -> None:
-        """Start listening now (hotkey, tray menu)."""
+        """Start listening now (hotkey, tray menu); while Vision speaks, stop speaking."""
+        if self.state == "speaking":
+            import sounddevice as sd
+
+            self._hush.set()
+            sd.stop()
+            return
         self._trigger.set()
 
     def status(self) -> dict:
@@ -393,10 +460,12 @@ class VoiceAssistant:
                 "Je n'arrive pas à joindre Vision." if lang == "fr" else "I can't reach Vision."
             )
         self.on_event("answer", {"question": question, "answer": answer, "lang": lang})
-        mode = self.cfg.get("speak", "short")
+        mode = self.cfg.get("speak", "full")
         if mode != "off":
             spoken = speakable(answer, short=mode == "short")
+            self._hush.clear()
             self._set("speaking", text=spoken)
             if spoken:
                 expected = requested_language(question) or lang
-                self.speaker.say(spoken, language_of(spoken, default=expected))
+                voice = language_of(spoken, default=expected)  # one voice for the whole answer
+                self.speaker.say(spoken, voice, stop=self._hush)

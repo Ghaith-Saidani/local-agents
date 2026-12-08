@@ -38,7 +38,7 @@ from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
 from core.skills import SkillError
-from core.voice import Speaker, Transcriber, speakable
+from core.voice import Speaker, Transcriber, speak_parts, speakable
 
 state: dict = {}
 _background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
@@ -192,7 +192,7 @@ class PauseIn(BaseModel):
 class SpeakIn(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     language: Literal["fr", "en"] = "en"
-    full: bool = False
+    part: int = Field(0, ge=0)  # which sentence part (the X-Parts header says how many)
 
 
 class SkillIn(BaseModel):
@@ -689,15 +689,18 @@ async def voice_transcribe(request: Request):
 
 @app.post("/api/voice/speak")
 async def voice_speak(body: SpeakIn):
-    """Text -> spoken WAV (a short version unless full=true)."""
-    text = speakable(body.text, short=not body.full)
-    if not text:
+    """The whole answer, spoken part by part: one call per sentence part (the X-Parts
+    header says how many), so the dashboard plays one while it fetches the next."""
+    parts = speak_parts(speakable(body.text, short=False))
+    if not parts:
         raise HTTPException(400, "nothing to say")
-    # the voice follows the language of what is said (English: Alan, French: Jessica);
+    if body.part >= len(parts):
+        raise HTTPException(404, f"the answer has {len(parts)} parts")
+    # one voice for the whole answer, by its language (English: Alan, French: Jessica);
     # the caller's language only decides when the text is unclear
-    voice = language_of(text, default=body.language)
-    wav = await asyncio.to_thread(state["speaker"].wav, text, voice)
-    return Response(wav, media_type="audio/wav")
+    voice = language_of(" ".join(parts), default=body.language)
+    wav = await asyncio.to_thread(state["speaker"].wav, parts[body.part], voice)
+    return Response(wav, media_type="audio/wav", headers={"X-Parts": str(len(parts))})
 
 
 @app.get("/api/phone")

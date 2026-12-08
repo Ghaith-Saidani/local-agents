@@ -352,14 +352,15 @@ export const api = {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `error ${r.status}`);
     return (await r.json()) as { text: string; language: string };
   },
-  speak: async (text: string, language: string) => {
+  /** One sentence part of an answer as audio, and how many parts the answer has. */
+  speak: async (text: string, language: string, part = 0) => {
     const r = await fetch("/api/voice/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language: language === "fr" ? "fr" : "en" }),
+      body: JSON.stringify({ text, language: language === "fr" ? "fr" : "en", part }),
     });
     if (!r.ok) throw new Error(`speak failed: ${r.status}`);
-    return r.blob();
+    return { audio: await r.blob(), parts: Number(r.headers.get("X-Parts") ?? 1) };
   },
 };
 
