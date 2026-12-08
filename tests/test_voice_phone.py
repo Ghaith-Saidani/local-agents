@@ -2,13 +2,14 @@
 models or network)."""
 
 import asyncio
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from core import phone
 from core.approvals import ApprovalManager
-from core.voice import CHUNK, Utterance, decode, speakable, strip_wake_word
+from core.voice import CHUNK, Utterance, decode, speak_parts, speakable, strip_wake_word
 
 
 def test_speakable_removes_links_citations_and_markdown():
@@ -19,7 +20,60 @@ def test_speakable_removes_links_citations_and_markdown():
     assert speakable(answer) == "Antonelli won the Qatar GP. He started from pole!"
     full = speakable(answer, short=False)
     assert "Third sentence" in full and "http" not in full and "Sources" not in full
-    assert speakable("- item one\n- item two", short=False) == "item one item two"
+    # each line ends like a sentence, so list items and headings get a pause
+    assert speakable("Steps\n- item one\n- item two", short=False) == "Steps. item one. item two."
+
+
+def test_full_answers_are_spoken_in_sentence_parts():
+    answer = "Short. " + " ".join(f"Sentence number {i} is long enough here." for i in range(12))
+    parts = speak_parts(speakable(answer, short=False))
+    assert len(parts) == 12  # nothing is cut: every sentence is said
+    assert parts[0].startswith("Short. Sentence number 0")  # a very short one joins the next
+    assert parts[-1] == "Sentence number 11 is long enough here."
+    assert speak_parts("") == []
+
+
+class FakeSoundDevice:
+    def __init__(self):
+        self.played: list[int] = []
+
+    def play(self, audio, rate):
+        self.played.append(len(audio))
+
+    def wait(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+def test_speaker_says_every_part_and_stops_when_asked(monkeypatch):
+    import sys
+    import threading
+
+    from core.voice import Speaker
+
+    sd = FakeSoundDevice()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    speaker = Speaker.__new__(Speaker)
+    stop = threading.Event()
+    voiced: list[str] = []
+
+    def synthesize(text, lang):
+        voiced.append(text)
+        if len(voiced) == 2:
+            stop.set()  # the hotkey is pressed while the second sentence is voiced
+        return np.ones(len(text), dtype=np.int16), 22_050
+
+    speaker.synthesize = synthesize
+    text = "First sentence is here and long. Second one is also long enough. Third one, too!"
+    speaker.say(text, "en")
+    assert len(sd.played) == 3
+    sd.played.clear()
+    voiced.clear()
+    stop.clear()
+    speaker.say(text, "en", stop=stop)
+    assert sd.played == [len("First sentence is here and long.")]
 
 
 def test_voice_settings_accept_a_path_or_a_speaker():
@@ -147,3 +201,59 @@ def test_approval_requests_reach_listeners(store):
 def test_tailscale_missing_is_reported(monkeypatch):
     monkeypatch.setattr(phone, "tailscale_exe", lambda: None)
     assert phone.tailscale_status() == {"installed": False, "online": False, "url": ""}
+
+
+class FakeWhisper:
+    """Guesses the top language of `probs`; writes `texts[lang]` with `confidence[lang]`."""
+
+    def __init__(self, probs, texts, confidence):
+        self.probs, self.texts, self.confidence = probs, texts, confidence
+        self.languages: list[str | None] = []
+
+    def transcribe(self, audio, language=None, **kwargs):
+        self.languages.append(language)
+        guess, p = max(self.probs.items(), key=lambda kv: kv[1])
+        lang = language or guess
+        seg = SimpleNamespace(
+            text=self.texts.get(lang, "?"), avg_logprob=self.confidence.get(lang, -2)
+        )
+        return iter([seg]), SimpleNamespace(language=guess, language_probability=p)
+
+
+def transcriber_with(model):
+    import threading
+
+    from core.voice import Transcriber
+
+    t = Transcriber.__new__(Transcriber)
+    t.hints, t._model, t._lock = "Vision", model, threading.Lock()
+    return t
+
+
+def test_english_with_an_accent_is_not_written_in_another_language():
+    # Whisper guessed Arabic, then French: both are tried only as English or French,
+    # and the version Whisper is more confident about wins
+    model = FakeWhisper(
+        {"ar": 0.6, "fr": 0.3, "en": 0.1},
+        {"en": "Explain how a rainbow forms", "fr": "Explainvez-vous à une belle forme."},
+        {"en": -0.5, "fr": -1.2},
+    )
+    assert transcriber_with(model).transcribe(np.zeros(16_000, dtype=np.float32)) == (
+        "Explain how a rainbow forms",
+        "en",
+    )
+    assert model.languages == [None, "en", "fr"]  # the Arabic guess is never written
+
+
+def test_a_clear_language_is_written_once():
+    model = FakeWhisper({"fr": 0.99, "en": 0.01}, {"fr": "Bonjour"}, {"fr": -0.2})
+    assert transcriber_with(model).transcribe(np.zeros(16_000, dtype=np.float32)) == (
+        "Bonjour",
+        "fr",
+    )
+    assert model.languages == [None]  # one pass, as before
+
+
+def test_emojis_are_not_read_aloud():
+    answer = "Hello, Ghaith! 😊 Great job 👍🏽✅\n- Rain 🌧️ tomorrow, 5 °C ❤️"
+    assert speakable(answer, short=False) == "Hello, Ghaith! Great job. Rain tomorrow, 5 °C."

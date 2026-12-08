@@ -139,7 +139,8 @@ voice:                           # runs inside the tray app; everything stays on
     fr: {model: piper/fr_FR-upmc-medium.onnx, speaker: 0}   # Jessica (female)
     en: {model: piper/en_GB-alan-medium.onnx}               # Alan (British male)
     # optional per voice: speed (1.0 normal, 1.15 slower)
-  speak: short                   # short | full | off
+  speak: full                    # full (sentence by sentence) | short (2 sentences) | off
+                                 # while Vision speaks, the hotkey stops it
   max_record_seconds: 15
   silence_seconds: 0.9           # this much quiet ends what you say
 

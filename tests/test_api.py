@@ -90,3 +90,19 @@ def test_today_jobs_and_pause(client):
     assert sched.paused is True and sched.due_jobs() == []
     assert client.delete(f"/api/jobs/{job['id']}").json() == {"ok": True}
     assert client.delete(f"/api/jobs/{job['id']}").status_code == 404
+
+
+def test_speak_returns_the_whole_answer_part_by_part(client):
+    said = []
+    api.state["speaker"] = SimpleNamespace(
+        wav=lambda text, lang: said.append((text, lang)) or b"RIFF"
+    )
+    text = "Il fait beau à Tunis aujourd'hui. Demain, il va pleuvoir toute la journée."
+    first = client.post("/api/voice/speak", json={"text": text, "language": "en"})
+    assert first.status_code == 200 and first.headers["X-Parts"] == "2"
+    second = client.post("/api/voice/speak", json={"text": text, "part": 1})
+    assert second.status_code == 200
+    # every part in the voice of the whole answer (French: Jessica)
+    assert said == [("Il fait beau à Tunis aujourd'hui.", "fr"),
+                    ("Demain, il va pleuvoir toute la journée.", "fr")]  # fmt: skip
+    assert client.post("/api/voice/speak", json={"text": text, "part": 2}).status_code == 404
