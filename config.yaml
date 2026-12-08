@@ -170,6 +170,15 @@ news:
   default_interval_hours: 24
   articles_per_digest: 6
 
+watch:                           # Phase 10: GitHub watcher (see core/watcher.py), through your
+  github:                        # `gh` login; no model, no Docker
+    enabled: true
+    repos: [local-agents]        # CI runs, new issues and PRs; a bare name is one of your repos
+                                 # (notifications: mentions, review requests, replies, all repos)
+    every_minutes: 10
+    quiet_hours: "23:00-07:00"   # no push then: alerts wait for the morning briefing ("" = never)
+    approval_hours: 12           # how long a Fix it pull request waits for your approval
+
 skills:                          # Phase 6: tools Vision writes itself (see core/skills.py)
   suggest: true                  # offer to write a tool when you repeat a kind of request
   repeat_count: 3                # this many similar requests (this one included)...
@@ -216,6 +225,22 @@ mcp:                             # Phase 7: Model Context Protocol (see core/mcp
       folders: [workspace/shared]  # the ONLY folder it may see (made if missing)
       tools: [list_directory, read_text_file, search_files,
               get_file_info, write_file, create_directory]
+
+study:                           # Phase 12: "quiz me on X" (see core/study.py); web topics only
+  target_cards: 20               # cards made per topic (from a deep search, one passage at a time)
+  max_passages: 18               # source passages read to write them (2 cards asked per passage)
+  cards_per_passage: 2
+  quiz_cards: 5                  # cards per quiz in the chat or by voice
+
+reliability:                     # Phase 8: always on, warns on failure, nightly backups (core/reliability.py)
+  backup_dir: 'D:\VisionBackup'  # another disk than C: (VISION_BACKUP_DIR in .env overrides it)
+  backup_time: "03:00"           # nightly; if the PC was off then, it runs when Vision starts
+  keep_backups: 14               # the newest 14 dated backups are kept
+  health_time: "07:50"           # quick checks before the briefing; the phone hears only failures
+  startup_check_delay_seconds: 180  # let Ollama and Docker start before the startup check
+  restore_wait_hours: 24         # a restore waits this long for your approval
+  log_days: 30                   # daily logs (logs/*.jsonl) older than this are deleted
+  min_free_gb: 5                 # warn when C: or the backup disk has less free space
 
 server:
   host: 127.0.0.1                # local only

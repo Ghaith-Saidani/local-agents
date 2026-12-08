@@ -5,7 +5,12 @@
 Menu: open the dashboard · talk · ask about my screen · briefing now · pause scheduled
 tasks · start at login · quit.
 Notifications from scheduled jobs (briefing, reminders, your tasks) appear as Windows
-notifications from the icon. A second start just opens the dashboard.
+notifications from the icon. A second start just opens the dashboard (`--quiet`: does
+nothing, for the watchdog task that tries every 5 minutes).
+
+Start at login is the watchdog task "Vision" (core/reliability.py): at logon, then every
+5 minutes it starts the tray if it is not running. If the server thread dies, the tray
+exits with code 1, so the watchdog starts a fresh one.
 """
 
 from __future__ import annotations
@@ -13,12 +18,12 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import threading
 import time
 import webbrowser
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -26,46 +31,48 @@ import pystray
 import uvicorn
 from PIL import Image, ImageDraw, ImageFilter
 
-from core.config import PROJECT_ROOT, load_config, logs_dir
+from core import reliability
+from core.config import load_config, logs_dir
 from core.logger import log_event
 from core.scheduler import Scheduler
 
+# the Startup-folder shortcut used before Phase 8 (the watchdog task replaces it)
 STARTUP_LINK = (
     Path.home() / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/Vision.lnk"
 )
 
 
-# ---------- start at login (a shortcut in the user's Startup folder; no admin needed) ----
+# ---------- start at login (the watchdog task; no admin needed) ----------
 
 
 def autostart_enabled() -> bool:
-    return STARTUP_LINK.exists()
+    return reliability.task_installed()
 
 
 def set_autostart(enabled: bool) -> None:
-    if not enabled:
-        STARTUP_LINK.unlink(missing_ok=True)
+    STARTUP_LINK.unlink(missing_ok=True)  # the task starts Vision now: never both
+    if enabled:
+        reliability.install_task()
+    else:
+        reliability.remove_task()
+
+
+def watch_server(thread: threading.Thread, quitting: threading.Event, icon) -> None:
+    """When the server thread ends without "Quit", exit with code 1: the watchdog task
+    then starts a fresh Vision (an icon with nothing behind it helps nobody)."""
+    thread.join()
+    if quitting.is_set():
         return
-    pythonw = PROJECT_ROOT / ".venv" / "Scripts" / "pythonw.exe"
-    script = (
-        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); "
-        "$s.TargetPath = $env:TARGET; $s.Arguments = $env:ARGS; "
-        "$s.WorkingDirectory = $env:WORKDIR; $s.Description = 'Vision assistant'; $s.Save()"
-    )
-    env = {
-        **os.environ,
-        "LINK": str(STARTUP_LINK),
-        "TARGET": str(pythonw),
-        "ARGS": f'"{PROJECT_ROOT / "vision.py"}" tray',
-        "WORKDIR": str(PROJECT_ROOT),
-    }
-    subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-        env=env,
-        check=True,
-        capture_output=True,
-        timeout=30,
-    )
+    log_event("server_died")
+    try:
+        with closing(reliability.ReliabilityStore()) as store:
+            store.record("server_died")
+    except Exception:
+        pass
+    try:
+        icon.stop()
+    finally:
+        os._exit(1)
 
 
 # ---------- tray ----------
@@ -144,6 +151,8 @@ def stream_answer(url: str, body: dict, conversation: dict | None = None) -> str
                 conversation["id"] = ev["id"]
             elif ev["type"] == "answer":
                 answer = ev["content"]
+                if conversation is not None:  # a quiz waits for a reply
+                    conversation["listen"] = bool(ev.get("listen"))
             elif ev["type"] == "error":
                 answer = ev["message"]
     return answer
@@ -191,8 +200,14 @@ def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
         if kind == "answer":  # the full answer stays readable after it was spoken
             icon.notify(data["answer"][:250] or "(no answer)", data["question"][:60])
 
+    conversation: dict = {}
     voice = VoiceAssistant(
-        ask_vision(url, {}), on_event, transcriber, speaker, ask_screen=ask_screen(url)
+        ask_vision(url, conversation),
+        on_event,
+        transcriber,
+        speaker,
+        keep_listening=lambda: bool(conversation.get("listen")),
+        ask_screen=ask_screen(url),
     )
     app.state.voice = voice
     try:
@@ -203,24 +218,27 @@ def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
     return voice
 
 
-def run_tray() -> None:
+def run_tray(quiet: bool = False) -> None:
+    """`quiet`: started by the watchdog task, so no browser tab when Vision already runs."""
     cfg = load_config()["server"]
     host, port = cfg["host"], cfg["port"]
     url = f"http://{host}:{port}"
     if server_running(host, port):  # already running: just show it
-        webbrowser.open(url)
+        if not quiet:
+            webbrowser.open(url)
         return
 
     if sys.stdout is None:  # pythonw.exe has no console: keep server output in logs/
-        out = open(logs_dir() / "tray.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
-        sys.stdout = sys.stderr = out
+        sys.stdout = sys.stderr = reliability.RotatingLog(logs_dir() / "tray.log")
 
     from server.app import app  # imported late: the console redirect must come first
 
     scheduler = Scheduler()
     app.state.scheduler = scheduler
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
-    threading.Thread(target=server.run, name="vision-server", daemon=True).start()
+    server_thread = threading.Thread(target=server.run, name="vision-server", daemon=True)
+    server_thread.start()
+    quitting = threading.Event()
 
     def open_dashboard(icon, item):
         webbrowser.open(url)
@@ -243,7 +261,7 @@ def run_tray() -> None:
     def toggle_autostart(icon, item):
         try:
             set_autostart(not autostart_enabled())
-        except (OSError, subprocess.SubprocessError) as e:
+        except Exception as e:  # PowerShell missing, refused, timed out...
             icon.notify(f"Could not change start at login: {e}", "Vision")
 
     voice = start_voice(app, url, lambda: icon)
@@ -262,6 +280,7 @@ def run_tray() -> None:
             voice.wake_enabled = not voice.wake_enabled
 
     def quit_app(icon, item):
+        quitting.set()
         if voice:
             voice.stop()
         server.should_exit = True
@@ -301,5 +320,6 @@ def run_tray() -> None:
     )
     # Windows limits notification text; the dashboard keeps the full text
     scheduler.listeners.append(lambda n: icon.notify(n["body"][:250], n["title"][:60]))
-    log_event("tray_start", url=url)
+    log_event("tray_start", url=url, quiet=quiet)
+    threading.Thread(target=watch_server, args=(server_thread, quitting, icon), daemon=True).start()
     icon.run()

@@ -343,11 +343,14 @@ def beep(freq: float = 880, seconds: float = 0.12) -> None:
 
 Ask = Callable[[str], str]  # question -> answer (the tray sends it to Vision's API)
 AskScreen = Callable[[str, screen.Seen], str]  # question, screen text -> answer
+FOLLOW_UPS = 30  # most answers heard in a row without the wake word (a quiz)
 
 
 class VoiceAssistant:
     """Listens in the background: hotkey or wake word -> record -> transcribe -> ask ->
-    speak the answer. `on_event(kind, data)` lets the tray show what happens."""
+    speak the answer. `on_event(kind, data)` lets the tray show what happens.
+    `keep_listening()`: True after an answer that waits for a reply (a quiz question): Vision
+    then listens again right away, without the wake word."""
 
     def __init__(
         self,
@@ -355,6 +358,7 @@ class VoiceAssistant:
         on_event: Callable[[str, dict], None] | None = None,
         transcriber: Transcriber | None = None,
         speaker: Speaker | None = None,
+        keep_listening: Callable[[], bool] | None = None,
         ask_screen: AskScreen | None = None,
     ):
         cfg = load_config()["voice"]
@@ -367,6 +371,7 @@ class VoiceAssistant:
         self.on_event = on_event or (lambda kind, data: None)
         self.transcriber = transcriber or Transcriber()
         self.speaker = speaker or Speaker()
+        self.keep_listening = keep_listening or (lambda: False)
         self.state = "off"  # off | idle | recording | thinking | speaking
         self.wake_enabled = bool(cfg.get("wake_word", True))
         self._trigger = threading.Event()
@@ -464,13 +469,19 @@ class VoiceAssistant:
                 look, self._look = self._look, None
                 noise = float(np.median(levels)) if levels else 100.0
                 try:
-                    if look is None:
-                        # the wake word is already in the pre-roll; a hotkey starts fresh
-                        utt = self._listen(mic, noise, list(preroll) if woke else [], woke)
-                        mic.stop()  # don't hear ourselves while thinking and speaking
-                        self._handle(utt.audio())
-                    else:
+                    if look is not None:
                         self._screen(mic, noise, look)
+                        continue  # (the finally below still runs)
+                    # the wake word is already in the pre-roll; a hotkey starts fresh
+                    self._listen(mic, noise, list(preroll) if woke else [], woke)
+                    # a quiz waits for the answer: listen again, no wake word needed
+                    for _ in range(FOLLOW_UPS):
+                        if not self.keep_listening() or self._stop.is_set():
+                            break
+                        mic.start()
+                        if not self._listen(mic, noise, [], False, follow_up=True):
+                            self.ask("stop")  # nobody answered: end the quiz quietly
+                            break
                 finally:
                     preroll.clear()
                     if wake:
@@ -478,7 +489,9 @@ class VoiceAssistant:
                     mic.start()
                     self._set("idle")
 
-    def _listen(self, mic, noise: float, preroll: list, wake: bool = False, wait_s: float = 5):
+    def _record(
+        self, mic, noise: float, preroll: list[np.ndarray], woke: bool, wait_s: float = 5
+    ) -> Utterance:
         """Beep, then record until the speaker stops (or nobody spoke within wait_s)."""
         utt = Utterance(
             noise,
@@ -487,11 +500,21 @@ class VoiceAssistant:
             preroll,
             wait_s,
         )
-        self._set("recording", wake=wake)
+        self._set("recording", wake=woke)
         beep()
         while not self._stop.is_set() and not utt.add(mic.read(CHUNK)[0][:, 0].copy()):
             pass
+        mic.stop()  # don't hear ourselves while thinking and speaking
         return utt
+
+    def _listen(
+        self, mic, noise: float, preroll: list[np.ndarray], woke: bool, follow_up: bool = False
+    ) -> bool:
+        """Record one utterance and handle it; False when nothing was said."""
+        utt = self._record(mic, noise, preroll, woke)
+        if follow_up and not utt.heard:
+            return False
+        return self._handle(utt.audio())
 
     # ---------- screen helper ----------
     def see(self, whole: bool) -> Future:
@@ -501,8 +524,7 @@ class VoiceAssistant:
 
     def _screen(self, mic, noise: float, whole: bool) -> None:
         seen = self.see(whole)
-        utt = self._listen(mic, noise, [], wait_s=self.screen_cfg.get("wait_seconds", 3))
-        mic.stop()
+        utt = self._record(mic, noise, [], False, self.screen_cfg.get("wait_seconds", 3))
         self._set("thinking")
         question, lang = "", None
         if utt.heard:
@@ -546,18 +568,19 @@ class VoiceAssistant:
         self._speak(answer, question, lang or "en", self.screen_cfg.get("speak", "short"))
         return answer
 
-    def _handle(self, audio: np.ndarray) -> None:
+    def _handle(self, audio: np.ndarray) -> bool:
+        """Transcribe, ask, speak; False when no words were heard."""
         self._set("thinking")
         text, lang = self.transcriber.transcribe(audio)
         question = strip_wake_word(text)
         if len(question) < 2:
             self._set("speaking", text="")
             self.speaker.say("Oui ?" if lang == "fr" else "Yes?", lang)
-            return
+            return False
         about_screen = screen.look_request(question)
         if about_screen is not None and self.ask_screen:  # "Vision, look at my screen, ..."
             self.answer_screen(about_screen, lang, screen.look(False))
-            return
+            return True
         self.on_event("heard", {"text": question, "lang": lang})
         try:
             answer = self.ask(question)
@@ -568,6 +591,7 @@ class VoiceAssistant:
             )
         self.on_event("answer", {"question": question, "answer": answer, "lang": lang})
         self._speak(answer, question, lang, self.cfg.get("speak", "full"))
+        return True
 
     def _speak(self, answer: str, question: str, lang: str, mode: str) -> None:
         if mode != "off":

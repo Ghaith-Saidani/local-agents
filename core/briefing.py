@@ -2,7 +2,8 @@
 
 The briefing is assembled in code (fast and predictable) from:
     weather for your cities · new articles on the topics you follow · PC health ·
-    coding tasks waiting for you · what is scheduled today
+    coding tasks waiting for you · GitHub alerts held during quiet hours ·
+    study cards due · what is scheduled today
 It is saved in the Library (kind "briefing") and announced with a notification.
 """
 
@@ -20,6 +21,7 @@ from .db import TIME_FMT
 from .logger import log_event
 from .operator import health_text, pc_health, weather, weather_text
 from .research import ResearchResult
+from .study import briefing_lines
 
 if TYPE_CHECKING:
     from .orchestrator import Vision
@@ -99,8 +101,11 @@ async def build_briefing(vision: Vision, emit: Emit = _no_emit) -> ResearchResul
         ("News on your topics", news),
         ("PC health", health_text(health)),
         ("Coding", coding_section(vision)),
+        ("GitHub", vision.watcher.briefing_section()),
+        ("Study", briefing_lines(vision.study)),
         ("Today", schedule_section(vision)),
     ]
+    sections = [(title, text) for title, text in sections if text]  # no study topic: no section
     day = datetime.now().strftime("%A %d %B")
     body = "\n\n".join(f"## {title}\n{text}" for title, text in sections)
     return ResearchResult(
@@ -125,16 +130,37 @@ def headline(r: ResearchResult) -> str:
 # ---------- scheduled jobs ----------
 
 
+def _reliability_job(sched, kind: str) -> None:
+    """Phase 8 jobs: nightly backup + log cleanup, or the quick health checks."""
+    from contextlib import closing
+
+    from .reliability import ReliabilityStore, nightly, run_health
+
+    with closing(ReliabilityStore(sched.base_dir)) as store:
+        if kind == "backup":
+            nightly(store)
+        else:
+            run_health(sched, store)
+
+
 async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
-    """Run one due job and plan its next run (always, even if it failed)."""
+    """Run one due job and plan its next run (always, even if it failed; a postponed
+    weekly job has already moved its next run)."""
     sched = vision.scheduler
+    postponed = False
     try:
-        if job["kind"] == "briefing":
+        if job["kind"] in ("eval", "recap"):  # weekly (core/recap.py)
+            from .recap import run_weekly_job
+
+            postponed = not await run_weekly_job(vision, job)
+        elif job["kind"] == "briefing":
             result = await build_briefing(vision, emit)
             rid = await asyncio.to_thread(vision.library.save, result)
             sched.notify(result.title, headline(result), link=f"library:{rid}")
         elif job["kind"] == "reminder":
             sched.notify("⏰ " + job["title"], job["payload"] or job["title"])
+        elif job["kind"] in ("backup", "health"):
+            await asyncio.to_thread(_reliability_job, sched, job["kind"])
         elif job["kind"] == "prompt":
             conv = vision.store.create_conversation(f"⏱ {job['title']}")
             out = await vision.handle(conv["id"], job["payload"], emit)
@@ -144,4 +170,5 @@ async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
         log_event("job_error", id=job["id"], error=repr(e))
         sched.notify("⚠ " + job["title"], f"This scheduled task failed: {e}")
     finally:
-        await asyncio.to_thread(sched.finish_job, job["id"])
+        if not postponed:
+            await asyncio.to_thread(sched.finish_job, job["id"])

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 360" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="360" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">Backup and restore</text>
+  <text x="24" y="56" font-size="13" fill="#6b7280">Every night at 03:00, to another physical disk. Putting a backup back needs your approval.</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="80" width="220" height="150" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="34" y="104" font-size="14" font-weight="600" fill="#111827">C: (NVMe SSD)</text>
+    <text x="34" y="126">memory/vision.db (+ WAL)</text><text x="34" y="142">memory/skills</text><text x="34" y="158">memory/finetune</text><text x="34" y="174">config.yaml, .env</text>
+    <text x="34" y="200" fill="#6b7280">Vision may be writing:</text><text x="34" y="216" fill="#6b7280">a plain file copy could be broken</text>
+
+    <rect x="280" y="80" width="200" height="150" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="294" y="104" font-size="14" font-weight="600" fill="#111827">Nightly backup</text>
+    <text x="294" y="126">SQLite backup API:</text><text x="294" y="142">a consistent copy, then</text><text x="294" y="158">an integrity check</text><text x="294" y="174">written as .partial, then</text><text x="294" y="190">renamed (never half a backup)</text><text x="294" y="206">old logs (30 days) deleted</text>
+
+    <rect x="520" y="80" width="240" height="150" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="534" y="104" font-size="14" font-weight="600" fill="#111827">D:\VisionBackup (HDD)</text>
+    <text x="534" y="126">2026-12-08\  6.2 MB</text><text x="534" y="142">2026-12-07\  …</text><text x="534" y="158">… the newest 14 are kept</text><text x="534" y="174">manifest.json in each</text>
+    <text x="534" y="200" fill="#16a34a" font-weight="600">another physical disk than C:</text><text x="534" y="216" fill="#6b7280">(.env never to a cloud folder)</text>
+
+    <line x1="240" y1="155" x2="276" y2="155" stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)"/>
+    <line x1="480" y1="155" x2="516" y2="155" stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)"/>
+
+    <rect x="20" y="258" width="740" height="84" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="34" y="282" font-size="14" font-weight="600" fill="#111827">Restore (tier 3): vision.py restore &lt;date&gt;, or Restore… in the dashboard</text>
+    <text x="34" y="304">1 approval card (dashboard + phone)  →  2 Vision stops  →  3 safety copy of today's state (before-restore-…)</text>
+    <text x="34" y="324">→  4 the backup goes back (database, skills, finetune, .env; not config.yaml, which is in git)  →  5 Vision starts</text>
+  </g>
+</svg>

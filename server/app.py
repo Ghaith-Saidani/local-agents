@@ -2,8 +2,8 @@
 
 Chat replies and research stream as Server-Sent Events so the dashboard can show
 every agent step (model used, tool calls, approvals, searches, pages read) live.
-A background loop runs scheduled jobs (daily briefing, reminders, your tasks) and
-checks topic watches for news digests.
+A background loop runs scheduled jobs (daily briefing, reminders, your tasks), checks
+topic watches for news digests, and watches GitHub (core/watcher.py).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import mimetypes
+import os
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
@@ -21,6 +22,8 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from core import reliability as rel
+from core.agent import _no_emit
 from core.approvals import ApprovalManager
 from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
@@ -35,11 +38,14 @@ from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
 from core.phone import PhonePush, ntfy_topic, phone_url, tailscale_status
 from core.projects import GitError, load_projects
+from core.recap import EVAL_JOB, RECAP_JOB, publish_recap
 from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
 from core.skills import SkillError
+from core.study import LEVELS, choices, grade_choice, parse_day
 from core.voice import Speaker, Transcriber, speak_parts, speakable
+from core.watcher import ACTIONS
 
 state: dict = {}
 _background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
@@ -71,11 +77,26 @@ async def lifespan(app: FastAPI):
         ),
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
-    state["vision"].scheduler.ensure_briefing(cfg["briefing"]["time"])
+    sched = state["vision"].scheduler
+    sched.ensure_briefing(cfg["briefing"]["time"])
+    # Phase 8: nightly backup (the first one at once), morning health check, start record
+    rcfg = cfg["reliability"]
+    sched.ensure_daily("backup", "Nightly backup", rcfg["backup_time"], run_now=True)
+    sched.ensure_daily("health", "Morning health check", rcfg["health_time"])
+    state["reliability"] = rel.ReliabilityStore(sched.base_dir)
+    state["reliability"].mark_start(pid=os.getpid())
+    for job in (EVAL_JOB, RECAP_JOB):  # Sunday 19:00 eval, 20:00 recap (core/recap.py)
+        sched.ensure_job(*job)
+    # the weekly eval waits while you talk to the tray's voice assistant
+    state["vision"].voice_state = lambda: (
+        app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
+    )
+    state["vision"].study.fail_interrupted()  # cards being made when Vision stopped
     # phone pushes (ntfy) for notifications and approval requests, when a topic is set
     phone = PhonePush()
     state["vision"].scheduler.listeners.append(phone.notification)
     approvals.listeners.append(phone.approval)
+    state["vision"].watcher.listeners.append(phone.github)
     # voice engines: shared with the tray's voice assistant when it runs, else loaded
     # on first use by the dashboard's microphone
     state.update(
@@ -87,16 +108,22 @@ async def lifespan(app: FastAPI):
     mcp_server = build_server(state["vision"])
     state["mcp_app"] = mcp_server.streamable_http_app(streamable_http_path="/mcp")
     loop = asyncio.create_task(_scheduler_loop())
+    _spawn(_startup_health(rcfg["startup_check_delay_seconds"]))
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(mcp_server.session_manager.run())
         yield
         state.pop("mcp_app", None)
     loop.cancel()
+    state["reliability"].record("stop", reason="quit")
+    state["reliability"].close()
     await state["vision"].connectors.close()
     state["vision"].coder.tasks.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
+    state["vision"].recaps.close()
+    state["vision"].watcher.close()
     state["vision"].skills.store.close()
+    state["vision"].study.close()
     state["training"].close()
     library.close()
     store.close()
@@ -214,8 +241,35 @@ class SkillRunIn(BaseModel):
     args: dict = {}
 
 
+class RestoreIn(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
 class TrainingPatch(BaseModel):
     include: bool
+
+
+class StudyTopicIn(BaseModel):
+    topic: str = Field(min_length=2, max_length=120)
+    level: Literal[LEVELS] = "intermediate"
+    exam_date: str | None = None  # YYYY-MM-DD
+    language: Literal["auto", "en", "fr"] = "auto"
+
+
+class StudyTopicPatch(BaseModel):
+    exam_date: str | None = None  # "" clears it
+
+
+class StudyAnswerIn(BaseModel):
+    choice: str = Field(min_length=1)
+
+
+class StudyGradeIn(BaseModel):
+    grade: Literal["yes", "almost", "no"]
+
+
+class SuggestionIn(BaseModel):
+    action: Literal["keep", "delete", "done", "dismiss"]
 
 
 class WatchPatch(BaseModel):
@@ -640,6 +694,40 @@ async def briefing_now():
     return _stream_run(start)
 
 
+# ---------- weekly recap (core/recap.py) ----------
+@app.post("/api/recap")
+async def recap_now():
+    rid, data = await publish_recap(state["vision"])
+    return {"id": rid, "push": data["push"]}
+
+
+@app.get("/api/recap/{rid}")
+async def recap(rid: str):
+    data = state["vision"].recaps.get_recap(rid)
+    if data is None:
+        raise HTTPException(404, "recap not found")
+    return data
+
+
+DECIDED = {"keep": "kept", "delete": "deleted", "done": "done", "dismiss": "dismissed"}
+
+
+@app.post("/api/recap/suggestions/{key}")
+async def recap_suggestion(key: str, body: SuggestionIn):
+    """Your answer to a suggestion button. Only "delete" changes anything besides the
+    suggestion itself (an unused lesson); a skill goes through the normal skill approval."""
+    recaps = state["vision"].recaps
+    s = recaps.suggestion(key)
+    if s is None:
+        raise HTTPException(404, "suggestion not found")
+    if body.action == "delete":
+        if s["kind"] != "lesson":
+            raise HTTPException(400, "only a lesson can be deleted")
+        _store().delete_memory(s["data"]["memory_id"])
+    recaps.decide(key, DECIDED[body.action])
+    return {"ok": True}
+
+
 @app.get("/api/pc")
 async def pc():
     return await asyncio.to_thread(pc_health)
@@ -836,9 +924,238 @@ async def _scheduler_loop() -> None:
                 for w in await asyncio.to_thread(_library().due_watches):
                     if w["id"] not in _running_watches:
                         await _run_watch(w)
+                if _watcher().due():
+                    await asyncio.to_thread(_watcher().poll)
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
+
+
+# ---------- study (Phase 12) ----------
+def _study():
+    return state["vision"].study
+
+
+def _exam_date(text: str | None) -> str | None:
+    if text and not parse_day(text):
+        raise HTTPException(422, "exam date must be YYYY-MM-DD")
+    return text or None
+
+
+def _card(cid: str) -> dict:
+    card = _study().get_card(cid)
+    if not card or card["status"] != "active":
+        raise HTTPException(404, "card not found")
+    return card
+
+
+def _answer_side(card: dict) -> dict:
+    """What the user sees after answering: the answer and where it comes from."""
+    keys = ("id", "answer", "evidence", "source_title", "source_url", "box", "due")
+    return {k: card[k] for k in keys}
+
+
+@app.get("/api/study")
+async def study_list():
+    running = state["vision"].card_maker.running
+    topics = [{**t, "running": t["id"] in running} for t in _study().list_topics()]
+    return {"topics": topics, "due": sum(t["due"] for t in topics)}
+
+
+@app.post("/api/study/topics")
+async def study_add(body: StudyTopicIn):
+    lang = language_of(body.topic) if body.language == "auto" else body.language
+    topic = _study().add_topic(body.topic, body.level, _exam_date(body.exam_date), lang)
+    return _stream_run(
+        lambda emit: state["vision"].card_maker.build(topic["id"], emit),
+        first={"type": "study_topic", "id": topic["id"]},
+    )
+
+
+@app.post("/api/study/topics/{tid}/build")
+async def study_rebuild(tid: str):
+    if not _study().get_topic(tid):
+        raise HTTPException(404, "topic not found")
+    if tid in state["vision"].card_maker.running:
+        raise HTTPException(409, "cards are already being made for this topic")
+    return _stream_run(lambda emit: state["vision"].card_maker.build(tid, emit))
+
+
+@app.patch("/api/study/topics/{tid}")
+async def study_patch(tid: str, body: StudyTopicPatch):
+    if not _study().get_topic(tid):
+        raise HTTPException(404, "topic not found")
+    return _study().update_topic(tid, exam_date=_exam_date(body.exam_date))
+
+
+@app.delete("/api/study/topics/{tid}")
+async def study_delete(tid: str):
+    if not _study().delete_topic(tid):
+        raise HTTPException(404, "topic not found")
+    return {"ok": True}
+
+
+@app.get("/api/study/topics/{tid}/cards")
+async def study_cards(tid: str):
+    return _study().cards(tid)
+
+
+@app.get("/api/study/review")
+async def study_review(topic_id: str | None = None, practice: bool = False, limit: int = 20):
+    """Cards to review now, without their answers (multiple choice: shuffled options)."""
+    store = _study()
+    cards = store.due_cards(topic_id, limit)
+    if not cards and practice:
+        cards = store.practice_cards(topic_id, limit)
+    names = {t["id"]: t["name"] for t in store.list_topics()}
+    return [
+        {"id": c["id"], "topic": names.get(c["topic_id"], ""), "question": c["question"],
+         "type": c["type"], "box": c["box"], "choices": choices(c) if c["type"] == "mcq" else []}
+        for c in cards
+    ]  # fmt: skip
+
+
+@app.post("/api/study/cards/{cid}/answer")
+async def study_answer(cid: str, body: StudyAnswerIn):
+    """Multiple choice, graded here (right -> next box, wrong -> box 1)."""
+    card = _card(cid)
+    if card["type"] != "mcq":
+        raise HTTPException(400, "open questions are self-graded")
+    correct = grade_choice(card, body.choice)
+    card = _study().grade(cid, "yes" if correct else "no")
+    return {"correct": correct, **_answer_side(card)}
+
+
+@app.post("/api/study/cards/{cid}/reveal")
+async def study_reveal(cid: str):
+    return _answer_side(_card(cid))
+
+
+@app.post("/api/study/cards/{cid}/grade")
+async def study_grade(cid: str, body: StudyGradeIn):
+    _card(cid)
+    return _answer_side(_study().grade(cid, body.grade))
+
+
+@app.delete("/api/study/cards/{cid}")
+async def study_bad_card(cid: str):
+    """The "bad card" button: the card is never shown again."""
+    _card(cid)
+    _study().mark_bad(cid)
+    return {"ok": True}
+
+
+# ---------- reliability (Phase 8) ----------
+_health_lock = asyncio.Lock()  # one health run at a time
+
+
+async def _health_run() -> dict:
+    async with _health_lock:
+        return await asyncio.to_thread(rel.run_health, _scheduler(), state["reliability"])
+
+
+async def _startup_health(delay: float) -> None:
+    await asyncio.sleep(delay)  # Ollama and Docker may still be starting at logon
+    try:
+        await _health_run()
+    except Exception as e:
+        log_event("health_error", error=repr(e))
+
+
+@app.get("/api/reliability")
+async def reliability():
+    """Watchdog, last health check, backups, and the last 7 days."""
+    store: rel.ReliabilityStore = state["reliability"]
+    return {
+        "watchdog": await asyncio.to_thread(rel.task_installed),
+        "health": store.last_health(),
+        "backup_dir": str(rel.backup_root()),
+        "disk": await asyncio.to_thread(rel.disk_layout),
+        "backups": await asyncio.to_thread(rel.list_backups),
+        "week": await asyncio.to_thread(store.summary, 7),
+    }
+
+
+@app.post("/api/reliability/check")
+async def reliability_check():
+    return await _health_run()
+
+
+@app.post("/api/backups")
+async def backup_now():
+    try:
+        return await asyncio.to_thread(rel.nightly, state["reliability"])
+    except Exception as e:
+        raise HTTPException(500, f"backup failed: {e}") from e
+
+
+@app.post("/api/backups/restore")
+async def restore_request(body: RestoreIn):
+    """Restoring replaces Vision's memory: tier 3, it waits for your approval card. Once
+    approved, a helper process stops Vision, restores (safety copy first), starts it."""
+    backup = next((b for b in rel.list_backups() if b["date"] == body.date), None)
+    if not backup:
+        raise HTTPException(404, f"no backup for {body.date}")
+    hours = load_config()["reliability"]["restore_wait_hours"]
+
+    async def ask() -> None:
+        approved = await state["approvals"].request(
+            tool="restore_backup",
+            args={"date": body.date, "backup": backup["path"], "replaces": "memory, skills, .env"},
+            tier=3,
+            agent="reliability",
+            conversation_id=None,
+            emit=_no_emit,
+            wait=hours * 3600,
+        )
+        if approved:
+            cmd = [str(rel.pythonw()), str(PROJECT_ROOT / "vision.py"), "restore", body.date]
+            rel.spawn_detached([*cmd, "--approved"])
+
+    _spawn(ask())
+    return {"ok": True, "message": f"Waiting for your approval (up to {hours} h)."}
+
+
+# ---------- GitHub watcher ----------
+def _watcher():
+    return state["vision"].watcher
+
+
+@app.get("/api/github")
+async def github_status():
+    return {**_watcher().status(), "alerts": _watcher().recent()}
+
+
+@app.post("/api/github/check")
+async def github_check():
+    new = await asyncio.to_thread(_watcher().poll)
+    return {"new": len(new), **_watcher().status()}
+
+
+# Pressing a button (dashboard, or the phone push through Tailscale) IS the user's request;
+# what each button may do is checked in code (core/watcher.py, ACTIONS).
+@app.post("/api/github/alerts/{aid}/{name}")
+async def github_action(aid: str, name: str):
+    try:
+        alert = _watcher().claim(aid, name)
+    except KeyError as e:
+        raise HTTPException(404, "alert not found") from e
+    except PermissionError as e:
+        raise HTTPException(409, str(e)) from e
+    action = ACTIONS[name]
+    if action.coder:  # long: runs in the background, after any other coding task
+        _spawn(_github_action(action, alert))
+    else:
+        await action.run(_watcher(), alert, state["vision"])
+    return {"ok": True, "status": _watcher().get(aid)["status"]}
+
+
+async def _github_action(action, alert: dict) -> None:
+    try:
+        async with _code_lock:
+            await action.run(_watcher(), alert, state["vision"])
+    except Exception as e:
+        log_event("github_action_error", id=alert["id"], error=repr(e))
 
 
 # ---------- MCP ----------

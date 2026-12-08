@@ -67,6 +67,11 @@ def replace_once(text: str | None, old: str, new: str, path: str) -> str:
         return new
     if text is None:
         raise ValueError(f"{path} does not exist")
+    if old.strip() == new.strip():  # seen live: the small model sent its fixed line as `old`
+        raise ValueError(
+            "`old` and `new` are the same: `old` must be the text as it is NOW in the file "
+            "(copied from the excerpt), `new` the text you want instead"
+        )
     crlf = "\r\n" in text
     body = text.replace("\r\n", "\n")
     old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")
@@ -182,13 +187,21 @@ class CodeWorkspace:
 
     # ---------- lifecycle ----------
     @classmethod
-    def create(cls, project: Project, task: str, task_id: str) -> CodeWorkspace:
-        """A new worktree on a new branch, started from the project's base branch."""
+    def create(
+        cls, project: Project, task: str, task_id: str, name: str = "", base: str = ""
+    ) -> CodeWorkspace:
+        """A new worktree on a new branch, started from the project's base branch, or from
+        `base` (a branch on GitHub: fetched first, e.g. to fix a failed CI run there)."""
         cfg = load_config()["coder"]
-        branch = f"{cfg.get('branch_prefix', 'vision/')}{slugify(task, 30)}-{task_id[:6]}"
+        name = slugify(name or task, 30)
+        branch = f"{cfg.get('branch_prefix', 'vision/')}{name}-{task_id[:6]}"
         root = project_path(cfg.get("worktrees_dir", "workspace/coder"))
         path = root / f"{project.name}-{task_id[:6]}"
-        run_git(project.path, "worktree", "add", "-b", branch, str(path), project.base_branch)
+        start = project.base_branch
+        if base:
+            run_git(project.path, "fetch", "origin", base, timeout=180)
+            start = f"origin/{base}"
+        run_git(project.path, "worktree", "add", "-b", branch, str(path), start)
         return cls(project, branch, path)
 
     @classmethod
@@ -298,7 +311,8 @@ class CodeWorkspace:
         run_git(self.path, "push", "-u", "origin", self.branch, timeout=180)
         return f"Pushed branch {self.branch}"
 
-    def open_pr(self, title: str, body: str) -> str:
-        cmd = ["gh", "pr", "create", "--base", self.project.base_branch, "--head", self.branch]
+    def open_pr(self, title: str, body: str, base: str = "") -> str:
+        base = base or self.project.base_branch
+        cmd = ["gh", "pr", "create", "--base", base, "--head", self.branch]
         out = run_cmd(self.path, [*cmd, "--title", title, "--body", body], timeout=180)
         return out.strip().splitlines()[-1]

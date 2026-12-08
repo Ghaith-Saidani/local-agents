@@ -84,7 +84,7 @@ export interface Source {
 
 export interface ResearchItem {
   id: string;
-  kind: "quick" | "deep" | "digest";
+  kind: "quick" | "deep" | "digest" | "briefing" | "recap";
   question: string;
   title: string;
   answer?: string; // only when fetched by id
@@ -94,6 +94,24 @@ export interface ResearchItem {
   read: boolean;
   created_at: string;
   snippet?: string; // search results
+}
+
+// ---------- weekly recap (core/recap.py) ----------
+export interface RecapSuggestion {
+  key: string;
+  kind: "eval" | "skill" | "lesson";
+  text: string;
+  data: { request?: string; memory_id?: string; failed?: string[] };
+  status: string; // new | kept | deleted | done | dismissed
+}
+
+export interface RecapData {
+  since: string;
+  until: string;
+  language: string;
+  chart: string; // SVG built in code from the saved eval scores
+  push: string;
+  suggestions: RecapSuggestion[];
 }
 
 export interface Watch {
@@ -131,6 +149,26 @@ export interface Today {
   unread: number;
   jobs: Job[];
   paused: boolean;
+}
+
+export interface HealthResult { name: string; ok: boolean; detail: string; seconds: number }
+
+export interface Backup { date: string; path: string; size_mb: number; created_at: string }
+
+export interface Reliability {
+  watchdog: boolean;
+  health: { results: HealthResult[]; failed: number; created_at: string } | null;
+  backup_dir: string;
+  disk: { same_disk: boolean | null; detail: string };
+  backups: Backup[];
+  week: {
+    starts: number;
+    restarts_after_crash: number;
+    health_failures: { name: string; count: number; last_detail: string; last_at: string }[];
+    alerts_sent: number;
+    backup_errors: { error: string }[];
+    last_backup: Backup | null;
+  };
 }
 
 export interface PcHealth {
@@ -235,6 +273,65 @@ export interface Training {
   eval: EvalSummary[];
 }
 
+export type StudyLevel = "beginner" | "intermediate" | "advanced";
+
+export interface StudyTopic {
+  id: string;
+  name: string;
+  level: StudyLevel;
+  exam_date: string | null;
+  lang: "en" | "fr";
+  status: "building" | "ready" | "failed";
+  note: string;
+  research_id: string | null;
+  created_at: string;
+  cards: number;
+  due: number;
+  running: boolean;
+}
+
+export interface StudyCard {
+  id: string;
+  topic_id: string;
+  question: string;
+  answer: string;
+  type: "open" | "mcq";
+  wrong: string[];
+  evidence: string;
+  source_title: string;
+  source_url: string;
+  box: number;
+  due: string;
+  reviews: number;
+  lapses: number;
+}
+
+/** A card to review: no answer until it is answered or revealed. */
+export interface ReviewCard {
+  id: string;
+  topic: string;
+  question: string;
+  type: "open" | "mcq";
+  box: number;
+  choices: string[];
+}
+
+export interface StudyAnswer {
+  id: string;
+  answer: string;
+  evidence: string;
+  source_title: string;
+  source_url: string;
+  box: number;
+  due: string;
+  correct?: boolean;
+}
+
+export type StudyEvent =
+  | { type: "study"; stage: "research"; topic: string }
+  | { type: "study"; stage: "cards"; done: number; total: number; cards: number }
+  | { type: "study"; stage: "done"; topic_id: string; cards: number };
+
 export type ResearchEvent =
   | { type: "research"; stage: "plan"; queries: string[] }
   | { type: "research"; stage: "search"; query: string; news: boolean; hits: number }
@@ -253,12 +350,14 @@ export type ChatEvent =
   | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
   | { type: "approval_decided"; id: string; status: string }
-  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean }
+  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean; listen?: boolean }
   | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
   | CodeEvent
   | SkillEvent
+  | StudyEvent
+  | { type: "study_topic"; id: string }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -335,10 +434,17 @@ export const api = {
   today: () => req<Today>("GET", "/api/today"),
   readNotifications: () => req("POST", "/api/notifications/read"),
   pc: () => req<PcHealth>("GET", "/api/pc"),
+  reliability: () => req<Reliability>("GET", "/api/reliability"),
+  healthCheck: () => req("POST", "/api/reliability/check"),
+  backupNow: () => req("POST", "/api/backups"),
+  restore: (date: string) => req<{ message: string }>("POST", "/api/backups/restore", { date }),
   addJob: (request: string) => req<Job>("POST", "/api/jobs", { request }),
   setJob: (id: string, enabled: boolean) => req<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
   runJob: (id: string) => req("POST", `/api/jobs/${id}/run`),
+  recap: (id: string) => req<RecapData>("GET", `/api/recap/${id}`),
+  recapSuggestion: (key: string, action: "keep" | "delete" | "done" | "dismiss") =>
+    req<{ ok: boolean }>("POST", `/api/recap/suggestions/${encodeURIComponent(key)}`, { action }),
   pause: (paused: boolean) => req<{ paused: boolean }>("POST", "/api/pause", { paused }),
 
   skills: () => req<{ docker: boolean; skills: Skill[] }>("GET", "/api/skills"),
@@ -348,9 +454,29 @@ export const api = {
   training: () => req<Training>("GET", "/api/training"),
   setTrainingItem: (id: string, include: boolean) => req("PATCH", `/api/training/items/${id}`, { include }),
 
+  study: () => req<{ topics: StudyTopic[]; due: number }>("GET", "/api/study"),
+  studyCards: (topicId: string) => req<StudyCard[]>("GET", `/api/study/topics/${topicId}/cards`),
+  setExamDate: (topicId: string, exam_date: string) =>
+    req<StudyTopic>("PATCH", `/api/study/topics/${topicId}`, { exam_date }),
+  deleteTopic: (topicId: string) => req("DELETE", `/api/study/topics/${topicId}`),
+  review: (topicId?: string, practice = false) => {
+    const p = new URLSearchParams();
+    if (topicId) p.set("topic_id", topicId);
+    if (practice) p.set("practice", "true");
+    return req<ReviewCard[]>("GET", `/api/study/review?${p}`);
+  },
+  answerCard: (id: string, choice: string) => req<StudyAnswer>("POST", `/api/study/cards/${id}/answer`, { choice }),
+  revealCard: (id: string) => req<StudyAnswer>("POST", `/api/study/cards/${id}/reveal`),
+  gradeCard: (id: string, grade: "yes" | "almost" | "no") =>
+    req<StudyAnswer>("POST", `/api/study/cards/${id}/grade`, { grade }),
+  badCard: (id: string) => req("DELETE", `/api/study/cards/${id}`),
+
   voice: () => req<{ state: string; hotkey?: string; wake_word?: boolean; models: boolean }>("GET", "/api/voice"),
   phone: () => req<PhoneStatus>("GET", "/api/phone"),
   phoneTest: () => req("POST", "/api/phone/test"),
+  github: () => req<GitHubStatus>("GET", "/api/github"),
+  githubCheck: () => req<GitHubStatus & { new: number }>("POST", "/api/github/check"),
+  githubAction: (id: string, name: string) => req<{ ok: boolean; status: string }>("POST", `/api/github/alerts/${id}/${name}`),
   transcribe: async (audio: Blob) => {
     const r = await fetch("/api/voice/transcribe", { method: "POST", body: audio });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `error ${r.status}`);
@@ -381,6 +507,35 @@ export interface McpStatus {
   connectors: Connector[];
 }
 
+/** A GitHub alert (core/watcher.py) and the buttons it offers. */
+export interface GitHubAlert {
+  id: string;
+  kind: "ci_failed" | "issue" | "pr" | "notification";
+  repo: string;
+  headline: string;
+  title: string;
+  url: string;
+  branch: string;
+  author: string;
+  own: boolean;
+  status: string;
+  note: string;
+  task_id: string;
+  created_at: string;
+  actions: { name: string; label: string }[];
+}
+
+export interface GitHubStatus {
+  enabled: boolean;
+  login: string;
+  repos: string[];
+  every_minutes: number;
+  quiet_hours: string;
+  last_ok: string;
+  error: string;
+  alerts: GitHubAlert[];
+}
+
 export interface PhoneStatus {
   tailscale: { installed: boolean; online: boolean; url: string; error?: string };
   dashboard_url: string;
@@ -408,6 +563,16 @@ export function streamSkill(
   return "review" in body
     ? streamEvents(`/api/skills/${body.review}/review`, {}, onEvent)
     : streamEvents("/api/skills", body, onEvent);
+}
+
+/** Make a study topic's cards (new topic, or `rebuild` an existing one), with live events. */
+export function streamStudy(
+  body: { topic: string; level: StudyLevel; exam_date?: string; language: string } | { rebuild: string },
+  onEvent: (e: ChatEvent) => void,
+): Promise<void> {
+  return "rebuild" in body
+    ? streamEvents(`/api/study/topics/${body.rebuild}/build`, {}, onEvent)
+    : streamEvents("/api/study/topics", body, onEvent);
 }
 
 /** Send a chat message and receive the run's events as they happen. */
