@@ -1,6 +1,7 @@
 # Phase 10 report: CI + GitHub watcher
 
-**Date:** 8 December 2026 · **Status:** ✅ merged ([PR #15](https://github.com/Ghaith-Saidani/local-agents/pull/15)), LIVE_STATUS · **Tests:** 215 passed (17 new) · **CI:** green on GitHub · **Lint:** clean
+**Date:** 8 December 2026 · **Status:** ✅ merged ([PR #15](https://github.com/Ghaith-Saidani/local-agents/pull/15),
+live-test fixes [PR #25](https://github.com/Ghaith-Saidani/local-agents/pull/25)), live-tested · **Tests:** 217 passed (19 new) · **CI:** green on GitHub · **Health check:** 26/26 · **Lint:** clean
 
 ## In one paragraph
 
@@ -30,7 +31,50 @@ model.
 
 ### Goals and results
 
-LIVE_RESULTS
+Live test on a throwaway branch `throwaway/phase10-broken-ci`: one commit adding
+`add(a, b)` that returns `a - b`, and a test that expects `add(2, 3) == 5`. It ran during the
+day, so quiet hours did not apply and nothing in the config was changed.
+
+| Goal | Result |
+|---|---|
+| **CI is green on GitHub** | ✅ on every PR of this phase (28–44 s per run) |
+| **A broken commit reaches the phone within 10 minutes** | ✅ pushed at **17:06:24**, CI failed at 17:06:56, Vision's check found it at **17:15:55**. ntfy received "GitHub · CI failed on throwaway/phase10-broken-ci", priority high, with **Fix it** and **Ignore** buttons (checked on ntfy's server) |
+| No double start | ✅ a second Fix it press right after the first was refused: "'fix' is not available for this alert" |
+| **Fix it → a working fix** | ❌ first try, then ✅ after a fix (below): the Coder started from the failed branch (`vision/fix-ci-13-c606c0`), changed `a - b` to `a + b` on its **first attempt**, and the tests passed in **Docker**. 77 seconds in total |
+| **The PR waits for your approval** | ✅ tier-3 card "watcher wants to run open_pull_request" (below), also pushed to the phone with Approve / Deny. **I did not approve it**: approval cards are your decision (`CLAUDE.md`) |
+| Clean up | ✅ throwaway branch deleted on GitHub and here, both Coder tasks discarded (worktrees and branches removed). No throwaway PR was ever opened |
+| Health check | ✅ 26/26 (the new "GitHub watcher" check included) |
+
+![The approval card for the fix's pull request](img/p10-approval.png)
+
+### What the first Fix it showed, and the fixes ([PR #25](https://github.com/Ghaith-Saidani/local-agents/pull/25))
+
+The first Fix it **failed** after 3 attempts. Every part of the chain worked (failed log, the
+failed branch fetched, a new worktree, the failure reproduced in Docker), but the model sent
+the line it wanted (`return a + b`) as the text to replace, 3 times. Looking at its prompt
+showed why: **the broken file was not in it**. Pytest names only the test file
+(`tests/test_throwaway_math.py:5`), so the Coder showed the model the test, never the code
+being tested. It had to guess.
+
+1. **The Coder now also shows the project modules that a named file imports.** A failing test
+   imports the code it tests, and that's usually where the bug is. Offline with the same model,
+   the fix then worked on the first attempt. This helps every coding task that starts from a
+   failing test, not only Fix it.
+2. An edit whose "old" and "new" texts are the same is refused with a clear message (it used to
+   say "not found").
+3. The CI log given to the model drops each step's header (the shell and ~10 lines of
+   environment) and colour codes that `gh` prints as text (`^[[36;1m`).
+4. If Vision restarts while a fix runs or its card waits, the alert offers Fix it again
+   (before, it stayed stuck at "waiting for your approval" with no button).
+
+### What is left for you
+
+- **The approval card `816b6e862401`** (open a PR from `vision/fix-ci-13-c606c0` into the
+  throwaway branch) is **moot**: the test is over, so its branch and task are already deleted.
+  **Deny** it or let it expire (12 hours, or at Vision's next restart). Approving it would only
+  fail with an error.
+- The first alert stays on the GitHub card as "waiting for your approval" until then. After
+  Vision restarts, it shows "fix not pushed" and you can **Ignore** it.
 
 ---
 
@@ -111,11 +155,15 @@ The Today page has a **GitHub** card: what is watched, when it last checked, the
 their state ("arrived during quiet hours", "the Coder is fixing it…", "waiting for your
 approval", "pull request opened"…) and their buttons. ↻ checks now.
 
-LIVE_SCREENSHOT
+![The GitHub card during the live test](img/p10-card.png)
+
+*(The status line then repeated itself, "waiting for your approval … Waiting for your
+approval". It now shows the fix's branch instead.)*
 
 ## Tests
 
-17 new offline tests, with recorded `gh` answers:
+19 new offline tests, with recorded `gh` answers (2 of them added after the live test: the
+Coder shows the code a failing test imports; a fix cut by a restart can start again):
 - a failed run alerts **once**; green runs and runs from before the start never; the second
   check uses the ETag and gets the 304;
 - Fix it only for main / your own branch; never for a collaborator's branch or a fork; refused
@@ -140,6 +188,6 @@ endpoints), `core/health.py` (watcher check), `config.yaml` (`watch.github`), th
 
 - A pending approval card is expired when Vision restarts (cards wait in memory). The alert
   then shows "fix not pushed · Vision restarted…" and offers **Fix it** again (fixed in the
-  report's PR: before, it stayed stuck at "waiting for your approval" with no button).
+  PR #25: before, it stayed stuck at "waiting for your approval" with no button).
 - Issue titles pass through ntfy.sh in the push (public repo); `ntfy_details: false` hides them.
 - Only `local-agents` can be fixed (the only Coder project); other repos are watched only.
