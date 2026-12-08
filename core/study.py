@@ -160,7 +160,10 @@ def check_card(
         if w and len(w) <= 300 and not same(w, a) and not any(same(w, x) for x in wrong):
             wrong.append(w)
     # a multiple-choice card without three good wrong answers stays as an open question
+    # (nor one whose answer is far longer than the wrong ones: the length would give it away)
     kind = "mcq" if raw.get("type") == "mcq" and len(wrong) == 3 else "open"
+    if kind == "mcq" and len(a) > 2 * max(len(w) for w in wrong) + 10:
+        kind = "open"
     card = {"question": q, "answer": a, "evidence": evidence[:600], "type": kind,
             "wrong": wrong if kind == "mcq" else []}  # fmt: skip
     return card, ""
@@ -397,8 +400,9 @@ Write up to {k} question cards that the passage above answers. For each card:
 - "evidence": the sentence of the passage that supports the answer, copied word for word.
 - "source": the passage number, {n}.
 - "type": "mcq" for a multiple-choice card, "open" otherwise. Mix both kinds.
-- "wrong_1", "wrong_2", "wrong_3": for "mcq", three plausible but wrong answers in {language};
-  for "open", empty strings.
+- "wrong_1", "wrong_2", "wrong_3": for "mcq", three plausible but wrong answers in {language},
+  each as short as the answer and in the same form (for "mcq" the answer is a few words, not a
+  sentence); for "open", empty strings.
 Only facts that matter for learning the topic. If the passage has none (menus, ads, cookie
 notices, unrelated text), return an empty list.
 Return JSON {{"cards": [...]}}"""

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" font-family="Segoe UI, sans-serif" font-size="13">
+  <rect width="760" height="250" fill="#0d0e13"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff7a3d"/></marker></defs>
+  <g fill="#181a22" stroke="#ff3d5a" stroke-width="1.5">
+    <rect x="15" y="30" width="130" height="60" rx="8"/>
+    <rect x="185" y="30" width="150" height="60" rx="8"/>
+    <rect x="375" y="30" width="160" height="60" rx="8"/>
+    <rect x="575" y="30" width="170" height="60" rx="8"/>
+  </g>
+  <g fill="#f2f2f5" text-anchor="middle">
+    <text x="80" y="55">"quiz me on X"</text><text x="80" y="74" fill="#9aa0ad">or Study page</text>
+    <text x="260" y="55">Deep web search</text><text x="260" y="74" fill="#9aa0ad">report → Library</text>
+    <text x="455" y="55">Model writes cards</text><text x="455" y="74" fill="#9aa0ad">one passage at a time</text>
+    <text x="660" y="55">Code checks each card</text><text x="660" y="74" fill="#9aa0ad">failing cards dropped</text>
+  </g>
+  <g stroke="#ff7a3d" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="145" y1="60" x2="183" y2="60"/><line x1="335" y1="60" x2="373" y2="60"/><line x1="535" y1="60" x2="573" y2="60"/>
+  </g>
+  <g fill="#9aa0ad" font-size="12">
+    <text x="575" y="112">✓ evidence sentence is in the passage</text>
+    <text x="575" y="130">✓ answer supported by the passage</text>
+    <text x="575" y="148">✓ source number = the passage</text>
+    <text x="575" y="166">✓ not a duplicate, no giveaway</text>
+    <text x="575" y="184">✓ in your language</text>
+  </g>
+  <g font-size="12">
+    <text x="15" y="140" fill="#f2f2f5">Leitner boxes (days until the card comes back)</text>
+    <g fill="#181a22" stroke="#2ee6a6">
+      <rect x="15" y="152" width="80" height="36" rx="6"/><rect x="110" y="152" width="80" height="36" rx="6"/>
+      <rect x="205" y="152" width="80" height="36" rx="6"/><rect x="300" y="152" width="80" height="36" rx="6"/>
+      <rect x="395" y="152" width="80" height="36" rx="6"/>
+    </g>
+    <g fill="#f2f2f5" text-anchor="middle">
+      <text x="55" y="175">box 1 · 1 d</text><text x="150" y="175">box 2 · 3 d</text><text x="245" y="175">box 3 · 7 d</text>
+      <text x="340" y="175">box 4 · 14 d</text><text x="435" y="175">box 5 · 30 d</text>
+    </g>
+    <text x="15" y="212" fill="#2ee6a6">right → next box</text>
+    <text x="150" y="212" fill="#ffc53d">almost → same box</text>
+    <text x="300" y="212" fill="#ff5c7a">missed → box 1</text>
+    <text x="15" y="234" fill="#9aa0ad">With an exam date: the gap is at most half the days left, so every card comes back before the exam.</text>
+  </g>
+</svg>

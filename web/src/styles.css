@@ -392,7 +392,8 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .st-building { color: var(--a2); }
 .study-cards { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
 .study-card { display: flex; flex-direction: column; gap: 10px; }
-.study-card h3 { font-size: 17px; line-height: 1.4; }
+.study-card h3 { font: 600 17px/1.4 var(--sans, inherit); text-transform: none; letter-spacing: normal; color: var(--text); }
+.study-card h3::before { content: none; }
 .study-choices { display: flex; flex-direction: column; gap: 6px; }
 .study-choices .choice { justify-content: flex-start; text-align: left; padding: 9px 12px; }
 .study-choices .choice b { color: var(--a2); margin-right: 4px; }
@@ -401,3 +402,4 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .study-answer { display: flex; flex-direction: column; gap: 6px; }
 .study-answer-text { font-size: 15px; font-weight: 600; }
 .evidence { margin: 0; padding: 6px 12px; border-left: 2px solid var(--a1); color: var(--muted); font-style: italic; }
+.study-card > .btn { align-self: flex-start; }

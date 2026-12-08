@@ -127,6 +127,15 @@ def test_mcq_needs_three_distinct_wrong_answers():
     weak = card(type="mcq", wrong_1="8.8.8.8", wrong_2="8.8.8.8", wrong_3="127.0.0.11")
     c, _ = check_card(weak, PASSAGE, 1, "en", [])
     assert c["type"] == "open" and c["wrong"] == []  # kept, as an open question
+    long = card(
+        type="mcq",
+        answer="The embedded DNS server listens on 127.0.0.11 for containers",
+        evidence="Docker runs an embedded DNS server at 127.0.0.11.",
+        wrong_1="Host",
+        wrong_2="None",
+        wrong_3="Overlay",
+    )
+    assert check_card(long, PASSAGE, 1, "en", [])[0]["type"] == "open"  # length gives it away
 
 
 # ---------- Leitner boxes ----------
