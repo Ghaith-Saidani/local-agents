@@ -70,6 +70,7 @@ class Window:
     title: str = ""
     app: str = ""  # program file name, e.g. "WindowsTerminal.exe"
     box: tuple[int, int, int, int] | None = None  # physical pixels; None: the whole screen
+    hwnd: int = 0  # the window itself: captured alone, without what covers it
 
 
 @dataclass
@@ -114,7 +115,8 @@ def active_window() -> Window | None:
             user32.GetWindowRect(hwnd, ctypes.byref(rect))
         title = ctypes.create_unicode_buffer(512)
         user32.GetWindowTextW(hwnd, title, 512)
-        return Window(title.value, _program(hwnd), (rect.left, rect.top, rect.right, rect.bottom))
+        box = (rect.left, rect.top, rect.right, rect.bottom)
+        return Window(title.value, _program(hwnd), box, hwnd)
     finally:
         if old:
             user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(old))
@@ -136,14 +138,60 @@ def _program(hwnd) -> str:
 
 def grab(window: Window):
     """A picture of the window (or of every screen when it has no box). Kept in memory
-    only."""
+    only. The window is drawn on its own (PrintWindow), so a window on top of it (a chat,
+    a notification) is never read; if that fails, the screen area it covers is used."""
     from PIL import ImageGrab
 
     if window.box:
         left, top, right, bottom = window.box
         if right - left > 8 and bottom - top > 8:
-            return ImageGrab.grab(bbox=window.box, all_screens=True)
+            alone = _print_window(window) if window.hwnd else None
+            return alone or ImageGrab.grab(bbox=window.box, all_screens=True)
     return ImageGrab.grab(all_screens=True)
+
+
+def _print_window(window: Window):
+    """The window drawn by itself into memory (PW_RENDERFULLCONTENT also works for
+    GPU-drawn apps such as browsers and Windows Terminal), cut to its visible frame.
+    None if Windows can't draw it (then the result would be black)."""
+    import ctypes
+    from ctypes import wintypes
+
+    from PIL import Image
+
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    old = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # same pixels as the box
+    screen_dc = memory_dc = bitmap = None
+    try:
+        full = wintypes.RECT()  # includes the invisible resize borders PrintWindow draws
+        user32.GetWindowRect(window.hwnd, ctypes.byref(full))
+        width, height = full.right - full.left, full.bottom - full.top
+        if width <= 0 or height <= 0:
+            return None
+        screen_dc = user32.GetDC(None)
+        memory_dc = gdi32.CreateCompatibleDC(screen_dc)
+        bitmap = gdi32.CreateCompatibleBitmap(screen_dc, width, height)
+        gdi32.SelectObject(memory_dc, bitmap)
+        if not user32.PrintWindow(window.hwnd, memory_dc, 2):  # 2 = PW_RENDERFULLCONTENT
+            return None
+        header = (ctypes.c_uint32 * 10)(40, width, (-height) & 0xFFFFFFFF, 1 | (32 << 16), 0)
+        pixels = ctypes.create_string_buffer(width * height * 4)  # top-down BGRA rows
+        gdi32.GetDIBits(memory_dc, bitmap, 0, height, pixels, header, 0)
+        img = Image.frombuffer("RGB", (width, height), pixels, "raw", "BGRX", 0, 1)
+        left, top, right, bottom = window.box
+        img = img.crop((left - full.left, top - full.top, right - full.left, bottom - full.top))
+        return img if img.convert("L").getextrema()[1] > 16 else None  # all black: failed
+    except Exception:
+        return None
+    finally:
+        if bitmap:
+            gdi32.DeleteObject(bitmap)
+        if memory_dc:
+            gdi32.DeleteDC(memory_dc)
+        if screen_dc:
+            user32.ReleaseDC(None, screen_dc)
+        if old:
+            user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(old))
 
 
 # ---------- reading the text ----------
@@ -183,9 +231,19 @@ def join_lines(boxes: list) -> list[str]:
     return [" ".join(t for _, t in sorted(words)) for _, _, words in lines]
 
 
+# Chinese characters the OCR model (Chinese + English) "sees" in toolbar icons (口, 三)
+_CJK = re.compile("[\u2e80-\u9fff\uf900-\ufaff]+")
+
+
 def clean(text: str) -> str:
-    """Full-width punctuation the (Chinese + English) model writes → normal characters."""
-    return unicodedata.normalize("NFKC", text).strip()
+    """Full-width punctuation → normal characters; icons read as Chinese characters dropped
+    (English and French only here). "" for toolbar noise: a line that is mostly symbols or
+    has no word of 3 letters."""
+    text = _CJK.sub(" ", unicodedata.normalize("NFKC", text))
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    letters = sum(ch.isalnum() for ch in text)
+    wordy = re.search(r"[^\W\d_]{3}", text)
+    return text if wordy and letters >= len(text.replace(" ", "")) * 0.5 else ""
 
 
 def trim(lines: list[str], max_chars: int) -> list[str]:

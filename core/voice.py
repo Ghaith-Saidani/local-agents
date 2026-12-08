@@ -53,7 +53,8 @@ _MD = [
     (re.compile(r"\n\s*(sources?|références?)\s*:.*", re.IGNORECASE | re.DOTALL), ""),
     (re.compile(r"https?://\S+"), ""),
     (re.compile(r"\s*\[\d+\]"), ""),
-    (re.compile(r"`{1,3}[^`]*`{1,3}"), ""),
+    (re.compile(r"```.*?```", re.DOTALL), ""),  # code blocks are not read aloud...
+    (re.compile(r"`([^`\n]*)`"), r"\1"),  # ...but an inline `name` is a word of the sentence
     (re.compile(r"[*_#>|]+"), ""),
     (re.compile(r"^\s*[-•]\s*", re.MULTILINE), ""),
 ]
