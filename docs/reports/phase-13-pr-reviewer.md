@@ -1,7 +1,7 @@
 # Phase 13 report: PR reviewer
 
-**Date:** 8 December 2026 · **Status:** 🟡 built, tested from the worktree, "Review it" added
-to the Phase 10 watcher; live test on the real Vision after the merge ·
+**Date:** 8–9 December 2026 · **Status:** ✅ merged (PR #23) and live-tested on the real Vision;
+the "Post review" card on the throwaway PR waits for your decision ·
 **Tests:** 289 passed (22 new) · **Lint:** clean · **Review eval:** 5/5 planted bugs found
 by the local model, no remarks on clean files
 
@@ -136,11 +136,33 @@ On the throwaway **PR #18** ("Show the average sandbox run time"), its planted b
 
 ![The tier-3 card shows exactly what would be posted](img/p13-approval-card.jpg)
 
-## Live test on the real Vision
+## Live test on the real Vision (9 December, 00:25, main 3192905)
 
-*To be done after the merge (Phase 13 merges last, after Phase 10), under the live-test lock:*
-restart Vision on main, "review PR 18" in the real chat, then Post. The card is **left for
-your decision**. Throwaway PR #18 and its branch are deleted only after you decide.
+Under the live-test lock I pulled main, rebuilt the dashboard and restarted the tray app. Then
+I typed **"review PR 18"** in the real chat (`/api/chat`):
+- The route was picked **in code** (`review_pull_request`), with no routing model. The local
+  model needed 1 call for the one file.
+- Its answer gave the checklist and the remark: *"Line 146: the function computes the average
+  run time using `(len(results) - 1)` in the denominator instead of `len(results)`"*. **The
+  planted bug was found.** It also said "No changes have been posted yet."
+- **Docker Desktop was off** at that moment (the health check shows it too). So the checklist
+  said **"✗ Tests pass: not run: Docker is off"** and the review still went on, as designed.
+  The Docker part was checked live from the worktree earlier (183 tests + ruff on the PR's
+  head, above).
+- **Post** made the tier-3 card `fb0f792727a5` (`post_pr_review`, PR 18, `COMMENT`). I left it
+  for you: **I did not approve it.** GitHub shows **0 reviews** on PR #18. The Reviews page
+  says "Waiting for your decision in Approvals". The card waits 24 h.
+
+![Live: the draft waits for your decision](img/p13-live-waiting.jpg)
+
+**For you:** approve or deny card `fb0f792727a5` in Approvals. Approve posts one comment
+review on PR #18. Then close throwaway **PR #18** and delete branch `throwaway/review-test`.
+It exists only for this test and has a planted bug: never merge it. I'm keeping it open until
+you decide, so an approval still has a PR to post to.
+
+Health check after the restart: 22/26. All four failures come from Docker Desktop being off:
+Docker, the Docker sandbox, the skills sandbox, and the GitHub MCP connector, which runs in
+Docker.
 
 ## My calls
 

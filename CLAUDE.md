@@ -7,6 +7,7 @@ Phases 0–8 are done (through MCP and Reliability); later work so far: phone ch
 Phase 10 (CI + GitHub watcher) is done.
 Phase 12 (study / quiz mode) is done.
 Phase 11 (screen helper: Ctrl+Alt+S, OCR on the CPU, local-only answers) is done.
+Phase 13 (PR reviewer) is done.
 
 ## Working rules (from the user)
 
