@@ -187,10 +187,15 @@ def test_quiet_hours_hold_alerts_for_the_morning_briefing(make):
 def test_trim_log_keeps_the_text_and_the_end():
     raw = (
         "test\tRun tests\t2026-12-08T10:00:01.1234567Z ##[group]Run pytest -q\n"
+        "test\tRun tests\t2026-12-08T10:00:01Z ^[[36;1mpytest -q^[[0m\n"  # the step's header:
+        "test\tRun tests\t2026-12-08T10:00:01Z env:\n"  # dropped (seen live)
+        "test\tRun tests\t2026-12-08T10:00:01Z ##[endgroup]\n"
         "test\tRun tests\t2026-12-08T10:00:02.1234567Z \x1b[31mFAILED\x1b[0m tests/test_a.py::t\n"
         "test\tRun tests\t2026-12-08T10:00:03Z ##[error]Process completed with exit code 1.\n"
     )
-    assert trim_log(raw) == "FAILED tests/test_a.py::t\nERROR: Process completed with exit code 1."
+    assert trim_log(raw) == (
+        "$ pytest -q\nFAILED tests/test_a.py::t\nERROR: Process completed with exit code 1."
+    )
     long = trim_log("\n".join(f"line {i}" for i in range(2000)), limit=100)
     assert long.startswith("...[earlier lines cut]") and long.endswith("line 1999")
 
