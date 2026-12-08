@@ -10,6 +10,7 @@ python vision.py phone [setup]              phone access status / set up Tailsca
 python vision.py voice                      talk to Vision from the terminal (hotkey or "Vision")
 python vision.py say "text"                 hear a voice (test the speakers)
 python vision.py briefing                   build today's briefing now
+python vision.py recap [--eval]             build the weekly recap now (--eval: run the eval first)
 python vision.py schedule "every day at 18:00 remind me to ..."   add a scheduled task
 python vision.py jobs                       list scheduled tasks (unschedule <id> to delete)
 python vision.py pc                         PC health
@@ -150,6 +151,19 @@ def _operator(vision, args) -> None:
         result = asyncio.run(build_briefing(vision, _print_event))
         rid = vision.library.save(result)
         print(f"\n# {result.title}\n\n{result.answer}\n\n(saved to library: {rid})")
+    elif args.cmd == "recap":
+        from core.phone import PhonePush
+        from core.recap import publish_recap, run_eval
+
+        if args.eval:
+            print("Running the eval set on the default model (a few minutes)...")
+            run = run_eval(vision)
+            print(f"Eval: {run['score']}/{run['total']} (saved to the trend)")
+        sched.listeners.append(PhonePush(background=False).notification)
+        rid, data = asyncio.run(publish_recap(vision))
+        item = vision.library.get(rid)
+        print(f"\n# {item['title']}\n\n{item['answer']}\n\n(saved to library: {rid})")
+        print(f"Push: {data['push']}")
     elif args.cmd == "schedule":
         try:
             spec = asyncio.run(parse_schedule(vision, args.request))
@@ -271,6 +285,7 @@ def _voice(args) -> None:
 
 OPERATOR_COMMANDS = (
     "briefing",
+    "recap",
     "schedule",
     "jobs",
     "unschedule",
@@ -445,6 +460,8 @@ def main() -> None:
     sub.add_parser("voice", help="talk to Vision from the terminal")
     sub.add_parser("say", help="speak a text aloud (test the voice)").add_argument("text")
     sub.add_parser("briefing", help="build today's briefing now")
+    rc = sub.add_parser("recap", help="build the weekly recap now (Library page + push)")
+    rc.add_argument("--eval", action="store_true", help="run the eval set first (minutes)")
     sc = sub.add_parser("schedule", help="add a scheduled task from your own words")
     sc.add_argument("request")
     sub.add_parser("jobs", help="list scheduled tasks")

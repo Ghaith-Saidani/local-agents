@@ -80,7 +80,7 @@ export interface Source {
 
 export interface ResearchItem {
   id: string;
-  kind: "quick" | "deep" | "digest";
+  kind: "quick" | "deep" | "digest" | "briefing" | "recap";
   question: string;
   title: string;
   answer?: string; // only when fetched by id
@@ -90,6 +90,24 @@ export interface ResearchItem {
   read: boolean;
   created_at: string;
   snippet?: string; // search results
+}
+
+// ---------- weekly recap (core/recap.py) ----------
+export interface RecapSuggestion {
+  key: string;
+  kind: "eval" | "skill" | "lesson";
+  text: string;
+  data: { request?: string; memory_id?: string; failed?: string[] };
+  status: string; // new | kept | deleted | done | dismissed
+}
+
+export interface RecapData {
+  since: string;
+  until: string;
+  language: string;
+  chart: string; // SVG built in code from the saved eval scores
+  push: string;
+  suggestions: RecapSuggestion[];
 }
 
 export interface Watch {
@@ -359,6 +377,9 @@ export const api = {
   setJob: (id: string, enabled: boolean) => req<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
   runJob: (id: string) => req("POST", `/api/jobs/${id}/run`),
+  recap: (id: string) => req<RecapData>("GET", `/api/recap/${id}`),
+  recapSuggestion: (key: string, action: "keep" | "delete" | "done" | "dismiss") =>
+    req<{ ok: boolean }>("POST", `/api/recap/suggestions/${encodeURIComponent(key)}`, { action }),
   pause: (paused: boolean) => req<{ paused: boolean }>("POST", "/api/pause", { paused }),
 
   skills: () => req<{ docker: boolean; skills: Skill[] }>("GET", "/api/skills"),

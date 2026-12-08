@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#111827">
+  <rect width="720" height="300" rx="10" fill="#ffffff"/>
+  <text x="24" y="32" font-size="16" font-weight="600">Phase 9 · what happens every Sunday</text>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker></defs>
+  <g stroke="#dc2626" stroke-width="1.5" fill="#fef2f2">
+    <rect x="24" y="60" width="200" height="86" rx="8"/>
+    <rect x="260" y="60" width="200" height="86" rx="8"/>
+    <rect x="496" y="60" width="200" height="86" rx="8"/>
+  </g>
+  <text x="36" y="84" font-weight="600">19:00 · eval job</text>
+  <text x="36" y="104" font-size="12">61 checks on qwen3:4b-instruct</text>
+  <text x="36" y="122" font-size="12">waits if GPU busy / voice active</text>
+  <text x="36" y="140" font-size="12">score + date → eval_runs (trend)</text>
+  <text x="272" y="84" font-weight="600">20:00 · recap job (code)</text>
+  <text x="272" y="104" font-size="12">counts from vision.db (SQL)</text>
+  <text x="272" y="122" font-size="12">4 sections + trend chart (SVG)</text>
+  <text x="272" y="140" font-size="12">≤ 3 suggestions, rules in code</text>
+  <text x="508" y="84" font-weight="600">Delivery</text>
+  <text x="508" y="104" font-size="12">Library page (kind "recap")</text>
+  <text x="508" y="122" font-size="12">push: "Recap: 58/61 (+2), …"</text>
+  <text x="508" y="140" font-size="12">buttons: nothing without a click</text>
+  <g stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"><line x1="224" y1="103" x2="258" y2="103"/><line x1="460" y1="103" x2="494" y2="103"/></g>
+  <rect x="260" y="180" width="200" height="56" rx="8" fill="#f3f4f6" stroke="#9ca3af"/>
+  <text x="272" y="204" font-weight="600">4B model: intro only</text>
+  <text x="272" y="222" font-size="12">2–3 sentences from the facts</text>
+  <line x1="360" y1="180" x2="360" y2="148" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="24" y="180" width="200" height="56" rx="8" fill="#f3f4f6" stroke="#9ca3af"/>
+  <text x="36" y="204" font-weight="600">Phase 8 data</text>
+  <text x="36" y="222" font-size="12">ReliabilityStore.summary(7)</text>
+  <line x1="224" y1="200" x2="258" y2="130" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="24" y="272" font-size="12" fill="#4b5563">The recap waits for an eval that is due or postponed; an eval still blocked 6 h after 19:00 is skipped that week, never forced.</text>
+</svg>

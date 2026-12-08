@@ -4,8 +4,10 @@ import RichText from "../components/RichText";
 import Steps from "../components/Steps";
 import Icon, { type IconName } from "../components/Icon";
 
-const KIND_ICON: Record<string, IconName> = { briefing: "sun", reminder: "bell", prompt: "clock", backup: "save", health: "shield" };
-const SYSTEM_JOBS = ["briefing", "backup", "health"]; // Vision's own jobs: switch off, never delete
+const KIND_ICON: Record<string, IconName> = {
+  briefing: "sun", eval: "flask", recap: "flag", reminder: "bell", prompt: "clock", backup: "save", health: "shield",
+};
+const SYSTEM_JOBS = ["briefing", "eval", "recap", "backup", "health"]; // Vision's own jobs: switch off, never delete
 
 export default function TodayPage({ onChange }: { onChange: () => void }) {
   const [today, setToday] = useState<Today | null>(null);

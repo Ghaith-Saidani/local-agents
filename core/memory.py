@@ -373,6 +373,63 @@ class MemoryStore(SQLiteStore):
             (provider, model, profile, tokens_in, tokens_out, seconds, int(ok), error, now_str()),
         )
 
+    # ---------- weekly counts (core/recap.py) ----------
+    def week_counts(self, since: str) -> dict:
+        """What happened since a time ("YYYY-MM-DD HH:MM:SS"), counted in SQL."""
+        one = lambda sql: self._all(sql, (since,))[0]["n"] or 0  # noqa: E731
+        approvals = self._all(
+            "SELECT status, COUNT(*) AS n FROM approvals WHERE created_at>=? GROUP BY status",
+            (since,),
+        )
+        memories = self._all(
+            "SELECT kind, COUNT(*) AS n FROM memories WHERE created_at>=? GROUP BY kind", (since,)
+        )
+        return {
+            "chats": one("SELECT COUNT(DISTINCT conversation_id) AS n FROM messages "
+                         "WHERE role='user' AND created_at>=?"),
+            "messages": one("SELECT COUNT(*) AS n FROM messages "
+                            "WHERE role='user' AND created_at>=?"),
+            "local_calls": one("SELECT COUNT(*) AS n FROM usage "
+                               "WHERE provider='ollama' AND created_at>=?"),
+            "cloud_calls": one("SELECT COUNT(*) AS n FROM usage "
+                               "WHERE provider!='ollama' AND created_at>=?"),
+            "thumbs_up": one("SELECT COUNT(*) AS n FROM feedback WHERE rating>0 AND created_at>=?"),
+            "thumbs_down": one("SELECT COUNT(*) AS n FROM feedback "
+                               "WHERE rating<0 AND created_at>=?"),
+            "approvals": {r["status"]: r["n"] for r in approvals},
+            "memories": {r["kind"]: r["n"] for r in memories},
+        }  # fmt: skip
+
+    def user_messages(self, since: str) -> list[str]:
+        rows = self._all(
+            "SELECT content FROM messages WHERE role='user' AND created_at>=?", (since,)
+        )
+        return [r["content"] for r in rows]
+
+    def worst_rated(self, since: str, n: int = 3) -> list[dict]:
+        """👎 answers since a time, those with a correction first, newest first."""
+        return self._all(
+            "SELECT a.id, a.content AS answer, f.correction, f.created_at, "
+            "(SELECT content FROM messages WHERE conversation_id=a.conversation_id "
+            " AND role='user' AND rowid < a.rowid ORDER BY rowid DESC LIMIT 1) AS question "
+            "FROM feedback f JOIN messages a ON a.id=f.message_id "
+            "WHERE f.rating<0 AND f.created_at>=? "
+            "ORDER BY f.correction IS NULL, f.created_at DESC, f.rowid DESC LIMIT ?",
+            (since, n),
+        )
+
+    def memory_last_used(self) -> dict[str, str]:
+        """Memory id -> the last time it was given to the model (from answers' meta)."""
+        last: dict[str, str] = {}
+        rows = self._all(
+            "SELECT meta, created_at FROM messages WHERE role='assistant' "
+            "AND meta LIKE '%memories_used%' ORDER BY rowid"
+        )
+        for r in rows:
+            for mid in json.loads(r["meta"] or "{}").get("memories_used", []):
+                last[mid] = r["created_at"]
+        return last
+
     def usage_summary(self) -> list[dict]:
         return self._all(
             "SELECT provider, model, COUNT(*) AS calls, SUM(ok) AS ok_calls, "

@@ -54,6 +54,7 @@ Phases 0–8 are done (through MCP and Reliability); later work so far: phone ch
 | `core/reliability.py`, `core/health.py` | Phase 8: watchdog task, health checks + alerts, backup/restore, update, logs |
 | `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
 | `core/skills.py` | Self-made skills: written, tested in Docker, saved after approval |
+| `core/recap.py` | Weekly recap: Sunday eval (score trend), recap built in code, suggestion buttons |
 | `core/finetune.py`, `core/evals.py`, `finetune/` | Vision's own model: data review, Kaggle jobs, eval set |
 | `core/mcp_server.py`, `core/mcp_client.py` | MCP: Vision's tools for other apps (`/mcp`, `vision.py mcp`); outside servers (GitHub, shared folder) |
 | `server/app.py`, `server/tray.py` | FastAPI + SSE; tray app (server, voice, notifications) |
