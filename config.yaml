@@ -202,6 +202,12 @@ mcp:                             # Phase 7: Model Context Protocol (see core/mcp
       tools: [list_directory, read_text_file, search_files,
               get_file_info, write_file, create_directory]
 
+study:                           # Phase 12: "quiz me on X" (see core/study.py); web topics only
+  target_cards: 20               # cards made per topic (from a deep search, one passage at a time)
+  max_passages: 18               # source passages read to write them (2 cards asked per passage)
+  cards_per_passage: 2
+  quiz_cards: 5                  # cards per quiz in the chat or by voice
+
 server:
   host: 127.0.0.1                # local only
   port: 8765

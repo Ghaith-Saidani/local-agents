@@ -2,7 +2,7 @@
 
 The briefing is assembled in code (fast and predictable) from:
     weather for your cities · new articles on the topics you follow · PC health ·
-    coding tasks waiting for you · what is scheduled today
+    coding tasks waiting for you · study cards due · what is scheduled today
 It is saved in the Library (kind "briefing") and announced with a notification.
 """
 
@@ -20,6 +20,7 @@ from .db import TIME_FMT
 from .logger import log_event
 from .operator import health_text, pc_health, weather, weather_text
 from .research import ResearchResult
+from .study import briefing_lines
 
 if TYPE_CHECKING:
     from .orchestrator import Vision
@@ -99,8 +100,10 @@ async def build_briefing(vision: Vision, emit: Emit = _no_emit) -> ResearchResul
         ("News on your topics", news),
         ("PC health", health_text(health)),
         ("Coding", coding_section(vision)),
+        ("Study", briefing_lines(vision.study)),
         ("Today", schedule_section(vision)),
     ]
+    sections = [(title, text) for title, text in sections if text]  # no study topic: no section
     day = datetime.now().strftime("%A %d %B")
     body = "\n\n".join(f"## {title}\n{text}" for title, text in sections)
     return ResearchResult(
