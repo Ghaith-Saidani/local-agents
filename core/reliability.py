@@ -2,8 +2,9 @@
 its memory, and updates in one command.
 
 - Watchdog: a Windows Task Scheduler task "Vision" (this user, no admin) starts the tray at
-  logon and again every 5 minutes; "IgnoreNew" means it does nothing while Vision runs, so
-  a Vision that died is back within 5 minutes.
+  logon and again every 5 minutes (a second trigger repeats from install time: a logon
+  trigger's repetition only begins at the next logon). "IgnoreNew" means it does nothing
+  while Vision runs, so a Vision that died is back within 5 minutes.
 - Health: the quick checks of core/health.py run at startup and every morning; a failing
   check is pushed to the phone at most once a day.
 - Backup: every night memory/vision.db (SQLite backup API: safe while Vision writes),
@@ -445,11 +446,14 @@ $a = New-ScheduledTaskAction -Execute $env:VISION_EXE -Argument $env:VISION_ARGS
 $t = New-ScheduledTaskTrigger -AtLogOn -User $u
 $t.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) `
      -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
+# a logon trigger only starts repeating at the NEXT logon: this one repeats from now on
+$now = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+     -RepetitionInterval (New-TimeSpan -Minutes 5)
 $s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
      -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
      -DontStopIfGoingOnBatteries -StartWhenAvailable
 $p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName $env:VISION_TASK -Action $a -Trigger $t -Settings $s `
+Register-ScheduledTask -TaskName $env:VISION_TASK -Action $a -Trigger $t,$now -Settings $s `
      -Principal $p -Force `
      -Description 'Vision: starts at logon and again within 5 minutes if it stops' | Out-Null
 """
