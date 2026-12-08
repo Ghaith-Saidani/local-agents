@@ -102,8 +102,13 @@ class Sandbox:
             raise RuntimeError(f"Docker image build failed: {tail(r.stderr, 1500)}")
         return tag
 
-    def run_docker(self, project_dir: Path, name: str, command: str) -> RunResult:
-        image = self.image_for(project_dir, name)
+    def run_docker(
+        self, project_dir: Path, name: str, command: str, image_dir: Path | None = None
+    ) -> RunResult:
+        """`image_dir`: whose requirements.txt builds the image (default: `project_dir`);
+        a pull request's code is tested with the project's own dependencies, so a stranger
+        can't make the image build install packages."""
+        image = self.image_for(image_dir or project_dir, name)
         cmd = [
             "docker", "run", "--rm",
             "--network", "none",

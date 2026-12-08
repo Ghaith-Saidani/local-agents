@@ -143,7 +143,9 @@ def test_new_issues_and_prs_from_others_and_notifications(make):
     note = alerts["notification:n1:2026-12-08T09:00:00Z"]
     assert note["headline"] == "Review requested"
     assert note["url"] == "https://github.com/me/other/pull/5"
-    assert all(a["actions"] == [{"name": "ignore", "label": "Ignore"}] for a in alerts.values())
+    ignore = {"name": "ignore", "label": "Ignore"}
+    assert alerts[f"pr:{REPO}#8"]["actions"] == [{"name": "review", "label": "Review it"}, ignore]
+    assert all(a["actions"] == [ignore] for k, a in alerts.items() if not k.startswith("pr:"))
 
 
 def test_gh_errors_are_kept_for_the_dashboard_not_raised(make):
@@ -314,3 +316,62 @@ def test_push_hides_titles_when_details_are_off(pushes):
     p.github({**ALERT, "title": "secret plan"})
     title, message, extra = pushes[-1]
     assert "secret" not in title + message and "actions" not in extra and "click" not in extra
+
+
+# ---------- Review it (Phase 13) ----------
+
+
+class ReviewVision(FakeVision):
+    def __init__(self, result):
+        super().__init__()
+        self.reviews = []
+
+        async def review(repo, number):
+            self.reviews.append((repo, number))
+            return result
+
+        self.reviewer = SimpleNamespace(review=review)
+
+
+DRAFT = {"id": "r1", "status": "draft", "local": True, "comments": [{"kind": "bug"}],
+         "checks": [{"name": "Tests", "ok": False}, {"name": "Secrets", "ok": True}]}  # fmt: skip
+
+
+def test_review_it_drafts_a_review_of_the_pr_and_tells_you(make):
+    w = make(FakeGh(issues=[issue(8, pr=True)]))
+    alert = w.poll(DAY)[0]
+    assert w.claim(alert["id"], "review")["status"] == "reviewing"
+    with pytest.raises(PermissionError):
+        w.claim(alert["id"], "review")  # a double tap starts nothing twice
+    w.update(alert["id"], status="new")
+    vision = ReviewVision(DRAFT)
+    done = press(w, alert, "review", vision)
+    assert vision.reviews == [(REPO, 8)] and done["status"] == "reviewed"
+    assert "1 remark(s), check Tests (local model" in done["note"]
+    assert vision.notes == ["GitHub · Review draft ready"] and vision.asked == []  # no posting
+    assert [a["name"] for a in done["actions"]] == ["ignore"]
+
+
+def test_review_it_only_for_prs_and_can_be_retried_after_a_failure(make):
+    w = make(FakeGh(issues=[issue(7), issue(8, pr=True)]))
+    alerts = {a["number"]: a for a in w.poll(DAY)}
+    with pytest.raises(PermissionError):
+        w.claim(alerts[7]["id"], "review")  # an issue has no review
+    done = press(w, alerts[8], "review", ReviewVision({"status": "failed", "error": "gh down"}))
+    assert done["status"] == "review_failed" and "gh down" in done["note"]
+    assert [a["name"] for a in done["actions"]] == ["review", "ignore"]
+
+
+def test_auto_review_is_off_by_default(make, monkeypatch):
+    from server import app as api
+
+    w = make(FakeGh(issues=[issue(8, pr=True)]))
+    new = w.poll(DAY)
+    spawned = []
+    monkeypatch.setitem(api.state, "vision", SimpleNamespace(watcher=w))
+    monkeypatch.setattr(api, "_spawn", lambda coro: spawned.append(coro) or coro.close())
+    api._auto_review(new)
+    assert spawned == [] and w.get(new[0]["id"])["status"] == "new"
+    monkeypatch.setitem(api.load_config(), "reviewer", {"auto": True})
+    api._auto_review(new)
+    assert len(spawned) == 1 and w.get(new[0]["id"])["status"] == "reviewing"

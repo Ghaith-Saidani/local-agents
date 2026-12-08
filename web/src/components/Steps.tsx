@@ -14,6 +14,16 @@ const CODE_LABEL: Record<string, string> = {
   queue: "Queued",
 };
 
+const REVIEW_ICON: Record<string, IconName> = {
+  pr: "merge", checks: "shield", sandbox: "box", file: "file",
+};
+const REVIEW_LABEL: Record<string, string> = {
+  pr: "Pull request",
+  checks: "Checks in code",
+  sandbox: "In Docker (no network)",
+  file: "Reviewing",
+};
+
 /** An approval's details: multi-line text (code, a test) shown as text, the rest as JSON. */
 export function ArgsView({ args }: { args: Record<string, unknown> }) {
   const long = Object.entries(args).filter(([, v]) => typeof v === "string" && v.includes("\n"));
@@ -22,7 +32,7 @@ export function ArgsView({ args }: { args: Record<string, unknown> }) {
     <>
       {Object.keys(short).length > 0 && <pre>{JSON.stringify(short, null, 2)}</pre>}
       {long.map(([k, v]) => (
-        <details key={k} open={k === "code"} className="test-result">
+        <details key={k} open={k === "code" || k === "body"} className="test-result">
           <summary>{k}</summary>
           <pre>{String(v)}</pre>
         </details>
@@ -188,6 +198,19 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
           </summary>
           <pre>{e.output}</pre>
         </details>
+      );
+    case "review_started":
+      return <span><Icon name="merge" /> Reviewing PR #{e.number} in {e.repo}</span>;
+    case "review_step":
+      return (
+        <span className={live && isLast ? "pulse" : ""}>
+          <Icon name={REVIEW_ICON[e.step] ?? "chevronRight"} /> {REVIEW_LABEL[e.step] ?? e.step}: <span className="small">{e.detail}</span>
+        </span>
+      );
+    case "review_done":
+      return (
+        <span><Icon name="flag" /> Review {e.review.status}: {e.review.comments.length} remark{e.review.comments.length === 1 ? "" : "s"}
+          {e.review.error ? ` (${e.review.error})` : ""}</span>
       );
     case "code_done":
       return <span><Icon name="flag" /> {e.task.status}: {e.task.summary} ({e.task.diff_stat || "no changes"})</span>;

@@ -1,0 +1,21 @@
+  - eval: pagination: True
+  - eval: admin-check: True
+  - eval: search-sql: True
+  - eval: average: True
+  - eval: retry-loop: True
+pagination   FOUND    31.9 s  1 other bug/risk
+    core/labels.py:4 [bug] The added function `label` uses `LABELS.get(status, status.title())`, but `status` is not validated or sanitized. If `status` is None or an empty string, `status.title()` will still be called, which is safe, but the function does not handle invalid inputs gracefully. Moreover, the function is defined to take a string parameter, but there is no assertion or type check to ensure that `status` is actually a string. This could lead to unexpected behavior or crashes if passed a non-string value.
+    core/paging.py:9 [bug] The function `page` uses `start + size - 1` as the end index, which is incorrect. It should be `start + size`, to include exactly `size` items. This creates an off-by-one error, resulting in one fewer item than expected.
+admin-check  FOUND    20.4 s  0 other bug/risk
+    server/permissions.py:11 [risk] The condition in `require_admin` incorrectly allows non-admins with `active: true` to pass. It checks `user.get('role') != 'admin' and user.get('active')`, which means if a user is not an admin and is active, it returns early without raising an error. This is a security risk because it allows non-admins to proceed, violating the 'only admins can delete' requirement. It should instead raise Forbidden for non-admins regardless of active status.
+search-sql   FOUND    21.6 s  0 other bug/risk
+    README.md:3 [unclear] The added line introduces a new feature description but lacks context about how `Notes.search` works or what its parameters and behavior are. This makes the feature unclear without additional documentation or examples.
+    core/notes.py:13 [risk] The search function uses string concatenation to build SQL queries, which can lead to SQL injection if the input is not properly sanitized. The use of f-strings with user input directly in the query is unsafe and should be avoided.
+average      FOUND    29.9 s  1 other bug/risk
+    core/stats.py:10 [bug] The function `average` incorrectly returns `total(values)` instead of `result` at line 10. It should return the computed mean, not the total sum.
+    tests/test_stats.py:4 [bug] The test cases assume that `total` and `slowest` functions exist and behave as described, but there is no actual implementation provided in the file. This makes it impossible to verify correctness or validate the behavior of these functions. Without implementation, the tests are meaningless and may pass due to luck or incomplete coverage.
+    tests/test_stats.py:8 [unclear] The `slowest` function is called with a list and a second argument (2), but the test does not specify what the function is supposed to do with that argument. The test assumes it returns the two largest values, but this behavior is not defined in the function signature or in the test. This creates ambiguity and could lead to incorrect expectations or implementation.
+retry-loop   FOUND    32.2 s  0 other bug/risk
+    core/upload.py:8 [bug] The retry loop incorrectly returns early on the first successful upload, without actually retrying on failure. The `return` inside the `try` block is executed immediately on success, bypassing the retry logic entirely. This means the retry mechanism is never actually used. The loop should only attempt to retry on exception, and the return should happen only after a successful upload.
+    core/upload.py:10 [bug] The loop condition `for attempt in range(retries):` and the `if attempt == retries:` condition are inconsistent. The loop runs `retries` times (0 to retries-1), so `attempt == retries` will never be true. This condition will never trigger, meaning the `raise` will never be executed, and the function will always return on the first attempt. This is a logical error.
+Planted bugs found: 5/5; other bug/risk remarks: 2

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "pagination",
+    "title": "Add page() helper for the history list",
+    "bug": {
+      "path": "core/paging.py",
+      "line": 9,
+      "about": "slice drops the last item of each page (size - 1)"
+    }
+  },
+  {
+    "id": "admin-check",
+    "title": "Only admins can delete projects",
+    "bug": {
+      "path": "server/permissions.py",
+      "line": 11,
+      "about": "inverted check: non-admins return early and pass; admins are refused"
+    }
+  },
+  {
+    "id": "search-sql",
+    "title": "Search notes by title",
+    "bug": {
+      "path": "core/notes.py",
+      "line": 13,
+      "about": "SQL injection: user text formatted into the query"
+    }
+  },
+  {
+    "id": "average",
+    "title": "Report the average response time",
+    "bug": {
+      "path": "core/stats.py",
+      "line": 10,
+      "about": "returns total(values) instead of the computed average"
+    }
+  },
+  {
+    "id": "retry-loop",
+    "title": "Retry failed uploads",
+    "bug": {
+      "path": "core/upload.py",
+      "line": 10,
+      "about": "attempt never equals retries: the last error is swallowed and '' is returned"
+    }
+  }
+]

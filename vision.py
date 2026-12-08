@@ -91,6 +91,8 @@ async def _print_event(ev: dict) -> None:
         print(f"  Â· task {ev['id']} on branch {ev['branch']}")
     elif t == "code_step":
         print(f"  Â· {ev['step']}: {ev['detail']}")
+    elif t == "review_step":
+        print(f"  - {ev['step']}: {ev['detail']}")
     elif t == "code_test":
         verdict = "pass" if ev["ok"] else "FAIL"
         print(f"  Â· tests {verdict} ({ev['where']}, {ev['seconds']}s): {ev['output'][-150:]}")
@@ -395,6 +397,33 @@ def _mcp(args) -> None:
                 print(f"    {t['name']}  (tier {t['tier']})")
 
 
+def _review(vision, args) -> None:
+    from core.reviewer import LOCAL_LABEL, run_eval
+
+    if args.number == "eval":
+        result = asyncio.run(run_eval(vision.reviewer, args.cloud, _print_event))
+        for c in result["cases"]:
+            found = "FOUND" if c["found"] else "missed"
+            print(f"{c['id']:12} {found:6} {c['seconds']:6} s  {len(c['other'])} other bug/risk")
+            for r in c["remarks"]:
+                print(f"    {r['path']}:{r['line']} [{r['kind']}] {r['comment']}")
+        print(f"Planted bugs found: {result['found']}/{result['total']}; ", end="")
+        print(f"other bug/risk remarks: {result['other']}")
+        return
+    r = asyncio.run(vision.reviewer.review(args.repo, int(args.number), _print_event))
+    if r["status"] == "failed":
+        print(f"Review failed: {r['error']}")
+        return
+    label = f" ({LOCAL_LABEL})" if r["local"] else ""
+    print(f"\nPR #{r['number']} {r['title']}{label}")
+    for c in r["checks"]:
+        print(f"  {'OK ' if c['ok'] else 'NO '} {c['name']}: {c['detail']}")
+    print(f"\n{r['summary']}\n")
+    for c in r["comments"]:
+        print(f"  {c['path']}:{c['line']} [{c['kind']}] {c['comment']}")
+    print(f"\nDraft {r['id']}: edit and post it on the Reviews page (posting asks you first).")
+
+
 def _reliability(args) -> None:
     from core import reliability as rel
 
@@ -501,6 +530,10 @@ def main() -> None:
         ("discard", "delete a coding task's copy and branch"),
     ]:
         sub.add_parser(name, help=text).add_argument("id")
+    rv = sub.add_parser("review", help="review a pull request (draft only), or: review eval")
+    rv.add_argument("number", help="PR number, or 'eval' for the review eval set")
+    rv.add_argument("--repo", default="", help="owner/name (default: your project's repo)")
+    rv.add_argument("--cloud", action="store_true", help="eval: use the free cloud models")
     m = sub.add_parser("memory", help="list memories")
     m.add_argument("--kind", choices=KINDS)
     r = sub.add_parser("remember", help="add a memory")
@@ -593,6 +626,8 @@ def main() -> None:
         print(f"Saved {item['id']}" if item else "Already known (similar memory exists).")
     elif args.cmd == "forget":
         print("Deleted." if store.delete_memory(args.id) else "No memory with that id.")
+    elif args.cmd == "review":
+        _review(vision, args)
     elif args.cmd == "skills":
         _skills(vision, args)
     elif args.cmd == "finetune":

@@ -210,6 +210,49 @@ export interface Project {
   base: string;
 }
 
+// ---------- PR reviews (core/reviewer.py) ----------
+export type ReviewStatus = "running" | "draft" | "posting" | "posted" | "failed" | "discarded";
+export type RemarkKind = "bug" | "risk" | "unclear" | "style";
+
+export interface ReviewCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface ReviewComment {
+  id: string;
+  path: string;
+  line: number;
+  kind: RemarkKind;
+  comment: string;
+}
+
+export interface Review {
+  id: string;
+  repo: string;
+  number: number;
+  title: string | null;
+  author: string | null;
+  outside: boolean;
+  url: string | null;
+  status: ReviewStatus;
+  checks: ReviewCheck[];
+  summary: string;
+  comments: ReviewComment[];
+  not_reviewed: string[];
+  models: string;
+  local: boolean;
+  posted_url: string | null;
+  error: string | null;
+  created_at: string;
+}
+
+export type ReviewEvent =
+  | { type: "review_started"; id: string; repo: string; number: number }
+  | { type: "review_step"; step: string; detail: string }
+  | { type: "review_done"; review: Review };
+
 export type CodeEvent =
   | { type: "code_task"; id: string; branch: string; project: string }
   | { type: "code_step"; step: string; detail: string }
@@ -355,6 +398,7 @@ export type ChatEvent =
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
   | CodeEvent
+  | ReviewEvent
   | SkillEvent
   | StudyEvent
   | { type: "study_topic"; id: string }
@@ -430,6 +474,13 @@ export const api = {
   pushTask: (id: string) => req<{ message: string }>("POST", `/api/code/tasks/${id}/push`),
   openPr: (id: string) => req<{ url: string }>("POST", `/api/code/tasks/${id}/pr`),
   discardTask: (id: string) => req("DELETE", `/api/code/tasks/${id}`),
+
+  prReviews: () => req<Review[]>("GET", "/api/reviews"),
+  prReview: (id: string) => req<Review>("GET", `/api/reviews/${id}`),
+  editReview: (id: string, patch: { summary?: string; comments?: Pick<ReviewComment, "id" | "comment">[] }) =>
+    req<Review>("PATCH", `/api/reviews/${id}`, patch),
+  postReview: (id: string) => req<{ ok: boolean; status: string }>("POST", `/api/reviews/${id}/post`),
+  discardReview: (id: string) => req("DELETE", `/api/reviews/${id}`),
 
   today: () => req<Today>("GET", "/api/today"),
   readNotifications: () => req("POST", "/api/notifications/read"),
@@ -553,6 +604,11 @@ export function streamCode(
   onEvent: (e: ChatEvent) => void,
 ): Promise<void> {
   return streamEvents(body.task ? "/api/code" : "/api/code/ask", body, onEvent);
+}
+
+/** Review a pull request (checks + draft), with live events. */
+export function streamReview(body: { number: number; repo?: string }, onEvent: (e: ChatEvent) => void): Promise<void> {
+  return streamEvents("/api/reviews", body, onEvent);
 }
 
 /** Write a new skill (request) or ask again for approval of one (name), with live events. */

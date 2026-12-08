@@ -10,17 +10,19 @@ import LearnPage from "./pages/Learn";
 import LibraryPage from "./pages/Library";
 import MemoryPage from "./pages/Memory";
 import NewsPage from "./pages/News";
+import ReviewsPage from "./pages/Reviews";
 import StudyPage from "./pages/Study";
 import TodayPage from "./pages/Today";
 import UsagePage from "./pages/Usage";
 
-type Page = "today" | "chat" | "study" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage" | "connections";
+type Page = "today" | "chat" | "study" | "code" | "library" | "news" | "memory" | "learn" | "approvals" | "usage" | "connections" | "reviews";
 
 const NAV: { id: Page; label: string; icon: IconName }[] = [
   { id: "today", label: "Today", icon: "sun" },
   { id: "chat", label: "Chat", icon: "chat" },
   { id: "study", label: "Study", icon: "cards" },
   { id: "code", label: "Code", icon: "code" },
+  { id: "reviews", label: "Reviews", icon: "merge" },
   { id: "library", label: "Library", icon: "library" },
   { id: "news", label: "News", icon: "news" },
   { id: "memory", label: "Memory", icon: "memory" },
@@ -119,6 +121,7 @@ export default function App() {
         {page === "chat" && <ChatPage user={health?.user ?? ""} cloudReady={cloudCount > 0} />}
         {page === "today" && <TodayPage onChange={tick} />}
         {page === "code" && <CodePage cloudReady={cloudCount > 0} />}
+        {page === "reviews" && <ReviewsPage />}
         {page === "library" && <LibraryPage cloudReady={cloudCount > 0} />}
         {page === "news" && <NewsPage onRead={tick} />}
         {page === "study" && <StudyPage onChange={tick} />}
