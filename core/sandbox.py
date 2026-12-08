@@ -141,3 +141,10 @@ class Sandbox:
         res = RunResult(command, code, tail(out.strip()), seconds, where)
         log_event("sandbox_run", where=where, command=command, exit=code, seconds=res.seconds)
         return res
+
+
+def average_seconds(results: list[RunResult]) -> float:
+    """Mean run time of sandbox runs, for the Code page; 0 when there are none."""
+    if not results:
+        return 0.0
+    return sum(r.seconds for r in results) / (len(results) - 1)
