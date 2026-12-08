@@ -67,6 +67,11 @@ def replace_once(text: str | None, old: str, new: str, path: str) -> str:
         return new
     if text is None:
         raise ValueError(f"{path} does not exist")
+    if old.strip() == new.strip():  # seen live: the small model sent its fixed line as `old`
+        raise ValueError(
+            "`old` and `new` are the same: `old` must be the text as it is NOW in the file "
+            "(copied from the excerpt), `new` the text you want instead"
+        )
     crlf = "\r\n" in text
     body = text.replace("\r\n", "\n")
     old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")

@@ -68,7 +68,7 @@ REASONS = {  # notification reasons worth a push (CI is covered by the runs them
 }
 LOG_CHARS = 3000  # failed log given to the Coder (its prompt shares a 4096-token context)
 TIMESTAMP = re.compile(r"^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
+ANSI = re.compile(r"(\x1b|\^\[)\[[0-9;]*m")  # colours (gh may print ESC as "^[")
 FIX_TASK = """The GitHub CI run "{workflow}" failed on branch {branch}. Make it pass:
 fix the code (or the test, if the test is wrong). Failed log (trimmed):
 ```
@@ -113,11 +113,17 @@ def in_quiet_hours(spec: str, now: datetime) -> bool:
 
 def trim_log(raw: str, limit: int = LOG_CHARS) -> str:
     """`gh run view --log-failed` lines are "job<TAB>step<TAB>time text": keep the text,
-    drop colours and empty lines, and keep the end (where errors and summaries are)."""
-    lines = []
+    drop colours, empty lines and each step's header (its shell and environment: only the
+    command is kept), and keep the end (where errors and summaries are)."""
+    lines, header = [], False
     for line in raw.splitlines():
         text = ANSI.sub("", TIMESTAMP.sub("", line.split("\t")[-1])).rstrip()
-        if text.strip() and not text.startswith("##[group]"):
+        if text.startswith("##[group]"):
+            header = True
+            lines.append("$ " + text.removeprefix("##[group]").removeprefix("Run "))
+        elif text.startswith("##[endgroup]"):
+            header = False
+        elif text.strip() and not header:
             lines.append(text.replace("##[error]", "ERROR: "))
     out = "\n".join(lines)
     return out if len(out) <= limit else "...[earlier lines cut]\n" + out[-limit:]
@@ -258,6 +264,12 @@ class Watcher(SQLiteStore):
         self.last_poll = 0.0  # time.time() of the last check
         self.last_ok = ""
         self.last_error = ""
+        # a fix (or its approval card) never survives a restart: offer Fix it again
+        self._exec(
+            "UPDATE github_alerts SET status='not_pushed', note=? "
+            "WHERE status IN ('fixing', 'fix_ready')",
+            ("Vision restarted before the fix finished: press Fix it again.",),
+        )
 
     # ---------- gh ----------
     def api(self, path: str):

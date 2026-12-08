@@ -187,10 +187,15 @@ def test_quiet_hours_hold_alerts_for_the_morning_briefing(make):
 def test_trim_log_keeps_the_text_and_the_end():
     raw = (
         "test\tRun tests\t2026-12-08T10:00:01.1234567Z ##[group]Run pytest -q\n"
+        "test\tRun tests\t2026-12-08T10:00:01Z ^[[36;1mpytest -q^[[0m\n"  # the step's header:
+        "test\tRun tests\t2026-12-08T10:00:01Z env:\n"  # dropped (seen live)
+        "test\tRun tests\t2026-12-08T10:00:01Z ##[endgroup]\n"
         "test\tRun tests\t2026-12-08T10:00:02.1234567Z \x1b[31mFAILED\x1b[0m tests/test_a.py::t\n"
         "test\tRun tests\t2026-12-08T10:00:03Z ##[error]Process completed with exit code 1.\n"
     )
-    assert trim_log(raw) == "FAILED tests/test_a.py::t\nERROR: Process completed with exit code 1."
+    assert trim_log(raw) == (
+        "$ pytest -q\nFAILED tests/test_a.py::t\nERROR: Process completed with exit code 1."
+    )
     long = trim_log("\n".join(f"line {i}" for i in range(2000)), limit=100)
     assert long.startswith("...[earlier lines cut]") and long.endswith("line 1999")
 
@@ -253,6 +258,17 @@ def test_a_failed_fix_asks_nothing_and_tells_you(make):
     done = press(w, w.poll(DAY)[0], "fix", vision)
     assert vision.asked == [] and done["status"] == "fix_failed"
     assert vision.notes == ["GitHub · Fix it failed"] and done["task_id"] == "t1"
+
+
+def test_a_fix_cut_by_a_restart_can_be_started_again(make, tmp_path):
+    w = make(FakeGh(runs=[run(1)]))
+    alert = w.poll(DAY)[0]
+    w.claim(alert["id"], "fix")  # Vision stops while the Coder works (or the card waits)
+    restarted = Watcher(tmp_path, gh=FakeGh())
+    again = restarted.get(alert["id"])
+    restarted.close()
+    assert again["status"] == "not_pushed" and "restarted" in again["note"]
+    assert [a["name"] for a in again["actions"]] == ["fix", "ignore"]
 
 
 def test_ignore_hides_the_alert(make):
