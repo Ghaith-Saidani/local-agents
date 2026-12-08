@@ -36,10 +36,9 @@ class ApprovalManager:
         agent: str,
         conversation_id: str | None,
         emit: Emit,
-        wait_seconds: float | None = None,
+        wait: float | None = None,
     ) -> bool:
-        """`wait_seconds`: how long to wait for an answer (default: config); longer for requests
-        nobody is waiting on live, like a pull request for a CI fix."""
+        """Wait for your answer; unanswered after `wait` seconds (default: config) = denied."""
         aid = self.store.create_approval(
             tool=tool, args=args, tier=tier, agent=agent, conversation_id=conversation_id
         )
@@ -62,7 +61,7 @@ class ApprovalManager:
         )
         status = "denied"
         try:
-            approved = await asyncio.wait_for(fut, wait_seconds or self.timeout)
+            approved = await asyncio.wait_for(fut, wait or self.timeout)
             status = "approved" if approved else "denied"
         except TimeoutError:
             approved, status = False, "expired"
@@ -93,7 +92,7 @@ class ConsoleApprovalManager(ApprovalManager):
         agent: str,
         conversation_id: str | None,
         emit: Emit,
-        wait_seconds: float | None = None,
+        wait: float | None = None,
     ) -> bool:
         aid = self.store.create_approval(
             tool=tool, args=args, tier=tier, agent=agent, conversation_id=conversation_id

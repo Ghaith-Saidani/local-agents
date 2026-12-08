@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, streamBriefing, type ChatEvent, type PcHealth, type PhoneStatus, type Today } from "../api";
+import { api, streamBriefing, type ChatEvent, type PcHealth, type PhoneStatus, type Reliability, type Today } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
 import Icon, { type IconName } from "../components/Icon";
 
-const KIND_ICON: Record<string, IconName> = { briefing: "sun", reminder: "bell", prompt: "clock" };
+const KIND_ICON: Record<string, IconName> = { briefing: "sun", reminder: "bell", prompt: "clock", backup: "save", health: "shield" };
+const SYSTEM_JOBS = ["briefing", "backup", "health"]; // Vision's own jobs: switch off, never delete
 
 export default function TodayPage({ onChange }: { onChange: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
@@ -97,14 +98,14 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
                   <input type="checkbox" title="On / off" checked={j.enabled}
                     onChange={(e) => act("job", () => api.setJob(j.id, e.target.checked))} />
                   <button className="icon-btn" title="Run now" onClick={() => act("job", () => api.runJob(j.id))}><Icon name="play" /></button>
-                  {j.kind !== "briefing" && (
+                  {!SYSTEM_JOBS.includes(j.kind) && (
                     <button className="icon-btn" title="Delete" onClick={() => confirm(`Delete “${j.title}”?`) && act("job", () => api.deleteJob(j.id))}><Icon name="trash" /></button>
                   )}
                 </div>
                 <div className="muted small">
                   {j.when}
                   {j.enabled && j.next_run ? ` · next ${j.next_run.slice(5, 16)}` : ""}
-                  {j.payload && j.kind !== "briefing" ? ` · “${j.payload}”` : ""}
+                  {j.payload && !SYSTEM_JOBS.includes(j.kind) ? ` · “${j.payload}”` : ""}
                 </div>
               </div>
             ))}
@@ -117,6 +118,8 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
             </div>
             {pc ? <Health pc={pc} /> : <p className="muted">Loading…</p>}
           </div>
+
+          <ReliabilityCard />
 
           <PhoneCard />
 
@@ -147,6 +150,86 @@ export default function TodayPage({ onChange }: { onChange: () => void }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Phase 8: is Vision watched, healthy, and backed up? */
+function ReliabilityCard() {
+  const [r, setR] = useState<Reliability | null>(null);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+
+  const load = useCallback(() => api.reliability().then(setR).catch((e) => setNote(String(e))), []);
+  useEffect(() => { load(); }, [load]);
+
+  const run = (label: string, fn: () => Promise<unknown>, done: string) => {
+    setBusy(label);
+    setNote("");
+    fn().then(() => setNote(done)).catch((e) => setNote(String(e))).finally(() => { setBusy(""); load(); });
+  };
+
+  const restore = (date: string) => {
+    if (!confirm(`Restore the backup of ${date}? Vision stops, keeps a copy of today's state, puts the backup back and starts again. You approve it in Approvals.`)) return;
+    run("restore", () => api.restore(date), "Restore asked: approve it in Approvals (or on your phone).");
+  };
+
+  const failed = r?.health?.results.filter((x) => !x.ok) ?? [];
+  const last = r?.backups[0];
+  return (
+    <div className="card">
+      <div className="row">
+        <h3 className="grow">Reliability</h3>
+        <button className="icon-btn" title="Run the health checks now" disabled={!!busy}
+          onClick={() => run("check", api.healthCheck, "Health checks done.")}>
+          <Icon name={busy === "check" ? "hourglass" : "refresh"} />
+        </button>
+      </div>
+      {!r ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <div className="setup">
+          <div>
+            <Mark ok={r.watchdog} n={1} /> <b>Watchdog</b>{" "}
+            <span className="muted">
+              {r.watchdog ? "on: starts at login, back within 5 minutes if Vision stops" : "off: run python vision.py autostart on"}
+              {r.week.restarts_after_crash ? ` · ${r.week.restarts_after_crash} restart(s) after a crash this week` : ""}
+            </span>
+          </div>
+          <div>
+            <Mark ok={!!r.health && failed.length === 0} n={2} /> <b>Health</b>{" "}
+            <span className="muted">
+              {!r.health ? "first check a few minutes after start" : failed.length === 0
+                ? `all ${r.health.results.length} checks passed · ${r.health.created_at.slice(5, 16)}`
+                : `${failed.length} failing · ${r.health.created_at.slice(5, 16)}`}
+            </span>
+            {failed.map((f) => (
+              <div key={f.name} className="warn-text small"><Icon name="alert" /> {f.name}: {f.detail}</div>
+            ))}
+          </div>
+          <div>
+            <Mark ok={!!last} n={3} /> <b>Backup</b>{" "}
+            <span className="muted">
+              {last ? `last ${last.date} (${last.size_mb} MB) · ${r.backups.length} kept in ${r.backup_dir}` : `none yet in ${r.backup_dir}`}
+            </span>
+            {r.disk.same_disk && <div className="warn-text small"><Icon name="alert" /> {r.disk.detail}: a disk failure would take the backups too</div>}
+            {r.week.backup_errors.map((e, i) => <div key={i} className="warn-text small"><Icon name="alert" /> {e.error}</div>)}
+            <div className="row">
+              <button className="btn" disabled={!!busy} onClick={() => run("backup", api.backupNow, "Backup done.")}>
+                <Icon name="save" /> {busy === "backup" ? "Backing up…" : "Back up now"}
+              </button>
+              {r.backups.length > 0 && (
+                <select value="" disabled={!!busy} title="Put a backup back (needs your approval)"
+                  onChange={(e) => e.target.value && restore(e.target.value)}>
+                  <option value="">Restore…</option>
+                  {r.backups.map((b) => <option key={b.date} value={b.date}>{b.date} · {b.size_mb} MB</option>)}
+                </select>
+              )}
+            </div>
+          </div>
+          {note && <div className="muted small">{note}</div>}
+        </div>
+      )}
     </div>
   );
 }

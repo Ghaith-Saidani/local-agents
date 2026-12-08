@@ -645,7 +645,7 @@ class Reviewer:
             agent="reviewer",
             conversation_id=None,
             emit=_no_emit,
-            wait_seconds=hours * 3600,
+            wait=hours * 3600,
         )
         if not approved:
             await asyncio.to_thread(self.reviews.update, rid, status="draft")

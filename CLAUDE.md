@@ -51,6 +51,7 @@ Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red
 | `core/research.py`, `core/web.py`, `core/library.py` | Web research, safe fetching, library + news watches |
 | `core/coder.py`, `core/projects.py`, `core/sandbox.py` | Coder: worktrees, edit/test loop, Docker sandbox |
 | `core/scheduler.py`, `core/briefing.py`, `core/operator*.py` | Jobs, daily briefing, PC health, organizer |
+| `core/reliability.py`, `core/health.py` | Phase 8: watchdog task, health checks + alerts, backup/restore, update, logs |
 | `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
 | `core/skills.py` | Self-made skills: written, tested in Docker, saved after approval |
 | `core/finetune.py`, `core/evals.py`, `finetune/` | Vision's own model: data review, Kaggle jobs, eval set |
