@@ -39,7 +39,7 @@ export default function ApprovalsPage() {
     <div className="page">
       <h2>Approvals</h2>
       <p className="muted">
-        Agents ask here before risky actions (tier 2+). Unanswered requests are denied automatically after 5 minutes.
+        Agents ask here before risky actions (tier 2+). Unanswered requests are denied automatically after 5 minutes (longer for ones nobody waits on live, like posting a review).
       </p>
       {error && <div className="error"><Icon name="alert" /> {error}</div>}
 

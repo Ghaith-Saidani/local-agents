@@ -92,6 +92,7 @@ async def lifespan(app: FastAPI):
         app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
     )
     state["vision"].study.fail_interrupted()  # cards being made when Vision stopped
+    state["vision"].reviewer.reviews.expire_running()  # cut short by the last restart
     # phone pushes (ntfy) for notifications and approval requests, when a topic is set
     phone = PhonePush()
     state["vision"].scheduler.listeners.append(phone.notification)
@@ -118,6 +119,7 @@ async def lifespan(app: FastAPI):
     state["reliability"].close()
     await state["vision"].connectors.close()
     state["vision"].coder.tasks.close()
+    state["vision"].reviewer.reviews.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
     state["vision"].recaps.close()
@@ -212,6 +214,21 @@ class CodeAskIn(BaseModel):
     question: str = Field(min_length=3)
     project: str | None = None
     allow_cloud: bool = False
+
+
+class ReviewIn(BaseModel):
+    number: int = Field(ge=1)
+    repo: str = Field(default="", pattern=r"^$|^[\w.-]+/[\w.-]+$")  # "" = the project's repo
+
+
+class ReviewComment(BaseModel):
+    id: str
+    comment: str
+
+
+class ReviewPatch(BaseModel):
+    summary: str | None = None
+    comments: list[ReviewComment] | None = None
 
 
 class JobIn(BaseModel):
@@ -586,6 +603,54 @@ async def code_discard(tid: str):
     return {"ok": True}
 
 
+# ---------- PR reviews ----------
+def _reviewer():
+    return state["vision"].reviewer
+
+
+@app.post("/api/reviews")
+async def review_start(body: ReviewIn):
+    async def start(emit):
+        async with _code_lock:  # Docker checks and the model: one coding job at a time
+            await _reviewer().review(body.repo, body.number, emit)
+
+    return _stream_run(start)
+
+
+@app.get("/api/reviews")
+async def reviews_list():
+    return _reviewer().reviews.recent()
+
+
+@app.get("/api/reviews/{rid}")
+async def review_get(rid: str):
+    review = _reviewer().reviews.get(rid)
+    if not review:
+        raise HTTPException(404, "review not found")
+    return review
+
+
+@app.patch("/api/reviews/{rid}")
+async def review_edit(rid: str, body: ReviewPatch):
+    comments = None if body.comments is None else [c.model_dump() for c in body.comments]
+    return await _coder_call(_reviewer().edit, rid, body.summary, comments)
+
+
+# Unlike Push / Open PR on the Code page, Post is NOT the approval itself: it puts a tier-3
+# card in Approvals showing exactly what will be posted (the design's choice for reviews).
+@app.post("/api/reviews/{rid}/post")
+async def review_post(rid: str):
+    review = await _coder_call(_reviewer().claim, rid)
+    _spawn(_reviewer().send(review, state["approvals"]))
+    return {"ok": True, "status": "posting"}
+
+
+@app.delete("/api/reviews/{rid}")
+async def review_discard(rid: str):
+    await _coder_call(_reviewer().discard, rid)
+    return {"ok": True}
+
+
 # ---------- self-improvement: skills and training data ----------
 def _skills():
     return state["vision"].skills
@@ -925,7 +990,7 @@ async def _scheduler_loop() -> None:
                     if w["id"] not in _running_watches:
                         await _run_watch(w)
                 if _watcher().due():
-                    await asyncio.to_thread(_watcher().poll)
+                    _auto_review(await asyncio.to_thread(_watcher().poll))
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
@@ -1148,6 +1213,19 @@ async def github_action(aid: str, name: str):
     else:
         await action.run(_watcher(), alert, state["vision"])
     return {"ok": True, "status": _watcher().get(aid)["status"]}
+
+
+def _auto_review(new: list[dict]) -> None:
+    """`reviewer.auto` (off by default): new PR alerts get a draft review by themselves
+    (a draft only: posting still waits for your approval)."""
+    if not load_config().get("reviewer", {}).get("auto"):
+        return
+    for alert in new:
+        try:
+            alert = _watcher().claim(alert["id"], "review")
+        except (KeyError, PermissionError):
+            continue  # not a PR, or already handled
+        _spawn(_github_action(ACTIONS["review"], alert))
 
 
 async def _github_action(action, alert: dict) -> None:

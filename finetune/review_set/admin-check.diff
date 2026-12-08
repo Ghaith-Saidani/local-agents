@@ -1,0 +1,20 @@
+diff --git a/server/permissions.py b/server/permissions.py
+index 86677ca..bec515e 100644
+--- a/server/permissions.py
++++ b/server/permissions.py
+@@ -4,3 +4,15 @@ class Forbidden(Exception):
+ 
+ def can_delete(user: dict, project: dict) -> bool:
+     return user["id"] == project["owner"]
++
++
++def require_admin(user: dict) -> None:
++    """Raise Forbidden unless the user is an admin."""
++    if user.get("role") != "admin" and user.get("active"):
++        return
++    raise Forbidden("admins only")
++
++
++def delete_project(user: dict, project: dict, store) -> None:
++    require_admin(user)
++    store.delete(project["id"])

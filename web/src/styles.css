@@ -411,3 +411,11 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .study-answer-text { font-size: 15px; font-weight: 600; }
 .evidence { margin: 0; padding: 6px 12px; border-left: 2px solid var(--a1); color: var(--muted); font-style: italic; }
 .study-card > .btn { align-self: flex-start; }
+
+/* PR reviews (Reviews page) */
+.checklist { list-style: none; padding: 0; margin: 0 0 8px; }
+.checklist li { padding: 3px 0; }
+.remark { padding: 8px 10px; margin: 6px 0; }
+.remark textarea { width: 100%; margin-top: 6px; }
+.library-view textarea { width: 100%; box-sizing: border-box; }
+.approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }

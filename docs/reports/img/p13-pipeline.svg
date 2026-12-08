@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+  <rect width="900" height="420" fill="#111"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#bbb"/>
+    </marker>
+  </defs>
+  <text x="450" y="32" fill="#fff" font-size="18" font-weight="600" text-anchor="middle">How Vision reviews a pull request</text>
+
+  <!-- trigger -->
+  <rect x="20" y="70" width="160" height="90" rx="10" fill="#1d1d1d" stroke="#e5484d" stroke-width="2"/>
+  <text x="100" y="98" fill="#fff" text-anchor="middle" font-weight="600">Trigger</text>
+  <text x="100" y="120" fill="#ccc" text-anchor="middle" font-size="12">chat "review PR 12"</text>
+  <text x="100" y="138" fill="#ccc" text-anchor="middle" font-size="12">Reviews page</text>
+  <text x="100" y="156" fill="#ccc" text-anchor="middle" font-size="12">"Review it" (watcher)</text>
+
+  <!-- checks -->
+  <rect x="230" y="60" width="200" height="110" rx="10" fill="#1d1d1d" stroke="#2ee6a6" stroke-width="2"/>
+  <text x="330" y="86" fill="#fff" text-anchor="middle" font-weight="600">Checks in code</text>
+  <text x="330" y="108" fill="#ccc" text-anchor="middle" font-size="12">diff size · tests changed?</text>
+  <text x="330" y="126" fill="#ccc" text-anchor="middle" font-size="12">secrets · dependencies · config</text>
+  <text x="330" y="148" fill="#2ee6a6" text-anchor="middle" font-size="12">Docker, no network:</text>
+  <text x="330" y="164" fill="#2ee6a6" text-anchor="middle" font-size="12">pytest + ruff on the PR's head</text>
+
+  <!-- AI review -->
+  <rect x="480" y="60" width="200" height="110" rx="10" fill="#1d1d1d" stroke="#c792ff" stroke-width="2"/>
+  <text x="580" y="86" fill="#fff" text-anchor="middle" font-weight="600">AI review, file by file</text>
+  <text x="580" y="108" fill="#ccc" text-anchor="middle" font-size="12">diff + PR title, no tools</text>
+  <text x="580" y="126" fill="#ccc" text-anchor="middle" font-size="12">line · kind · comment</text>
+  <text x="580" y="148" fill="#c792ff" text-anchor="middle" font-size="12">public repo + key → cloud</text>
+  <text x="580" y="164" fill="#c792ff" text-anchor="middle" font-size="12">else local (lower confidence)</text>
+
+  <!-- filter -->
+  <rect x="730" y="60" width="150" height="110" rx="10" fill="#1d1d1d" stroke="#ffc53d" stroke-width="2"/>
+  <text x="805" y="86" fill="#fff" text-anchor="middle" font-weight="600">Code filters</text>
+  <text x="805" y="108" fill="#ccc" text-anchor="middle" font-size="12">only changed hunks</text>
+  <text x="805" y="126" fill="#ccc" text-anchor="middle" font-size="12">no duplicates</text>
+  <text x="805" y="144" fill="#ccc" text-anchor="middle" font-size="12">≤ 2 style / file</text>
+  <text x="805" y="162" fill="#ccc" text-anchor="middle" font-size="12">≤ 20 files</text>
+
+  <line x1="180" y1="115" x2="226" y2="115" stroke="#bbb" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="430" y1="115" x2="476" y2="115" stroke="#bbb" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="680" y1="115" x2="726" y2="115" stroke="#bbb" stroke-width="2" marker-end="url(#a)"/>
+  <path d="M805 170 V215 H580 V236" fill="none" stroke="#bbb" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- draft -->
+  <rect x="460" y="240" width="240" height="80" rx="10" fill="#1d1d1d" stroke="#ff7a3d" stroke-width="2"/>
+  <text x="580" y="268" fill="#fff" text-anchor="middle" font-weight="600">Draft on the Reviews page</text>
+  <text x="580" y="290" fill="#ccc" text-anchor="middle" font-size="12">✓/✗ checklist · summary · remarks</text>
+  <text x="580" y="308" fill="#ccc" text-anchor="middle" font-size="12">you edit or delete each one</text>
+
+  <line x1="460" y1="280" x2="384" y2="280" stroke="#bbb" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="200" y="240" width="180" height="80" rx="10" fill="#1d1d1d" stroke="#e5484d" stroke-width="2"/>
+  <text x="290" y="268" fill="#fff" text-anchor="middle" font-weight="600">Post = tier 3 card</text>
+  <text x="290" y="290" fill="#ccc" text-anchor="middle" font-size="12">shows exactly what is posted</text>
+  <text x="290" y="308" fill="#ccc" text-anchor="middle" font-size="12">waits up to 24 h</text>
+
+  <line x1="200" y1="280" x2="134" y2="280" stroke="#bbb" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="20" y="240" width="110" height="80" rx="10" fill="#1d1d1d" stroke="#2ee6a6" stroke-width="2"/>
+  <text x="75" y="268" fill="#fff" text-anchor="middle" font-weight="600">GitHub</text>
+  <text x="75" y="290" fill="#ccc" text-anchor="middle" font-size="12">COMMENT</text>
+  <text x="75" y="306" fill="#ccc" text-anchor="middle" font-size="12">review only</text>
+
+  <text x="450" y="370" fill="#e5484d" text-anchor="middle" font-size="13">Vision never approves and never merges a pull request. A stranger's code runs only in Docker without network,</text>
+  <text x="450" y="390" fill="#e5484d" text-anchor="middle" font-size="13">and the Docker image is built from the project's own requirements, never the PR's.</text>
+</svg>

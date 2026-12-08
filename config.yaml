@@ -242,6 +242,16 @@ reliability:                     # Phase 8: always on, warns on failure, nightly
   log_days: 30                   # daily logs (logs/*.jsonl) older than this are deleted
   min_free_gb: 5                 # warn when C: or the backup disk has less free space
 
+reviewer:                        # Phase 13: PR reviews (see core/reviewer.py); never posts by itself
+  auto: false                    # true: review new PRs the GitHub watcher finds, by itself
+  max_files: 20                  # files reviewed by the model; the rest are listed "not reviewed"
+  max_diff_lines: 400            # a bigger diff gets a ✗ "Diff size" in the checklist
+  lint_command: python -m ruff check .   # run in Docker with the project's tests
+  cloud_pause_seconds: 3         # between files on a free cloud model (tokens per minute)
+  cloud_private_repos: []        # private repos whose diffs MAY go to a cloud model ("owner/name");
+                                 # public repos may, others stay on the local model
+  approval_wait_hours: 24        # how long a "Post review" approval card waits for you
+
 server:
   host: 127.0.0.1                # local only
   port: 8765

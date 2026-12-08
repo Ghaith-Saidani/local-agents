@@ -1,0 +1,22 @@
+diff --git a/README.md b/README.md
+index 4ce3479..1f761b2 100644
+--- a/README.md
++++ b/README.md
+@@ -1 +1,3 @@
+-# Notes
++# Notes
++
++Search notes by title with `Notes.search`.
+diff --git a/core/notes.py b/core/notes.py
+index f8fdbe6..b95513d 100644
+--- a/core/notes.py
++++ b/core/notes.py
+@@ -7,3 +7,8 @@ class Notes:
+ 
+     def get(self, nid: int):
+         return self.db.execute("SELECT * FROM notes WHERE id = ?", (nid,)).fetchone()
++
++    def search(self, text: str, limit: int = 20) -> list:
++        """Notes whose title contains `text`, newest first."""
++        sql = f"SELECT * FROM notes WHERE title LIKE '%{text}%' ORDER BY id DESC LIMIT ?"
++        return self.db.execute(sql, (limit,)).fetchall()

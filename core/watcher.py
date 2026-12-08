@@ -228,13 +228,42 @@ async def fix(watcher: Watcher, alert: dict, vision: Vision) -> None:
     vision.scheduler.notify("GitHub · Fix ready for review", f"{alert['title']}\n{url}")
 
 
+REVIEWED = ("reviewed", "review_failed")
+
+
+def can_review(alert: dict) -> bool:
+    """Review it (Phase 13): any new PR alert; the reviewer has no tools, a stranger's code
+    runs only in Docker without network, and nothing is posted without your approval."""
+    return alert["kind"] == "pr" and alert["status"] in (*OPEN, "review_failed")
+
+
+async def review(watcher: Watcher, alert: dict, vision: Vision) -> None:
+    """Review it: checklist + draft review on the Reviews page (core/reviewer.py)."""
+    aid = alert["id"]
+    r = await vision.reviewer.review(alert["repo"], int(alert["number"]))
+    if r["status"] != "draft":
+        note = f"The review failed: {r.get('error') or r['status']}"[:400]
+        watcher.update(aid, status="review_failed", note=note)
+        vision.scheduler.notify("GitHub · Review failed", f"{alert['headline']}\n{note}")
+        return
+    failed = [c["name"] for c in r["checks"] if not c["ok"]]
+    note = (
+        f"Draft ready on the Reviews page: {len(r['comments'])} remark(s)"
+        + (f", check {', '.join(failed)}" if failed else ", all checks pass")
+        + (" (local model, lower confidence)." if r["local"] else ".")
+    )
+    watcher.update(aid, status="reviewed", note=note)
+    vision.scheduler.notify("GitHub · Review draft ready", f"{alert['headline']}\n{note}")
+
+
 async def ignore(watcher: Watcher, alert: dict, vision: Vision) -> None:
     watcher.update(alert["id"], status="ignored")
 
 
 ACTIONS: dict[str, Action] = {
     "fix": Action("Fix it", can_fix, fix, busy="fixing", coder=True),
-    "ignore": Action("Ignore", lambda a: a["status"] in (*OPEN, *RETRY), ignore),
+    "review": Action("Review it", can_review, review, busy="reviewing", coder=True),
+    "ignore": Action("Ignore", lambda a: a["status"] in (*OPEN, *RETRY, *REVIEWED), ignore),
 }
 
 
