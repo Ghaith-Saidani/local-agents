@@ -138,7 +138,8 @@ endpoints), `core/health.py` (watcher check), `config.yaml` (`watch.github`), th
 
 ## Known limits
 
-- A pending approval card is expired when Vision restarts (cards live in memory). If Vision
-  restarts during the 12 hours, press **Fix it** again: the alert shows "fix not pushed".
+- A pending approval card is expired when Vision restarts (cards wait in memory). The alert
+  then shows "fix not pushed · Vision restarted…" and offers **Fix it** again (fixed in the
+  report's PR: before, it stayed stuck at "waiting for your approval" with no button).
 - Issue titles pass through ntfy.sh in the push (public repo); `ntfy_details: false` hides them.
 - Only `local-agents` can be fixed (the only Coder project); other repos are watched only.
