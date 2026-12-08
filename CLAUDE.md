@@ -6,6 +6,7 @@ Roadmap and every decision: `docs/VISION.md`. One report per phase: `docs/report
 Phases 0–8 are done (through MCP and Reliability); later work so far: phone chat fix, bold red visuals, an audit, full spoken answers.
 Phase 10 (CI + GitHub watcher) is done.
 Phase 12 (study / quiz mode) is done.
+Phase 11 (screen helper: Ctrl+Alt+S, OCR on the CPU, local-only answers) is done.
 
 ## Working rules (from the user)
 
