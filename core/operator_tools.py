@@ -197,6 +197,13 @@ def make_operator_tools(vision: Vision) -> list[Tool]:
         rid = await asyncio.to_thread(vision.library.save, result)
         return f"{result.answer}\n\n(saved in the Library, id {rid})"
 
+    def weekly_recap() -> str:
+        """Read the latest weekly recap of Vision (activity, learning, eval score, reliability,
+        suggestions). Use it when the user asks for their recap or "bilan"."""
+        from .recap import latest_recap_text
+
+        return latest_recap_text(vision)
+
     return [
         make_tool(schedule_task, tier=1),
         make_tool(list_scheduled_tasks, tier=0),
@@ -205,4 +212,5 @@ def make_operator_tools(vision: Vision) -> list[Tool]:
         make_tool(organize_folder, tier=0),  # asks for approval itself, with the full plan
         make_tool(undo_organize, tier=2),
         make_tool(daily_briefing, tier=0),
+        make_tool(weekly_recap, tier=0),
     ]

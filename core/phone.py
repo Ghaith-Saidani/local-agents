@@ -104,8 +104,9 @@ def create_topic() -> str:
 class PhonePush:
     """Sends pushes in the background; a failed push is logged, never raised."""
 
-    def __init__(self):
+    def __init__(self, background: bool = True):
         cfg = load_config()["phone"]
+        self.background = background  # False: wait for the push (the CLI exits right after)
         self.server = cfg.get("ntfy_server", "https://ntfy.sh").rstrip("/")
         self.details = cfg.get("ntfy_details", True)
         self.url = phone_url()
@@ -127,7 +128,10 @@ class PhonePush:
             return
         body = {"topic": ntfy_topic(), "title": title[:120], "message": message[:1000] or title}
         body.update(extra)
-        threading.Thread(target=self._post, args=(body,), daemon=True).start()
+        if self.background:
+            threading.Thread(target=self._post, args=(body,), daemon=True).start()
+        else:
+            self._post(body)
 
     # ---------- what Vision pushes ----------
     def test(self) -> None:

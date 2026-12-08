@@ -3,8 +3,11 @@ import { api, streamResearch, type ChatEvent, type ResearchItem } from "../api";
 import RichText from "../components/RichText";
 import Steps from "../components/Steps";
 import Icon from "../components/Icon";
+import RecapExtras from "../components/Recap";
 
-const KIND_LABEL: Record<string, string> = { quick: "Answer", deep: "Report", digest: "News", briefing: "Briefing" };
+const KIND_LABEL: Record<string, string> = {
+  quick: "Answer", deep: "Report", digest: "News", briefing: "Briefing", recap: "Recap",
+};
 
 export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
   const [items, setItems] = useState<ResearchItem[]>([]);
@@ -106,7 +109,7 @@ export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
         <div className="library-list">
           <div className="toolbar">
             <div className="tabs">
-              {["", "quick", "deep", "digest", "briefing"].map((k) => (
+              {["", "quick", "deep", "digest", "briefing", "recap"].map((k) => (
                 <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
                   {k ? KIND_LABEL[k] : "All"}
                 </button>
@@ -138,8 +141,9 @@ export default function LibraryPage({ cloudReady }: { cloudReady: boolean }) {
                 {KIND_LABEL[open.kind]} · {open.created_at.slice(0, 16)} · {open.seconds}s
               </div>
               {open.kind !== "deep" && <h3>{open.title}</h3>}
+              {open.kind === "recap" && <RecapExtras key={open.id} id={open.id} />}
               <RichText text={open.answer ?? ""} sources={open.sources} />
-              <h4>Sources</h4>
+              {open.sources.length > 0 && <h4>Sources</h4>}
               <ol className="sources">
                 {open.sources.map((s) => (
                   <li key={s.n} value={s.n}>

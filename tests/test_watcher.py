@@ -235,7 +235,7 @@ def test_fix_it_gives_the_coder_the_log_and_waits_for_pr_approval(make):
     assert job["name"] == "fix-ci-1" and "FAILED x" in job["task"]
     req = vision.asked[0]  # the pull request is tier 3 and waits hours, not minutes
     assert req["tool"] == "open_pull_request" and req["tier"] == 3
-    assert req["wait_seconds"] == w.approval_hours * 3600 and req["args"]["into"] == "my-feature"
+    assert req["wait"] == w.approval_hours * 3600 and req["args"]["into"] == "my-feature"
     assert vision.prs == ["t1"] and done["status"] == "fixed" and done["note"] == "PR-URL"
 
 

@@ -207,7 +207,7 @@ async def fix(watcher: Watcher, alert: dict, vision: Vision) -> None:
         agent="watcher",
         conversation_id=None,
         emit=_no_emit,
-        wait_seconds=watcher.approval_hours * 3600,
+        wait=watcher.approval_hours * 3600,
     )
     if not approved:
         note = "Pull request not opened (not approved). The fix is in the Code tab."

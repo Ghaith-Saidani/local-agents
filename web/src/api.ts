@@ -80,7 +80,7 @@ export interface Source {
 
 export interface ResearchItem {
   id: string;
-  kind: "quick" | "deep" | "digest";
+  kind: "quick" | "deep" | "digest" | "briefing" | "recap";
   question: string;
   title: string;
   answer?: string; // only when fetched by id
@@ -90,6 +90,24 @@ export interface ResearchItem {
   read: boolean;
   created_at: string;
   snippet?: string; // search results
+}
+
+// ---------- weekly recap (core/recap.py) ----------
+export interface RecapSuggestion {
+  key: string;
+  kind: "eval" | "skill" | "lesson";
+  text: string;
+  data: { request?: string; memory_id?: string; failed?: string[] };
+  status: string; // new | kept | deleted | done | dismissed
+}
+
+export interface RecapData {
+  since: string;
+  until: string;
+  language: string;
+  chart: string; // SVG built in code from the saved eval scores
+  push: string;
+  suggestions: RecapSuggestion[];
 }
 
 export interface Watch {
@@ -127,6 +145,26 @@ export interface Today {
   unread: number;
   jobs: Job[];
   paused: boolean;
+}
+
+export interface HealthResult { name: string; ok: boolean; detail: string; seconds: number }
+
+export interface Backup { date: string; path: string; size_mb: number; created_at: string }
+
+export interface Reliability {
+  watchdog: boolean;
+  health: { results: HealthResult[]; failed: number; created_at: string } | null;
+  backup_dir: string;
+  disk: { same_disk: boolean | null; detail: string };
+  backups: Backup[];
+  week: {
+    starts: number;
+    restarts_after_crash: number;
+    health_failures: { name: string; count: number; last_detail: string; last_at: string }[];
+    alerts_sent: number;
+    backup_errors: { error: string }[];
+    last_backup: Backup | null;
+  };
 }
 
 export interface PcHealth {
@@ -331,10 +369,17 @@ export const api = {
   today: () => req<Today>("GET", "/api/today"),
   readNotifications: () => req("POST", "/api/notifications/read"),
   pc: () => req<PcHealth>("GET", "/api/pc"),
+  reliability: () => req<Reliability>("GET", "/api/reliability"),
+  healthCheck: () => req("POST", "/api/reliability/check"),
+  backupNow: () => req("POST", "/api/backups"),
+  restore: (date: string) => req<{ message: string }>("POST", "/api/backups/restore", { date }),
   addJob: (request: string) => req<Job>("POST", "/api/jobs", { request }),
   setJob: (id: string, enabled: boolean) => req<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
   runJob: (id: string) => req("POST", `/api/jobs/${id}/run`),
+  recap: (id: string) => req<RecapData>("GET", `/api/recap/${id}`),
+  recapSuggestion: (key: string, action: "keep" | "delete" | "done" | "dismiss") =>
+    req<{ ok: boolean }>("POST", `/api/recap/suggestions/${encodeURIComponent(key)}`, { action }),
   pause: (paused: boolean) => req<{ paused: boolean }>("POST", "/api/pause", { paused }),
 
   skills: () => req<{ docker: boolean; skills: Skill[] }>("GET", "/api/skills"),

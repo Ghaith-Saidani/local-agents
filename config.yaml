@@ -211,6 +211,16 @@ mcp:                             # Phase 7: Model Context Protocol (see core/mcp
       tools: [list_directory, read_text_file, search_files,
               get_file_info, write_file, create_directory]
 
+reliability:                     # Phase 8: always on, warns on failure, nightly backups (core/reliability.py)
+  backup_dir: 'D:\VisionBackup'  # another disk than C: (VISION_BACKUP_DIR in .env overrides it)
+  backup_time: "03:00"           # nightly; if the PC was off then, it runs when Vision starts
+  keep_backups: 14               # the newest 14 dated backups are kept
+  health_time: "07:50"           # quick checks before the briefing; the phone hears only failures
+  startup_check_delay_seconds: 180  # let Ollama and Docker start before the startup check
+  restore_wait_hours: 24         # a restore waits this long for your approval
+  log_days: 30                   # daily logs (logs/*.jsonl) older than this are deleted
+  min_free_gb: 5                 # warn when C: or the backup disk has less free space
+
 server:
   host: 127.0.0.1                # local only
   port: 8765
