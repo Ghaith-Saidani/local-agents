@@ -224,3 +224,17 @@ def test_never_listed_window_is_not_sent():
     va, speaker = assistant(asked)
     va.answer_screen("what's this?", "en", Seen(blocked="bitwarden"))
     assert asked == [] and "never-capture" in speaker.said[0][0]
+
+
+def test_ocr_noise_is_dropped():
+    assert screen.clean("口 Phase 11 test 三") == "Phase 11 test"
+    assert screen.clean("二 a X品E 户 -- √·R") == ""  # a toolbar read as symbols
+    assert screen.clean("ZeroDivisionError: division by zero") != ""
+    assert screen.clean("1.") == ""
+
+
+def test_inline_code_stays_in_spoken_text():
+    from core.voice import speakable
+
+    text = "It raises a `ZeroDivisionError`.\n```python\nx = 1\n```\nAdd a check."
+    assert speakable(text, short=False) == "It raises a ZeroDivisionError. Add a check."
