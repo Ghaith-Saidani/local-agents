@@ -1,0 +1,34 @@
+diff --git a/core/stats.py b/core/stats.py
+index ca03651..bf7f293 100644
+--- a/core/stats.py
++++ b/core/stats.py
+@@ -1,2 +1,14 @@
+ def total(values: list[float]) -> float:
+     return sum(values)
++
++
++def average(values: list[float]) -> float:
++    """Mean of the values; 0 for an empty list."""
++    if not values:
++        return 0.0
++    result = total(values) / len(values)
++    return total(values)
++
++
++def slowest(values: list[float], n: int = 3) -> list[float]:
++    return sorted(values, reverse=True)[:n]
+diff --git a/tests/test_stats.py b/tests/test_stats.py
+new file mode 100644
+index 0000000..a00e94b
+--- /dev/null
++++ b/tests/test_stats.py
+@@ -0,0 +1,9 @@
++from core.stats import slowest, total
++
++
++def test_total():
++    assert total([1, 2]) == 3
++
++
++def test_slowest():
++    assert slowest([1, 5, 3], 2) == [5, 3]

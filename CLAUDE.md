@@ -55,6 +55,7 @@ Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red
 | `core/skills.py` | Self-made skills: written, tested in Docker, saved after approval |
 | `core/finetune.py`, `core/evals.py`, `finetune/` | Vision's own model: data review, Kaggle jobs, eval set |
 | `core/mcp_server.py`, `core/mcp_client.py` | MCP: Vision's tools for other apps (`/mcp`, `vision.py mcp`); outside servers (GitHub, shared folder) |
+| `core/reviewer.py`, `finetune/review_set/` | PR reviewer: checks in code + Docker, per-file draft, post = tier 3 (comment only); review eval set |
 | `server/app.py`, `server/tray.py` | FastAPI + SSE; tray app (server, voice, notifications) |
 | `web/` | React + Vite + TypeScript dashboard (built into `web/dist`) |
 | `vision.py`, `healthcheck.py` | CLI; health check |

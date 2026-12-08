@@ -71,6 +71,7 @@ async def lifespan(app: FastAPI):
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
     state["vision"].scheduler.ensure_briefing(cfg["briefing"]["time"])
+    state["vision"].reviewer.reviews.expire_running()  # cut short by the last restart
     # phone pushes (ntfy) for notifications and approval requests, when a topic is set
     phone = PhonePush()
     state["vision"].scheduler.listeners.append(phone.notification)
@@ -93,6 +94,7 @@ async def lifespan(app: FastAPI):
     loop.cancel()
     await state["vision"].connectors.close()
     state["vision"].coder.tasks.close()
+    state["vision"].reviewer.reviews.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
     state["vision"].skills.store.close()
@@ -175,6 +177,21 @@ class CodeAskIn(BaseModel):
     question: str = Field(min_length=3)
     project: str | None = None
     allow_cloud: bool = False
+
+
+class ReviewIn(BaseModel):
+    number: int = Field(ge=1)
+    repo: str = Field(default="", pattern=r"^$|^[\w.-]+/[\w.-]+$")  # "" = the project's repo
+
+
+class ReviewComment(BaseModel):
+    id: str
+    comment: str
+
+
+class ReviewPatch(BaseModel):
+    summary: str | None = None
+    comments: list[ReviewComment] | None = None
 
 
 class JobIn(BaseModel):
@@ -500,6 +517,54 @@ async def code_pr(tid: str):
 @app.delete("/api/code/tasks/{tid}")
 async def code_discard(tid: str):
     await _coder_call(_coder().discard, tid)
+    return {"ok": True}
+
+
+# ---------- PR reviews ----------
+def _reviewer():
+    return state["vision"].reviewer
+
+
+@app.post("/api/reviews")
+async def review_start(body: ReviewIn):
+    async def start(emit):
+        async with _code_lock:  # Docker checks and the model: one coding job at a time
+            await _reviewer().review(body.repo, body.number, emit)
+
+    return _stream_run(start)
+
+
+@app.get("/api/reviews")
+async def reviews_list():
+    return _reviewer().reviews.recent()
+
+
+@app.get("/api/reviews/{rid}")
+async def review_get(rid: str):
+    review = _reviewer().reviews.get(rid)
+    if not review:
+        raise HTTPException(404, "review not found")
+    return review
+
+
+@app.patch("/api/reviews/{rid}")
+async def review_edit(rid: str, body: ReviewPatch):
+    comments = None if body.comments is None else [c.model_dump() for c in body.comments]
+    return await _coder_call(_reviewer().edit, rid, body.summary, comments)
+
+
+# Unlike Push / Open PR on the Code page, Post is NOT the approval itself: it puts a tier-3
+# card in Approvals showing exactly what will be posted (the design's choice for reviews).
+@app.post("/api/reviews/{rid}/post")
+async def review_post(rid: str):
+    review = await _coder_call(_reviewer().claim, rid)
+    _spawn(_reviewer().send(review, state["approvals"]))
+    return {"ok": True, "status": "posting"}
+
+
+@app.delete("/api/reviews/{rid}")
+async def review_discard(rid: str):
+    await _coder_call(_reviewer().discard, rid)
     return {"ok": True}
 
 

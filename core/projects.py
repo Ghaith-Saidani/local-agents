@@ -192,6 +192,17 @@ class CodeWorkspace:
         return cls(project, branch, path)
 
     @classmethod
+    def for_pull(cls, project: Project, number: int, task_id: str) -> CodeWorkspace:
+        """A worktree on a pull request's head (works for PRs from forks too), with no branch
+        of its own: for the reviewer's checks, removed right after them."""
+        cfg = load_config()["coder"]
+        root = project_path(cfg.get("worktrees_dir", "workspace/coder"))
+        path = root / f"{project.name}-pr{int(number)}-{task_id[:6]}"
+        run_git(project.path, "fetch", "origin", f"pull/{int(number)}/head", timeout=180)
+        run_git(project.path, "worktree", "add", "--detach", str(path), "FETCH_HEAD")
+        return cls(project, "", path)
+
+    @classmethod
     def read_only(cls, project: Project) -> CodeWorkspace:
         """The project's own checkout, for questions (never edited)."""
         branch = run_git(project.path, "branch", "--show-current").strip()

@@ -17,6 +17,9 @@ pushing and opening pull requests always need the user's approval.
 
 Connectors (Phase 7): outside MCP servers (GitHub, the shared folder) are offered to the
 router only when the message names them (core/mcp_client.py); each runs as a specialist.
+
+PR reviews (Phase 13): "review PR 12" is recognised in code and drafts a review
+(core/reviewer.py); nothing is posted without the user's approval.
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from .operator import Organizer
 from .operator_tools import make_operator_tools
 from .projects import load_projects
 from .research import Researcher, ResearchResult
+from .reviewer import Reviewer, Reviews, for_chat, parse_request
 from .router import NoModelAvailable, Router
 from .scheduler import Scheduler
 from .skills import MAKE_SKILL, SkillError, Skills, result_text
@@ -221,6 +225,7 @@ class Vision:
         scheduler: Scheduler | None = None,
         skills: Skills | None = None,
         connectors: Connectors | None = None,
+        reviewer: Reviewer | None = None,
     ):
         self.cfg = load_config()
         self.store = store
@@ -231,6 +236,7 @@ class Vision:
         self.research_tools = self._make_research_tools()
         self.coder = coder or Coder(self.router, CodeTasks(store.base_dir))
         self.code_tools = self._make_code_tools()
+        self.reviewer = reviewer or Reviewer(self.router, Reviews(store.base_dir))
         self.scheduler = scheduler or Scheduler(store.base_dir)
         self.organizer = Organizer(store.base_dir)
         self.operator_tools = make_operator_tools(self)
@@ -411,6 +417,21 @@ class Vision:
         }[route]
         func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
         return await self._auto_call(tool, args, lambda: func(**args, ctx=ctx), ctx)
+
+    async def _review_route(self, user_text: str, ctx: RunContext) -> list:
+        """ "review PR 12" (decided in code): draft a review; the brain reports it."""
+        asked = parse_request(user_text)
+        if asked is None:
+            return []
+        number, repo = asked
+
+        async def run() -> str:
+            ctx.flags["untrusted"] = True  # the PR was written by someone else
+            ctx.flags["connector"] = "reviewer"  # a task, not a fact about the user
+            return for_chat(await self.reviewer.review(repo, number, ctx.emit))
+
+        args = {"pull_request": number, **({"repo": repo} if repo else {})}
+        return await self._auto_call("review_pull_request", args, run, ctx)
 
     async def _connector(self, name: str, task: str, ctx: RunContext) -> str:
         """Hand a task to the specialist of one outside MCP server (GitHub, files...)."""
@@ -615,7 +636,8 @@ class Vision:
         messages = [*history, {"role": "user", "content": user_text}]
         skill_used = False
         try:
-            routed = await self._skill_route(user_text, ctx)
+            routed = await self._review_route(user_text, ctx)
+            routed = routed or await self._skill_route(user_text, ctx)
             skill_used = bool(routed)
             messages += routed or await self._route(user_text, history, ctx)
             answer = await brain.run(messages, ctx)
