@@ -104,6 +104,11 @@ def test_bad_cards_are_dropped(over, why):
     assert check_card(card(**over), PASSAGE, 1, "en", []) == (None, why)
 
 
+def test_question_that_needs_its_page_is_dropped():
+    q = card(question="Which IP address does the DNS server use in this setup?")
+    assert check_card(q, PASSAGE, 1, "en", []) == (None, "question needs the passage")
+
+
 def test_duplicate_card_is_dropped():
     known = ["What IP address does the Docker embedded DNS server use?"]
     assert check_card(card(), PASSAGE, 1, "en", known) == (None, "duplicate")

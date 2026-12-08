@@ -4,7 +4,8 @@
 cards, and brings each card back right before you would forget it.
 
 Status: built and tested offline and on a preview server; **not merged yet** (the overnight
-hard stop came first). Live tests on the real Vision (port 8765) are still to do.
+hard stop came first). The live tests ran on a preview server (real web, real Ollama, its own database); not yet on the
+real Vision (port 8765).
 
 ![pipeline](img/p12-pipeline.svg)
 
@@ -62,10 +63,34 @@ Only web topics: your own files are never read (Phase 2 rule).
   right", with `listen: true` until the end and no model call; the next message was a normal
   chat again.
 
-![review](img/p12-review.jpg)
+### Live: "Docker networking" (real web, local qwen3:4b-instruct, ~7 min)
+Run on the preview server (its own empty database, the real web and Ollama): the deep search
+read pages from Docker's docs and tutorials, then cards were written from 11 of 15 passages
+until **20 cards** were kept (9 multiple choice, 11 open), each with its source.
+
+**Hand check of all 20 cards: none is factually wrong.** Four were weak:
+- 2 questions said "in this Docker setup" (they need their page) → new code check drops
+  questions that point at "this setup / the passage / cet exemple…".
+- 2 were about Docker sandboxes (true, but beside the topic).
+- Several multiple-choice answers were whole sentences next to one-word wrong answers (the
+  length gives it away) → the prompt now asks for the same short form, and code turns such a
+  card into an open question.
+
+![Study page with the 20 cards](img/p12-study-page.jpg)
+
+![Review: answer, the source's own sentence, link, self-grade](img/p12-review.jpg)
+
+**5-card quiz through the chat path (the one the voice uses), typed:** "quiz me on Docker
+networking" → 5 questions; open answers shown with their source, then "yes"; the multiple-choice
+card answered "B" → "Not quite: the answer is A) …" (graded in code, back to box 1); the end:
+"Done: 4 of 5 right. 16 cards due tomorrow." No model call in the whole quiz; `listen` stayed
+true until the last answer (the voice keeps listening without "Vision").
+
+**Briefing:** "Briefing now" on the preview server gave a *Study* section:
+"- 14 cards due (Docker networking) · Say “quiz me” or open the Study page."
 
 ## Left to do
-- Live tests on the real Vision under the lock: "quiz me on Docker networking" → ~20 cards, a
-  hand check of a sample, a 5-card quiz through the chat/voice path, due cards in the briefing.
+- Run the same checks on the real Vision (port 8765) after the merge, and a spoken quiz
+  ("Vision, quiz me") with the microphone.
 - Weekly recap line: `core/recap.py` is not in main yet (Phase 9). `StudyStore.review_stats`
   is ready for it.

@@ -52,6 +52,7 @@ Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red
 | `core/coder.py`, `core/projects.py`, `core/sandbox.py` | Coder: worktrees, edit/test loop, Docker sandbox |
 | `core/scheduler.py`, `core/briefing.py`, `core/operator*.py` | Jobs, daily briefing, PC health, organizer |
 | `core/voice.py`, `core/phone.py`, `core/language.py` | Voice, Tailscale + ntfy, language rule |
+| `core/study.py` | Study mode: cards from web sources (checked in code), Leitner boxes, chat/voice quiz |
 | `core/skills.py` | Self-made skills: written, tested in Docker, saved after approval |
 | `core/finetune.py`, `core/evals.py`, `finetune/` | Vision's own model: data review, Kaggle jobs, eval set |
 | `core/mcp_server.py`, `core/mcp_client.py` | MCP: Vision's tools for other apps (`/mcp`, `vision.py mcp`); outside servers (GitHub, shared folder) |

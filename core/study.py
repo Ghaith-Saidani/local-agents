@@ -88,6 +88,12 @@ def parse_day(text: str | None) -> date | None:
 # ---------- card checks ----------
 
 _FUNCTION_WORDS = STOPWORDS | EN_WORDS | FR_WORDS
+# "in this setup", "according to the passage": the question only makes sense next to its page
+NEEDS_PASSAGE = re.compile(
+    r"\b(?:this|the|that)\s+(?:setup|example|passage|text|article|scenario|configuration|"
+    r"diagram)\b|\b(?:ce|cet|cette|le|la)\s+(?:passage|texte|exemple|article|scénario)\b",
+    re.IGNORECASE,
+)
 
 
 def words(text: str) -> set[str]:
@@ -150,6 +156,8 @@ def check_card(
         return None, "answer not supported"
     if aw <= words(q):
         return None, "question gives the answer away"
+    if NEEDS_PASSAGE.search(q):
+        return None, "question needs the passage"
     if language_of(f"{q} {a}", default=lang) != lang:
         return None, "wrong language"
     if any(similar(q, k) >= 0.6 for k in known):
