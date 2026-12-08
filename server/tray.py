@@ -2,7 +2,8 @@
 
     python vision.py tray          (pythonw.exe at login: no console window)
 
-Menu: open the dashboard · briefing now · pause scheduled tasks · start at login · quit.
+Menu: open the dashboard · talk · ask about my screen · briefing now · pause scheduled
+tasks · start at login · quit.
 Notifications from scheduled jobs (briefing, reminders, your tasks) appear as Windows
 notifications from the icon. A second start just opens the dashboard.
 """
@@ -131,6 +132,23 @@ VOICE_COLORS = {
 }
 
 
+def stream_answer(url: str, body: dict, conversation: dict | None = None) -> str:
+    """POST to one of Vision's streaming endpoints and return the final answer."""
+    answer = ""
+    with httpx.stream("POST", url, json=body, timeout=900) as r:
+        for line in r.iter_lines():
+            if not line.startswith("data: "):
+                continue
+            ev = json.loads(line[6:])
+            if ev["type"] == "conversation" and conversation is not None:
+                conversation["id"] = ev["id"]
+            elif ev["type"] == "answer":
+                answer = ev["content"]
+            elif ev["type"] == "error":
+                answer = ev["message"]
+    return answer
+
+
 def ask_vision(url: str, conversation: dict) -> Callable[[str], str]:
     """Send a spoken question to Vision's API (one voice conversation per day)."""
 
@@ -139,20 +157,17 @@ def ask_vision(url: str, conversation: dict) -> Callable[[str], str]:
         if conversation.get("day") != today:
             conversation.clear()
             conversation["day"] = today
-        answer = ""
         body = {"message": question, "conversation_id": conversation.get("id")}
-        with httpx.stream("POST", f"{url}/api/chat", json=body, timeout=900) as r:
-            for line in r.iter_lines():
-                if not line.startswith("data: "):
-                    continue
-                ev = json.loads(line[6:])
-                if ev["type"] == "conversation":
-                    conversation["id"] = ev["id"]
-                elif ev["type"] == "answer":
-                    answer = ev["content"]
-                elif ev["type"] == "error":
-                    answer = ev["message"]
-        return answer
+        return stream_answer(f"{url}/api/chat", body, conversation)
+
+    return ask
+
+
+def ask_screen(url: str):
+    """A question about screen text (core/screen.py), answered in the Screen conversation."""
+
+    def ask(question: str, seen) -> str:
+        return stream_answer(f"{url}/api/screen", {"question": question, **seen.as_payload()})
 
     return ask
 
@@ -176,7 +191,9 @@ def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
         if kind == "answer":  # the full answer stays readable after it was spoken
             icon.notify(data["answer"][:250] or "(no answer)", data["question"][:60])
 
-    voice = VoiceAssistant(ask_vision(url, {}), on_event, transcriber, speaker)
+    voice = VoiceAssistant(
+        ask_vision(url, {}), on_event, transcriber, speaker, ask_screen=ask_screen(url)
+    )
     app.state.voice = voice
     try:
         voice.start()
@@ -235,6 +252,11 @@ def run_tray() -> None:
         if voice:
             voice.trigger()
 
+    def look_at_screen(icon, item):
+        # the whole screen: opening this menu made the taskbar the active window
+        if voice:
+            voice.look(whole=True)
+
     def toggle_wake(icon, item):
         if voice:
             voice.wake_enabled = not voice.wake_enabled
@@ -245,7 +267,11 @@ def run_tray() -> None:
         server.should_exit = True
         icon.stop()
 
-    hotkey = load_config()["voice"].get("hotkey", "").replace("<", "").replace(">", "").title()
+    def key_name(combo: str) -> str:
+        return combo.replace("<", "").replace(">", "").title()
+
+    hotkey = key_name(load_config()["voice"].get("hotkey", ""))
+    screen_key = key_name((load_config().get("screen") or {}).get("hotkey_screen", ""))
     icon = pystray.Icon(
         "vision",
         icon_image(),
@@ -253,6 +279,9 @@ def run_tray() -> None:
         menu=pystray.Menu(
             pystray.MenuItem("Open dashboard", open_dashboard, default=True),
             pystray.MenuItem(f"Talk to Vision ({hotkey})", talk, enabled=voice is not None),
+            pystray.MenuItem(
+                f"Ask about my screen ({screen_key})", look_at_screen, enabled=voice is not None
+            ),
             pystray.MenuItem(
                 'Wake word "Vision"',
                 toggle_wake,

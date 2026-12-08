@@ -157,9 +157,10 @@ class TrainingData(SQLiteStore):
             if ex["rating"] < 0 and not ex["correction"]:
                 continue
             keep.add(ex["message_id"])
-            used = json.loads(ex["meta"] or "{}").get("memories_used", [])
-            kinds = {(store.get_memory(m) or {}).get("kind") for m in used}
-            personal = int(bool(kinds & {"profile", "episode"}))
+            meta = json.loads(ex["meta"] or "{}")
+            kinds = {(store.get_memory(m) or {}).get("kind") for m in meta.get("memories_used", [])}
+            # an answer about the screen may repeat what was on it: personal too
+            personal = int(bool(kinds & {"profile", "episode"}) or bool(meta.get("screen")))
             self._write(
                 (
                     "INSERT INTO finetune_items (message_id, prompt, answer, rating, correction,"

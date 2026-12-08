@@ -16,7 +16,11 @@ export interface Message {
   conversation_id: string;
   role: "user" | "assistant";
   content: string;
-  meta: { models?: string[]; memories_used?: string[] };
+  meta: {
+    models?: string[];
+    memories_used?: string[];
+    screen?: { text: string; title?: string; app?: string } | boolean;
+  };
   created_at: string;
   rating: number | null;
   correction: string | null;

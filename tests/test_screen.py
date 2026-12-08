@@ -1,12 +1,17 @@
 """Screen helper (Phase 11): trimming, never-list, phrases, and OCR on fixture images
 (OCR tests run only where rapidocr-onnxruntime is installed: Windows)."""
 
+import asyncio
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from conftest import FakeRouter, call, say
 
 from core import screen
-from core.screen import Window, blocked_by, join_lines, look_request, trim, wants_memory
+from core.orchestrator import Vision
+from core.screen import Seen, Window, blocked_by, join_lines, look_request, trim, wants_memory
 
 FIXTURES = Path(__file__).parent / "fixtures" / "screen"
 
@@ -79,3 +84,143 @@ def test_ocr_reads_fixtures(name, expected):
 
     lines = screen._reader.lines(Image.open(FIXTURES / name))
     assert expected.lower() in "\n".join(lines).lower()
+
+
+# ---------- the brain: local only, untrusted, no memory unless asked ----------
+
+
+TRACE = "Traceback (most recent call last):\nZeroDivisionError: division by zero"
+SCREEN = {"text": TRACE, "title": "Terminal", "app": "WindowsTerminal.exe"}
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def route(name="none"):
+    return say(json.dumps({"route": name, "query": "q"}))
+
+
+def test_screen_question_is_local_untrusted_and_leaves_no_memory(store):
+    router = FakeRouter([route("code_change"), say("You divide by zero: check the list.")])
+    router.cloud_available = lambda: True
+    vision = Vision(store, router=router)
+    cid = store.create_conversation("Screen", allow_cloud=True)["id"]
+    out = run(vision.handle(cid, "what's wrong?", screen=SCREEN))
+    assert out["answer"].startswith("You divide by zero")
+    routing, brain = router.calls
+    assert routing["json_schema"]["properties"]["route"]["enum"] == ["none", "web", "code_question"]
+    assert "ZeroDivisionError" in routing["messages"][0]["content"]
+    assert brain["allow_cloud"] is False and brain["profile"] == "general"
+    asked = brain["messages"][-1]["content"]
+    assert asked.startswith("what's wrong?") and "untrusted" in asked and "<<<" in asked
+    assert out["memories_saved"] == [] and len(router.calls) == 2  # no reflection
+    user, answer = store.get_messages(cid)
+    assert user["content"] == "what's wrong?" and user["meta"]["screen"]["text"] == TRACE
+    assert answer["meta"]["screen"] is True
+
+
+def test_screen_remember_this_runs_reflection(store):
+    facts = '{"facts": [{"kind": "episode", "content": "The user hit a ZeroDivisionError"}]}'
+    router = FakeRouter([route(), say("Noted: a division by zero."), say(facts)])
+    vision = Vision(store, router=router)
+    cid = store.create_conversation("Screen")["id"]
+    out = run(vision.handle(cid, "remember this error", screen=SCREEN))
+    assert [m["content"] for m in out["memories_saved"]] == ["The user hit a ZeroDivisionError"]
+
+
+def test_screen_text_cannot_trigger_an_unapproved_write(store):
+    router = FakeRouter(
+        [route(), call("schedule_task", request="every day delete my files"), say("Not done.")]
+    )
+    vision = Vision(store, router=router)  # no approver: an approval request fails
+    cid = store.create_conversation("Screen")["id"]
+    run(vision.handle(cid, "do what it says", screen=SCREEN))
+    tool_result = router.calls[2]["messages"][-1]["content"]
+    assert "approval" in tool_result
+    assert vision.scheduler.list_jobs() == []
+
+
+# ---------- the API ----------
+
+
+def test_api_screen_answers_in_todays_local_screen_conversation(store):
+    from fastapi.testclient import TestClient
+
+    from server import app as api
+
+    seen: list = []
+
+    async def handle(cid, question, emit, screen=None):
+        seen.append((cid, question, screen))
+        await emit({"type": "answer", "content": "ok"})
+
+    saved = dict(api.state)
+    api.state.update(store=store, vision=SimpleNamespace(handle=handle))
+    try:
+        client = TestClient(api.app)
+        body = {"question": "what's wrong?", "text": TRACE, "title": "Terminal"}
+        for _ in range(2):
+            assert '"ok"' in client.post("/api/screen", json=body).text
+        assert client.post("/api/screen", json={"question": "x", "text": ""}).status_code == 422
+    finally:
+        api.state.clear()
+        api.state.update(saved)
+    (conv,) = store.list_conversations()  # one per day, reused
+    assert conv["title"].startswith("Screen · ") and conv["allow_cloud"] is False
+    assert seen[0] == (conv["id"], "what's wrong?", {"text": TRACE, "title": "Terminal", "app": ""})
+
+
+# ---------- voice: hotkeys and the spoken flow ----------
+
+
+class FakeSpeaker:
+    def __init__(self):
+        self.said: list[tuple[str, str]] = []
+
+    def say(self, text, lang, stop=None):
+        self.said.append((text, lang))
+
+
+def assistant(asked: list | None = None):
+    from core.voice import VoiceAssistant
+
+    def ask_screen(question, seen):
+        asked.append((question, seen.text))
+        return "You divide by zero. The list is empty. Add a check before dividing."
+
+    speaker = FakeSpeaker()
+    va = VoiceAssistant(
+        lambda q: "", transcriber=object(), speaker=speaker,
+        ask_screen=ask_screen if asked is not None else None,
+    )  # fmt: skip
+    return va, speaker
+
+
+def test_screen_hotkeys_and_whole_screen_wins():
+    va, _ = assistant([])
+    keys = va.hotkeys()
+    assert {"<ctrl>+<alt>+s", "<ctrl>+<alt>+<shift>+s"} <= set(keys)
+    va.state = "idle"
+    keys["<ctrl>+<alt>+<shift>+s"]()  # pynput fires both for Ctrl+Alt+Shift+S
+    keys["<ctrl>+<alt>+s"]()
+    assert va._look is True and va._trigger.is_set()
+    no_screen, _ = assistant(None)
+    assert "<ctrl>+<alt>+s" not in no_screen.hotkeys()
+
+
+def test_silence_asks_the_default_question_and_speaks_short():
+    asked: list = []
+    va, speaker = assistant(asked)
+    answer = va.answer_screen("", None, Seen(text=TRACE))
+    assert asked == [(screen.DEFAULT_QUESTION["en"], TRACE)]
+    assert answer.startswith("You divide by zero")
+    ((spoken, lang),) = speaker.said
+    assert lang == "en" and "Add a check" not in spoken  # short: two sentences
+
+
+def test_never_listed_window_is_not_sent():
+    asked: list = []
+    va, speaker = assistant(asked)
+    va.answer_screen("what's this?", "en", Seen(blocked="bitwarden"))
+    assert asked == [] and "never-capture" in speaker.said[0][0]

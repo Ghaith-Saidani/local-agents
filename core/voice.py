@@ -8,6 +8,11 @@ Everything runs on this PC:
     answers     Piper voices chosen by the language of the answer (core/language.py):
                 English -> Alan, French -> Jessica
 
+Screen helper (Phase 11, core/screen.py): Ctrl+Alt+S (active window), Ctrl+Alt+Shift+S
+(whole screen) or "Vision, look at my screen": the screen is read while you ask; 3 s of
+silence asks the default question; the short answer is spoken, the full one is in the
+"Screen" conversation.
+
 The Transcriber and Speaker are also used by the dashboard's microphone button (and so
 from the phone): audio is recorded in the browser and sent to this PC, never elsewhere.
 """
@@ -21,11 +26,13 @@ import time
 import unicodedata
 from collections import deque
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 
+from . import screen
 from .config import load_config, project_path, weather_cities
 from .language import language_of, requested_language
 from .logger import log_event
@@ -288,12 +295,19 @@ def rms(chunk: np.ndarray) -> float:
 class Utterance:
     """Collects audio after a trigger until the speaker stops (energy-based)."""
 
-    def __init__(self, noise: float, silence_s: float, max_s: float, preroll: list[np.ndarray]):
+    def __init__(
+        self,
+        noise: float,
+        silence_s: float,
+        max_s: float,
+        preroll: list[np.ndarray],
+        wait_s: float = 5,
+    ):
         self.threshold = max(noise * 3, 250.0)
         self.chunks = list(preroll)
         self.silence_needed = int(silence_s * RATE / CHUNK)
         self.max_chunks = int(max_s * RATE / CHUNK)
-        self.wait_chunks = int(5 * RATE / CHUNK)  # give up if nobody speaks within 5 s
+        self.wait_chunks = int(wait_s * RATE / CHUNK)  # give up if nobody speaks by then
         self.heard = any(rms(c) > self.threshold for c in preroll)
         self.quiet = 0
         self.count = 0
@@ -328,6 +342,7 @@ def beep(freq: float = 880, seconds: float = 0.12) -> None:
 # ---------- the assistant ----------
 
 Ask = Callable[[str], str]  # question -> answer (the tray sends it to Vision's API)
+AskScreen = Callable[[str, screen.Seen], str]  # question, screen text -> answer
 
 
 class VoiceAssistant:
@@ -340,9 +355,14 @@ class VoiceAssistant:
         on_event: Callable[[str, dict], None] | None = None,
         transcriber: Transcriber | None = None,
         speaker: Speaker | None = None,
+        ask_screen: AskScreen | None = None,
     ):
         cfg = load_config()["voice"]
         self.cfg = cfg
+        self.screen_cfg = screen.settings()
+        self.ask_screen = ask_screen
+        self._look: bool | None = None  # a screen look waiting: True = the whole screen
+        self._reading = ThreadPoolExecutor(1, thread_name_prefix="vision-ocr")
         self.ask = ask
         self.on_event = on_event or (lambda kind, data: None)
         self.transcriber = transcriber or Transcriber()
@@ -362,11 +382,20 @@ class VoiceAssistant:
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="vision-voice", daemon=True)
         self._thread.start()
-        if self.cfg.get("hotkey"):
+        keys = self.hotkeys()
+        if keys:
             from pynput import keyboard
 
-            self._hotkeys = keyboard.GlobalHotKeys({self.cfg["hotkey"]: self.trigger})
+            self._hotkeys = keyboard.GlobalHotKeys(keys)
             self._hotkeys.start()
+
+    def hotkeys(self) -> dict[str, Callable[[], None]]:
+        keys = {self.cfg["hotkey"]: self.trigger} if self.cfg.get("hotkey") else {}
+        if self.ask_screen:
+            for name, whole in (("hotkey_window", False), ("hotkey_screen", True)):
+                if self.screen_cfg.get(name):
+                    keys[self.screen_cfg[name]] = lambda whole=whole: self.look(whole)
+        return keys
 
     def stop(self) -> None:
         self._stop.set()
@@ -385,11 +414,22 @@ class VoiceAssistant:
             return
         self._trigger.set()
 
+    def look(self, whole: bool = False) -> None:
+        """Ask about the screen (hotkey, tray menu). Ctrl+Alt+Shift+S also fires the
+        Ctrl+Alt+S hotkey (pynput ignores the extra Shift): the whole screen then wins."""
+        if self.state != "idle" or not self.ask_screen:
+            return
+        self._look = bool(self._look) or whole
+        self._trigger.set()
+
     def status(self) -> dict:
         return {
             "state": self.state,
             "hotkey": self.cfg.get("hotkey"),
             "wake_word": self.wake_enabled,
+            "screen_hotkeys": [self.screen_cfg.get(k) for k in ("hotkey_window", "hotkey_screen")]
+            if self.ask_screen
+            else [],
         }
 
     def _set(self, state: str, **data) -> None:
@@ -421,27 +461,90 @@ class VoiceAssistant:
                 if not (woke or self._trigger.is_set()):
                     continue
                 self._trigger.clear()
+                look, self._look = self._look, None
                 noise = float(np.median(levels)) if levels else 100.0
-                # the wake word is already in the pre-roll; a hotkey starts fresh
-                utt = Utterance(
-                    noise,
-                    self.cfg.get("silence_seconds", 0.9),
-                    self.cfg.get("max_record_seconds", 15),
-                    list(preroll) if woke else [],
-                )
-                self._set("recording", wake=woke)
-                beep()
-                while not self._stop.is_set() and not utt.add(mic.read(CHUNK)[0][:, 0].copy()):
-                    pass
-                mic.stop()  # don't hear ourselves while thinking and speaking
                 try:
-                    self._handle(utt.audio())
+                    if look is None:
+                        # the wake word is already in the pre-roll; a hotkey starts fresh
+                        utt = self._listen(mic, noise, list(preroll) if woke else [], woke)
+                        mic.stop()  # don't hear ourselves while thinking and speaking
+                        self._handle(utt.audio())
+                    else:
+                        self._screen(mic, noise, look)
                 finally:
                     preroll.clear()
                     if wake:
                         wake.reset()
                     mic.start()
                     self._set("idle")
+
+    def _listen(self, mic, noise: float, preroll: list, wake: bool = False, wait_s: float = 5):
+        """Beep, then record until the speaker stops (or nobody spoke within wait_s)."""
+        utt = Utterance(
+            noise,
+            self.cfg.get("silence_seconds", 0.9),
+            self.cfg.get("max_record_seconds", 15),
+            preroll,
+            wait_s,
+        )
+        self._set("recording", wake=wake)
+        beep()
+        while not self._stop.is_set() and not utt.add(mic.read(CHUNK)[0][:, 0].copy()):
+            pass
+        return utt
+
+    # ---------- screen helper ----------
+    def see(self, whole: bool) -> Future:
+        """Start reading the screen now (the window in front at the moment of asking);
+        the text is ready by the time the question has been said."""
+        return self._reading.submit(screen.look, whole)
+
+    def _screen(self, mic, noise: float, whole: bool) -> None:
+        seen = self.see(whole)
+        utt = self._listen(mic, noise, [], wait_s=self.screen_cfg.get("wait_seconds", 3))
+        mic.stop()
+        self._set("thinking")
+        question, lang = "", None
+        if utt.heard:
+            text, lang = self.transcriber.transcribe(utt.audio())
+            question = strip_wake_word(text)
+        self.answer_screen(question, lang, seen.result())
+
+    def answer_screen(self, question: str, lang: str | None, seen: screen.Seen) -> str:
+        """Ask Vision about what was read on screen and speak a short answer. Also the
+        entry point for tests that pass the question as text."""
+        self._set("thinking")
+        if seen.blocked:
+            answer = (
+                "Je ne regarde pas cette fenêtre (liste never)."
+                if lang == "fr"
+                else "I don't look at that window: it is on your never-capture list."
+            )
+        elif not seen.text:
+            answer = (
+                "Je ne vois aucun texte à lire." if lang == "fr" else "I can't read any text there."
+            )
+        else:
+            question = question or screen.default_question(seen.text, lang)
+            lang = lang or language_of(question)
+            self.on_event("heard", {"text": question, "lang": lang, "screen": True})
+            try:
+                answer = self.ask_screen(question, seen)
+            except Exception as e:
+                log_event("screen_ask_error", error=repr(e))
+                answer = (
+                    "Je n'arrive pas à joindre Vision." if lang == "fr" else "I can't reach Vision."
+                )
+            self.on_event("answer", {"question": question, "answer": answer, "lang": lang})
+        log_event(
+            "screen_look",
+            seconds=seen.seconds,
+            lines=seen.lines,
+            app=seen.window.app,
+            blocked=seen.blocked,
+        )
+        self._speak(answer, question, lang or "en", self.screen_cfg.get("speak", "short"))
+        return answer
 
     def _handle(self, audio: np.ndarray) -> None:
         self._set("thinking")
@@ -450,6 +553,10 @@ class VoiceAssistant:
         if len(question) < 2:
             self._set("speaking", text="")
             self.speaker.say("Oui ?" if lang == "fr" else "Yes?", lang)
+            return
+        about_screen = screen.look_request(question)
+        if about_screen is not None and self.ask_screen:  # "Vision, look at my screen, ..."
+            self.answer_screen(about_screen, lang, screen.look(False))
             return
         self.on_event("heard", {"text": question, "lang": lang})
         try:
@@ -460,7 +567,9 @@ class VoiceAssistant:
                 "Je n'arrive pas à joindre Vision." if lang == "fr" else "I can't reach Vision."
             )
         self.on_event("answer", {"question": question, "answer": answer, "lang": lang})
-        mode = self.cfg.get("speak", "full")
+        self._speak(answer, question, lang, self.cfg.get("speak", "full"))
+
+    def _speak(self, answer: str, question: str, lang: str, mode: str) -> None:
         if mode != "off":
             spoken = speakable(answer, short=mode == "short")
             self._hush.clear()
