@@ -1,0 +1,16 @@
+  - eval: pagination: True
+  - eval: admin-check: True
+  - eval: search-sql: True
+  - eval: average: True
+  - eval: retry-loop: True
+pagination   FOUND    16.2 s  0 other bug/risk
+    core/paging.py:9 [bug] The function returns `items[start : start + size - 1]`, which is off-by-one: it should return `start : start + size` to include exactly `size` items. For example, if size is 20, it returns only 19 items, which is incorrect.
+admin-check  FOUND     9.7 s  0 other bug/risk
+    server/permissions.py:11 [bug] The condition in `require_admin` incorrectly allows non-admins with `active: true` to pass, which violates the intent of restricting deletion to admins. It should raise Forbidden for non-admins regardless of active status.
+search-sql   FOUND    12.9 s  0 other bug/risk
+    core/notes.py:13 [risk] The search function is vulnerable to SQL injection because it directly interpolates user input into the SQL string without escaping or parameterization. An attacker could provide input like 'admin' OR '1'='1' to exploit this.
+average      FOUND    12.8 s  0 other bug/risk
+    core/stats.py:10 [bug] The function returns `total(values)` instead of `result` at line 10, which means it returns the sum of values, not the average. This is a logical error.
+retry-loop   FOUND    11.4 s  0 other bug/risk
+    core/upload.py:8 [bug] The retry loop incorrectly returns early on the first successful upload, without actually retrying on failure. The `return` inside the try block is executed immediately on success, so retries are never attempted. This means the function will only attempt upload once, regardless of the retry configuration.
+Planted bugs found: 5/5; other bug/risk remarks: 0

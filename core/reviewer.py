@@ -71,6 +71,9 @@ File: {path}
 Look for real problems in the ADDED lines: bugs (wrong logic, wrong condition, off-by-one,
 wrong variable, missing case, crash on empty or None input), risks (security, data loss,
 secrets, unsafe input), and unclear code. Style remarks only if they matter.
+Only report a problem you can show with a concrete input or situation; no remarks asking for
+type checks or extra validation, and no remarks about code that is not in this file (it may
+be in another file of the pull request). Each comment in one or two short sentences.
 Do not praise, do not describe the change line by line, and say nothing if the code is fine.
 Return JSON {{"summary": "what this file change does, one short sentence", "remarks":
 [{{"line": new line number, "kind": "bug" | "risk" | "unclear" | "style", "comment": "the
