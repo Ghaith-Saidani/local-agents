@@ -129,6 +129,26 @@ export interface Today {
   paused: boolean;
 }
 
+export interface HealthResult { name: string; ok: boolean; detail: string; seconds: number }
+
+export interface Backup { date: string; path: string; size_mb: number; created_at: string }
+
+export interface Reliability {
+  watchdog: boolean;
+  health: { results: HealthResult[]; failed: number; created_at: string } | null;
+  backup_dir: string;
+  disk: { same_disk: boolean | null; detail: string };
+  backups: Backup[];
+  week: {
+    starts: number;
+    restarts_after_crash: number;
+    health_failures: { name: string; count: number; last_detail: string; last_at: string }[];
+    alerts_sent: number;
+    backup_errors: { error: string }[];
+    last_backup: Backup | null;
+  };
+}
+
 export interface PcHealth {
   cpu_percent: number;
   memory: { used_gb: number; total_gb: number; percent: number };
@@ -331,6 +351,10 @@ export const api = {
   today: () => req<Today>("GET", "/api/today"),
   readNotifications: () => req("POST", "/api/notifications/read"),
   pc: () => req<PcHealth>("GET", "/api/pc"),
+  reliability: () => req<Reliability>("GET", "/api/reliability"),
+  healthCheck: () => req("POST", "/api/reliability/check"),
+  backupNow: () => req("POST", "/api/backups"),
+  restore: (date: string) => req<{ message: string }>("POST", "/api/backups/restore", { date }),
   addJob: (request: string) => req<Job>("POST", "/api/jobs", { request }),
   setJob: (id: string, enabled: boolean) => req<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),

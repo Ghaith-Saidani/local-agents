@@ -125,6 +125,19 @@ def headline(r: ResearchResult) -> str:
 # ---------- scheduled jobs ----------
 
 
+def _reliability_job(sched, kind: str) -> None:
+    """Phase 8 jobs: nightly backup + log cleanup, or the quick health checks."""
+    from contextlib import closing
+
+    from .reliability import ReliabilityStore, nightly, run_health
+
+    with closing(ReliabilityStore(sched.base_dir)) as store:
+        if kind == "backup":
+            nightly(store)
+        else:
+            run_health(sched, store)
+
+
 async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
     """Run one due job and plan its next run (always, even if it failed)."""
     sched = vision.scheduler
@@ -135,6 +148,8 @@ async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
             sched.notify(result.title, headline(result), link=f"library:{rid}")
         elif job["kind"] == "reminder":
             sched.notify("⏰ " + job["title"], job["payload"] or job["title"])
+        elif job["kind"] in ("backup", "health"):
+            await asyncio.to_thread(_reliability_job, sched, job["kind"])
         elif job["kind"] == "prompt":
             conv = vision.store.create_conversation(f"⏱ {job['title']}")
             out = await vision.handle(conv["id"], job["payload"], emit)
