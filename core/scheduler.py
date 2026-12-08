@@ -8,6 +8,8 @@ A job runs on a schedule:
 
 and does one thing:
     briefing  build the daily briefing
+    eval      run the eval set and save its score (weekly, core/recap.py)
+    recap     build the weekly recap (core/recap.py)
     reminder  show a notification with a text
     prompt    send a message to Vision (as if you typed it) and notify the answer
 
@@ -23,7 +25,7 @@ from datetime import datetime, timedelta
 
 from .db import TIME_FMT, SQLiteStore, new_id, now_str
 
-JOB_KINDS = ("briefing", "reminder", "prompt")
+JOB_KINDS = ("briefing", "eval", "recap", "reminder", "prompt")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 SCHEMA = """
@@ -199,12 +201,19 @@ class Scheduler(SQLiteStore):
             )
         )
 
-    def ensure_briefing(self, time: str) -> dict:
-        """The daily briefing job exists exactly once (created on first start)."""
+    def postpone(self, jid: str, until: datetime) -> None:
+        """Move the next run of a due job to a later time (the job is not finished)."""
+        self._write(("UPDATE jobs SET next_run=? WHERE id=?", (_fmt(until), jid)))
+
+    def ensure_job(self, kind: str, title: str, schedule: dict) -> dict:
+        """A built-in job exists exactly once (created on first start)."""
         for job in self.list_jobs():
-            if job["kind"] == "briefing":
+            if job["kind"] == kind:
                 return job
-        return self.add_job("briefing", "Daily briefing", {"kind": "daily", "time": time})
+        return self.add_job(kind, title, schedule)
+
+    def ensure_briefing(self, time: str) -> dict:
+        return self.ensure_job("briefing", "Daily briefing", {"kind": "daily", "time": time})
 
     # ---------- notifications ----------
     def notify(self, title: str, body: str, link: str = "") -> dict:

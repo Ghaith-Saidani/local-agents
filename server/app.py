@@ -34,6 +34,7 @@ from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
 from core.phone import PhonePush, ntfy_topic, phone_url, tailscale_status
 from core.projects import GitError, load_projects
+from core.recap import EVAL_JOB, RECAP_JOB, publish_recap
 from core.router import Router
 from core.safety import SafetyError
 from core.scheduler import ScheduleError
@@ -71,6 +72,12 @@ async def lifespan(app: FastAPI):
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
     state["vision"].scheduler.ensure_briefing(cfg["briefing"]["time"])
+    for job in (EVAL_JOB, RECAP_JOB):  # Sunday 19:00 eval, 20:00 recap (core/recap.py)
+        state["vision"].scheduler.ensure_job(*job)
+    # the weekly eval waits while you talk to the tray's voice assistant
+    state["vision"].voice_state = lambda: (
+        app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
+    )
     # phone pushes (ntfy) for notifications and approval requests, when a topic is set
     phone = PhonePush()
     state["vision"].scheduler.listeners.append(phone.notification)
@@ -95,6 +102,7 @@ async def lifespan(app: FastAPI):
     state["vision"].coder.tasks.close()
     state["vision"].scheduler.close()
     state["vision"].organizer.close()
+    state["vision"].recaps.close()
     state["vision"].skills.store.close()
     state["training"].close()
     library.close()
@@ -206,6 +214,10 @@ class SkillRunIn(BaseModel):
 
 class TrainingPatch(BaseModel):
     include: bool
+
+
+class SuggestionIn(BaseModel):
+    action: Literal["keep", "delete", "done", "dismiss"]
 
 
 class WatchPatch(BaseModel):
@@ -609,6 +621,40 @@ async def briefing_now():
                     "kind": "briefing", "sources": 0})  # fmt: skip
 
     return _stream_run(start)
+
+
+# ---------- weekly recap (core/recap.py) ----------
+@app.post("/api/recap")
+async def recap_now():
+    rid, data = await publish_recap(state["vision"])
+    return {"id": rid, "push": data["push"]}
+
+
+@app.get("/api/recap/{rid}")
+async def recap(rid: str):
+    data = state["vision"].recaps.get_recap(rid)
+    if data is None:
+        raise HTTPException(404, "recap not found")
+    return data
+
+
+DECIDED = {"keep": "kept", "delete": "deleted", "done": "done", "dismiss": "dismissed"}
+
+
+@app.post("/api/recap/suggestions/{key}")
+async def recap_suggestion(key: str, body: SuggestionIn):
+    """Your answer to a suggestion button. Only "delete" changes anything besides the
+    suggestion itself (an unused lesson); a skill goes through the normal skill approval."""
+    recaps = state["vision"].recaps
+    s = recaps.suggestion(key)
+    if s is None:
+        raise HTTPException(404, "suggestion not found")
+    if body.action == "delete":
+        if s["kind"] != "lesson":
+            raise HTTPException(400, "only a lesson can be deleted")
+        _store().delete_memory(s["data"]["memory_id"])
+    recaps.decide(key, DECIDED[body.action])
+    return {"ok": True}
 
 
 @app.get("/api/pc")

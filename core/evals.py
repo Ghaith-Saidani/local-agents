@@ -9,6 +9,9 @@ settings) and scored in code:
 
     python vision.py finetune eval                          # today's model vs vision:latest
     python vision.py finetune eval --models a:tag b:tag
+
+Every run's score is also saved with its date (core/recap.py): the weekly recap shows the
+trend. It runs by itself on Sundays at 19:00.
 """
 
 from __future__ import annotations
@@ -178,6 +181,7 @@ def chart_svg(reports: list[dict]) -> str:
 def compare(models: list[str] | None = None, tools: list[dict] | None = None) -> list[dict]:
     """Run the set on each model, print a table and save memory/finetune/eval-*.json."""
     from .finetune import finetune_dir
+    from .recap import RecapStore
 
     cfg = load_config()
     models = models or [cfg["finetune"]["ollama_base"], cfg["finetune"]["ollama_name"]]
@@ -194,6 +198,10 @@ def compare(models: list[str] | None = None, tools: list[dict] | None = None) ->
     for r in reports:
         cells = "  ".join(f"{r['by_kind'][k]:>3}/{r['of_kind'][k]:<4}" for k in r["by_kind"])
         print(f"{r['model']:26} {cells}  total {r['score']}/{r['total']}  {r['avg_seconds']} s")
+    trend = RecapStore()  # each score joins the weekly recap's trend (by model)
+    for r in reports:
+        trend.save_eval(r)
+    trend.close()
     out = finetune_dir() / f"eval-{time.strftime('%Y%m%d-%H%M')}.json"
     out.write_text(json.dumps(reports, ensure_ascii=False, indent=1), encoding="utf-8")
     out.with_suffix(".svg").write_text(chart_svg(reports), encoding="utf-8")
