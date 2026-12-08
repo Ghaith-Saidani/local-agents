@@ -178,7 +178,7 @@ T = {
         "ratings": "Your ratings: {up} 👍 · {down} 👎",
         "worst": "Answers you rated down:",
         "correction": "your correction",
-        "no_reliability": "Not available yet (Phase 8 data is missing).",
+        "no_reliability": "Not available (Phase 8 data could not be read).",
         "starts": "Starts: {n} ({crashes} after a crash, server stopped {deaths} times)",
         "health_ok": "Health checks: {runs} runs, all passed",
         "health_bad": "Health checks: {runs} runs; failed: {checks}",
@@ -208,7 +208,7 @@ T = {
         "ratings": "Tes notes : {up} 👍 · {down} 👎",
         "worst": "Réponses que tu as mal notées :",
         "correction": "ta correction",
-        "no_reliability": "Pas encore disponible (données de la phase 8 absentes).",
+        "no_reliability": "Indisponible (données de la phase 8 illisibles).",
         "starts": "Démarrages : {n} ({crashes} après un plantage, serveur arrêté {deaths} fois)",
         "health_ok": "Contrôles de santé : {runs}, tous réussis",
         "health_bad": "Contrôles de santé : {runs} ; en échec : {checks}",
@@ -339,17 +339,14 @@ def trend_svg(runs: list[dict]) -> str:
 # ---------- reliability (Phase 8) ----------
 def reliability_facts(base_dir=None) -> dict | None:
     """Phase 8's week (restarts, health failures, backups): ReliabilityStore.summary(7).
-    None without Phase 8 or when it cannot be read."""
+    None when it cannot be read."""
+    from contextlib import closing
+
+    from .reliability import ReliabilityStore
+
     try:
-        from .reliability import ReliabilityStore  # Phase 8
-    except ImportError:
-        return None
-    try:
-        rs = ReliabilityStore(base_dir)
-        try:
+        with closing(ReliabilityStore(base_dir)) as rs:
             return rs.summary(days=7)
-        finally:
-            rs.close()
     except Exception as e:  # the recap never fails because of this section
         log_event("recap_reliability_error", error=repr(e))
         return None

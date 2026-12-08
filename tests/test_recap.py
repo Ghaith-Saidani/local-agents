@@ -33,6 +33,7 @@ def vision(store, tmp_path, monkeypatch):
     from core.orchestrator import Vision
 
     monkeypatch.setattr(recap, "current_commit", lambda: "abc1234")
+    monkeypatch.setenv("VISION_BACKUP_DIR", str(tmp_path / "backups"))  # never the real one
     router = FakeRouter([])
     skills = Skills(router, store, store=SkillStore(tmp_path))
     v = Vision(store, router=router, skills=skills)
@@ -177,7 +178,7 @@ def test_recap_sections_push_and_suggestions(vision):
         assert title in item["answer"]
     assert item["answer"].startswith("A calm week")
     assert "Eval: 9/10" in item["answer"] and "(+2)" in item["answer"]
-    assert "Phase 8 data is missing" in item["answer"]  # reliability without Phase 8
+    assert "Starts: 0 (0 after a crash" in item["answer"]  # Phase 8's data
     assert data["push"] == "Recap: 9/10 (+2), 1 suggestion"
     assert seen[-1]["body"] == data["push"] and seen[-1]["link"] == f"library:{rid}"
     assert [s["kind"] for s in data["suggestions"]] == ["lesson"]
@@ -311,3 +312,15 @@ def test_reliability_section_uses_phase_8_summary(vision, monkeypatch):
     assert "failed: docker (2x)" in result.answer
     assert "Last backup: 2026-12-13 (12.5 MB); 7 made this week" in result.answer
     assert data["reliability"]["starts"] == 3
+
+
+def test_reliability_section_with_real_phase_8_data(vision, tmp_path, monkeypatch):
+    from core import reliability
+
+    rs = reliability.ReliabilityStore(vision.store.base_dir)
+    rs.record("start", after_crash=True, pid=1)
+    rs.save_health([{"name": "ollama", "ok": False, "detail": "down", "seconds": 0.1}])
+    rs.close()
+    result, _data = asyncio.run(recap.build_recap(vision, intro=False))
+    assert "Starts: 1 (1 after a crash" in result.answer
+    assert "failed: ollama (1x)" in result.answer and "No backup yet" in result.answer

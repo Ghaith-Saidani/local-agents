@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import mimetypes
+import os
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
@@ -20,6 +21,8 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from core import reliability as rel
+from core.agent import _no_emit
 from core.approvals import ApprovalManager
 from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
@@ -71,9 +74,16 @@ async def lifespan(app: FastAPI):
         ),
         ollama=ollama.AsyncClient(host=cfg["ollama"]["host"], timeout=5),
     )
-    state["vision"].scheduler.ensure_briefing(cfg["briefing"]["time"])
+    sched = state["vision"].scheduler
+    sched.ensure_briefing(cfg["briefing"]["time"])
+    # Phase 8: nightly backup (the first one at once), morning health check, start record
+    rcfg = cfg["reliability"]
+    sched.ensure_daily("backup", "Nightly backup", rcfg["backup_time"], run_now=True)
+    sched.ensure_daily("health", "Morning health check", rcfg["health_time"])
+    state["reliability"] = rel.ReliabilityStore(sched.base_dir)
+    state["reliability"].mark_start(pid=os.getpid())
     for job in (EVAL_JOB, RECAP_JOB):  # Sunday 19:00 eval, 20:00 recap (core/recap.py)
-        state["vision"].scheduler.ensure_job(*job)
+        sched.ensure_job(*job)
     # the weekly eval waits while you talk to the tray's voice assistant
     state["vision"].voice_state = lambda: (
         app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
@@ -93,11 +103,14 @@ async def lifespan(app: FastAPI):
     mcp_server = build_server(state["vision"])
     state["mcp_app"] = mcp_server.streamable_http_app(streamable_http_path="/mcp")
     loop = asyncio.create_task(_scheduler_loop())
+    _spawn(_startup_health(rcfg["startup_check_delay_seconds"]))
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(mcp_server.session_manager.run())
         yield
         state.pop("mcp_app", None)
     loop.cancel()
+    state["reliability"].record("stop", reason="quit")
+    state["reliability"].close()
     await state["vision"].connectors.close()
     state["vision"].coder.tasks.close()
     state["vision"].scheduler.close()
@@ -210,6 +223,10 @@ class SkillIn(BaseModel):
 
 class SkillRunIn(BaseModel):
     args: dict = {}
+
+
+class RestoreIn(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class TrainingPatch(BaseModel):
@@ -856,6 +873,77 @@ async def _scheduler_loop() -> None:
         except Exception as e:  # the scheduler must never die
             log_event("scheduler_error", error=repr(e))
         await asyncio.sleep(every)
+
+
+# ---------- reliability (Phase 8) ----------
+_health_lock = asyncio.Lock()  # one health run at a time
+
+
+async def _health_run() -> dict:
+    async with _health_lock:
+        return await asyncio.to_thread(rel.run_health, _scheduler(), state["reliability"])
+
+
+async def _startup_health(delay: float) -> None:
+    await asyncio.sleep(delay)  # Ollama and Docker may still be starting at logon
+    try:
+        await _health_run()
+    except Exception as e:
+        log_event("health_error", error=repr(e))
+
+
+@app.get("/api/reliability")
+async def reliability():
+    """Watchdog, last health check, backups, and the last 7 days."""
+    store: rel.ReliabilityStore = state["reliability"]
+    return {
+        "watchdog": await asyncio.to_thread(rel.task_installed),
+        "health": store.last_health(),
+        "backup_dir": str(rel.backup_root()),
+        "disk": await asyncio.to_thread(rel.disk_layout),
+        "backups": await asyncio.to_thread(rel.list_backups),
+        "week": await asyncio.to_thread(store.summary, 7),
+    }
+
+
+@app.post("/api/reliability/check")
+async def reliability_check():
+    return await _health_run()
+
+
+@app.post("/api/backups")
+async def backup_now():
+    try:
+        return await asyncio.to_thread(rel.nightly, state["reliability"])
+    except Exception as e:
+        raise HTTPException(500, f"backup failed: {e}") from e
+
+
+@app.post("/api/backups/restore")
+async def restore_request(body: RestoreIn):
+    """Restoring replaces Vision's memory: tier 3, it waits for your approval card. Once
+    approved, a helper process stops Vision, restores (safety copy first), starts it."""
+    backup = next((b for b in rel.list_backups() if b["date"] == body.date), None)
+    if not backup:
+        raise HTTPException(404, f"no backup for {body.date}")
+    hours = load_config()["reliability"]["restore_wait_hours"]
+
+    async def ask() -> None:
+        approved = await state["approvals"].request(
+            tool="restore_backup",
+            args={"date": body.date, "backup": backup["path"], "replaces": "memory, skills, .env"},
+            tier=3,
+            agent="reliability",
+            conversation_id=None,
+            emit=_no_emit,
+            wait=hours * 3600,
+        )
+        if approved:
+            cmd = [str(rel.pythonw()), str(PROJECT_ROOT / "vision.py"), "restore", body.date]
+            rel.spawn_detached([*cmd, "--approved"])
+
+    _spawn(ask())
+    return {"ok": True, "message": f"Waiting for your approval (up to {hours} h)."}
 
 
 # ---------- MCP ----------
