@@ -3,7 +3,7 @@
 Vision is a personal, local-first AI agent system for one user, built in phases on this PC
 (Windows 11, i7-10750H, 24 GB RAM, **GTX 1650 with 4 GB VRAM** → ~4B models only).
 Roadmap and every decision: `docs/VISION.md`. One report per phase: `docs/reports/`.
-Phases 0–7 are done (through MCP); later work so far: phone chat fix, bold red visuals, an audit, full spoken answers.
+Phases 0–8 are done (through MCP and Reliability); later work so far: phone chat fix, bold red visuals, an audit, full spoken answers.
 
 ## Working rules (from the user)
 

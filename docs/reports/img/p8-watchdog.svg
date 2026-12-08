@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 350" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect width="780" height="350" rx="10" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#111827">The watchdog: Vision comes back by itself</text>
+  <text x="24" y="56" font-size="13" fill="#6b7280">A Windows Task Scheduler task (your user, no admin) tries to start Vision at login and every 5 minutes.</text>
+
+  <g font-size="12" fill="#4b5563">
+    <rect x="20" y="82" width="160" height="110" rx="8" fill="#f3f4f6" stroke="#d1d5db"/>
+    <text x="34" y="106" font-size="14" font-weight="600" fill="#111827">Task "Vision"</text>
+    <text x="34" y="128">at login, then</text><text x="34" y="144">every 5 minutes</text><text x="34" y="160">runs: vision.py tray</text><text x="34" y="176">--quiet</text>
+
+    <rect x="240" y="82" width="200" height="110" rx="8" fill="#e0e7ff" stroke="#a5b4fc"/>
+    <text x="254" y="106" font-size="14" font-weight="600" fill="#111827">Is Vision running?</text>
+    <text x="254" y="128">yes: do nothing</text><text x="254" y="144">(IgnoreNew, and no</text><text x="254" y="160">browser tab: --quiet)</text><text x="254" y="176">no: start the tray</text>
+
+    <rect x="500" y="82" width="250" height="110" rx="8" fill="#dcfce7" stroke="#86efac"/>
+    <text x="514" y="106" font-size="14" font-weight="600" fill="#111827">Tray process</text>
+    <text x="514" y="128">server thread (API + dashboard)</text><text x="514" y="144">scheduler: backup 03:00,</text><text x="514" y="160">health 07:50, briefing 08:00</text><text x="514" y="176">voice, icon, notifications</text>
+
+    <line x1="180" y1="137" x2="236" y2="137" stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)"/>
+    <line x1="440" y1="137" x2="496" y2="137" stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)"/>
+
+    <rect x="500" y="228" width="250" height="96" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="514" y="252" font-size="14" font-weight="600" fill="#111827">Something goes wrong</text>
+    <text x="514" y="274">the process is killed or crashes, or</text><text x="514" y="290">the server thread dies: the tray</text><text x="514" y="306">exits with code 1 (no empty icon)</text>
+    <line x1="625" y1="192" x2="625" y2="224" stroke="#4b5563" stroke-width="1.5" marker-end="url(#a)"/>
+
+    <path d="M500,276 C300,276 110,276 100,196" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <text x="150" y="268" fill="#dc2626">the next 5-minute run starts it again</text>
+    <text x="150" y="300" fill="#16a34a" font-weight="600">Live test: killed at 12:15:00, back at 12:15:56</text>
+  </g>
+</svg>
