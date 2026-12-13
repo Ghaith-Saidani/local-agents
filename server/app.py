@@ -110,25 +110,20 @@ async def lifespan(app: FastAPI):
     state["mcp_app"] = mcp_server.streamable_http_app(streamable_http_path="/mcp")
     loop = asyncio.create_task(_scheduler_loop())
     _spawn(_startup_health(rcfg["startup_check_delay_seconds"]))
+    _spawn(state["vision"].warm_up())  # the first message then needs no model load
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(mcp_server.session_manager.run())
         yield
         state.pop("mcp_app", None)
     loop.cancel()
     state["reliability"].record("stop", reason="quit")
-    state["reliability"].close()
-    await state["vision"].connectors.close()
-    state["vision"].coder.tasks.close()
-    state["vision"].reviewer.reviews.close()
-    state["vision"].scheduler.close()
-    state["vision"].organizer.close()
-    state["vision"].recaps.close()
-    state["vision"].watcher.close()
-    state["vision"].skills.store.close()
-    state["vision"].study.close()
-    state["training"].close()
-    library.close()
-    store.close()
+    v = state["vision"]
+    await v.connectors.close()
+    # fmt: off
+    for db in (state["reliability"], state["training"], library, store, v.coder.tasks, v.study,
+               v.reviewer.reviews, v.scheduler, v.organizer, v.recaps, v.watcher, v.skills.store):
+        db.close()
+    # fmt: on
 
 
 app = FastAPI(title="Vision", lifespan=lifespan)
@@ -312,6 +307,13 @@ async def health():
     }
 
 
+@app.post("/api/warm")
+async def warm():
+    """The chat box got focus or you started speaking: load the model meanwhile."""
+    _spawn(state["vision"].warm_up())
+    return {"ok": True}
+
+
 @app.get("/api/usage")
 async def usage():
     return {"models": _store().usage_summary(), "providers": state["router"].status()}
@@ -485,15 +487,7 @@ async def research(body: ResearchIn):
         rid, result = await state["vision"].run_research(
             body.question, body.deep, emit, allow_cloud=body.allow_cloud
         )
-        await emit(
-            {
-                "type": "research_saved",
-                "id": rid,
-                "title": result.title,
-                "kind": result.kind,
-                "sources": len(result.sources),
-            }
-        )
+        await emit(result.saved_event(rid))
 
     return _stream_run(start)
 
@@ -753,8 +747,7 @@ async def briefing_now():
     async def start(emit):
         result = await build_briefing(state["vision"], emit)
         rid = await asyncio.to_thread(_library().save, result)
-        await emit({"type": "research_saved", "id": rid, "title": result.title,
-                    "kind": "briefing", "sources": 0})  # fmt: skip
+        await emit(result.saved_event(rid))
 
     return _stream_run(start)
 

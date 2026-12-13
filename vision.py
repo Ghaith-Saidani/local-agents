@@ -65,37 +65,37 @@ def _cli_setup():
 async def _print_event(ev: dict) -> None:
     t = ev["type"]
     if t == "memories_used" and ev["items"]:
-        print(f"  Â· using {len(ev['items'])} memories")
+        print(f"  · using {len(ev['items'])} memories")
     elif t == "model":
-        print(f"  Â· {ev['agent']}: {ev['provider']}/{ev['model']} ({ev['seconds']}s)")
+        print(f"  · {ev['agent']}: {ev['provider']}/{ev['model']} ({ev['seconds']}s)")
     elif t == "tool_call":
-        print(f"  Â· {ev['agent']} -> {ev['tool']}({ev['args']})")
+        print(f"  · {ev['agent']} -> {ev['tool']}({ev['args']})")
     elif t == "tool_result":
         print(f"    = {ev['result'][:200]}")
     elif t == "memories_saved":
         for m in ev["items"]:
-            print(f"  Â· remembered [{m['kind']}] {m['content']}")
+            print(f"  · remembered [{m['kind']}] {m['content']}")
     elif t == "research":
         stage = ev["stage"]
         if stage == "plan":
-            print(f"  Â· plan: {' | '.join(ev['queries'])}")
+            print(f"  · plan: {' | '.join(ev['queries'])}")
         elif stage == "search":
-            print(f"  Â· {'news' if ev['news'] else 'search'}: {ev['query']} ({ev['hits']} hits)")
+            print(f"  · {'news' if ev['news'] else 'search'}: {ev['query']} ({ev['hits']} hits)")
         elif stage == "read":
-            print(f"  Â· {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
+            print(f"  · {'read' if ev['ok'] else 'skip'}: {ev['title'][:70]}")
         elif stage == "section":
-            print(f"  Â· section {ev['index']}/{ev['total']}: {ev['question']}")
+            print(f"  · section {ev['index']}/{ev['total']}: {ev['question']}")
     elif t == "briefing":
-        print(f"  Â· briefing: {ev['step']}")
+        print(f"  · briefing: {ev['step']}")
     elif t == "code_task":
-        print(f"  Â· task {ev['id']} on branch {ev['branch']}")
+        print(f"  · task {ev['id']} on branch {ev['branch']}")
     elif t == "code_step":
-        print(f"  Â· {ev['step']}: {ev['detail']}")
+        print(f"  · {ev['step']}: {ev['detail']}")
     elif t == "review_step":
         print(f"  - {ev['step']}: {ev['detail']}")
     elif t == "code_test":
         verdict = "pass" if ev["ok"] else "FAIL"
-        print(f"  Â· tests {verdict} ({ev['where']}, {ev['seconds']}s): {ev['output'][-150:]}")
+        print(f"  · tests {verdict} ({ev['where']}, {ev['seconds']}s): {ev['output'][-150:]}")
 
 
 async def _ask(vision, cid: str, text: str) -> None:
@@ -272,7 +272,7 @@ def _voice(args) -> None:
         elif kind == "answer":
             print(f"Vision: {data['answer']}\n")
         elif kind in ("recording", "idle"):
-            print(f"  Â· {kind}")
+            print(f"  · {kind}")
 
     va = VoiceAssistant(ask_vision(url, {}), show)
     va.start()

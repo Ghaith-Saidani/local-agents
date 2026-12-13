@@ -88,7 +88,9 @@ def test_orchestrator_memory_reflection_and_privacy(store):
     cid = store.create_conversation("hi")["id"]
     out = run(vision.handle(cid, "Salut, je construis Vision"))
     assert out["answer"] == "Bonjour Ghaith!"
-    system = router.calls[0]["messages"][0]["content"]
+    notes = router.calls[0]["messages"][-2]  # memories come just before the message (cache)
+    assert notes["role"] == "system"
+    system = notes["content"]
     assert "Ghaith studies at Esprit" in system and "short bullet points" in system
     assert router.calls[0]["allow_cloud"] is False
     assert [m["content"] for m in out["memories_saved"]] == ["Ghaith is building Vision"]
@@ -104,7 +106,7 @@ def test_cloud_conversation_hides_personal_memory(store):
     vision.auto_route = False  # web routing is tested in test_research.py
     cid = store.create_conversation("q", allow_cloud=True)["id"]
     run(vision.handle(cid, "question"))
-    system = router.calls[0]["messages"][0]["content"]
+    system = router.calls[0]["messages"][-2]["content"]
     assert "Tunis" not in system and "Be concise" in system
     assert router.calls[0]["allow_cloud"] is True and router.calls[0]["profile"] == "reason"
     assert router.calls[1]["profile"] == "fast" and not router.calls[1].get("allow_cloud")
@@ -120,3 +122,20 @@ def test_feedback_creates_lesson(store):
     lesson = run(vision.learn_from_feedback(mid, -1, "It's 4"))
     assert lesson["kind"] == "lesson" and lesson["content"] == "Answer arithmetic carefully"
     assert "It's 4" in router.calls[0]["messages"][0]["content"]
+
+
+def test_warm_up_reads_the_same_prompt_start_as_a_message(store):
+    router = FakeRouter([say("."), say("."), say('{"route": "none", "query": "q"}'), say("ok"),
+                         say('{"facts": []}')])  # fmt: skip
+    vision = Vision(store, router=router)
+    run(vision.warm_up())
+    run(vision.warm_up())  # within a minute: nothing more
+    assert len(router.calls) == 2 and all(c["max_tokens"] == 1 for c in router.calls)
+    route, brain = router.calls
+    cid = store.create_conversation("q")["id"]
+    run(vision.handle(cid, "hello"))
+    real_route, real_brain = router.calls[2], router.calls[3]
+    prefix = real_route["messages"][0]["content"].split("Conversation so far")[0]
+    assert route["messages"][0]["content"].startswith(prefix)
+    assert brain["messages"][0] == real_brain["messages"][0]  # persona, then...
+    assert brain["tools"] == real_brain["tools"]  # ...the same tools: Ollama reuses them

@@ -8,6 +8,7 @@ Phase 10 (CI + GitHub watcher) is done.
 Phase 12 (study / quiz mode) is done.
 Phase 11 (screen helper: Ctrl+Alt+S, OCR on the CPU, local-only answers) is done.
 Phase 13 (PR reviewer) is done.
+Phase 14 (speed + trim, no new features) is done.
 
 ## Working rules (from the user)
 
@@ -41,6 +42,12 @@ Phase 13 (PR reviewer) is done.
   tools are given unless the task asks for a change (decided in code): GitHub's tools as
   given overflowed the 4096-token context. MCP clients use `mode="legacy"` (the SDK's
   default probe made GitHub's server refuse a "duplicate initialize request").
+- **Speed on the 4 GB GPU** (Phase 14): `ollama.num_gpu: 99` puts all layers on the GPU
+  (Ollama alone kept 1 GB free: 12 -> 33 tokens/s). Every local call sends the same
+  `ollama_options()` (other settings reload the model). Reading prompts is slow (~130
+  tokens/s), so prompts keep fixed parts first (persona, tools) and what changes last
+  (`run_notes`): Ollama reuses the cached start. Time changes with `scripts/timings.py`,
+  main and branch back to back (the PC's own speed drifts over an evening).
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
   `.env`, never in `config.yaml` or git.
 

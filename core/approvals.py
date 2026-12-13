@@ -49,16 +49,8 @@ class ApprovalManager:
                 listener({"id": aid, "tool": tool, "tier": tier, "agent": agent})
             except Exception as e:  # a failed push must never block the approval
                 log_event("approval_listener_error", error=repr(e))
-        await emit(
-            {
-                "type": "approval",
-                "id": aid,
-                "tool": tool,
-                "args": args,
-                "tier": tier,
-                "agent": agent,
-            }
-        )
+        await emit({"type": "approval", "id": aid, "tool": tool, "args": args,
+                    "tier": tier, "agent": agent})  # fmt: skip
         status = "denied"
         try:
             approved = await asyncio.wait_for(fut, wait or self.timeout)

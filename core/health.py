@@ -19,6 +19,7 @@ from functools import cache
 from pathlib import Path
 
 from .config import PROJECT_ROOT, load_config, workspace_dir
+from .router import ollama_options
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flash from the tray
 
@@ -147,7 +148,8 @@ def generation_speed():
     cfg = load_config()
     r = _client().generate(
         model=cfg["models"]["default"],
-        options={"num_ctx": cfg["ollama"].get("num_ctx", 4096)},
+        options=ollama_options(cfg),
+        keep_alive=cfg["ollama"].get("keep_alive"),
         prompt="Count from 1 to 30 separated by commas.",
     )
     return f"{r.eval_count / (r.eval_duration / 1e9):.1f} tokens/sec"

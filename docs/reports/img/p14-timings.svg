@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 476" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563" role="img" aria-label="Answer times before and after">
+<rect width="840" height="476" rx="10" fill="#ffffff"/>
+<text x="24" y="30" font-size="16" font-weight="600" fill="#111827">Seconds until the answer appears (lower is better)</text>
+<text x="24" y="50">Same fixed requests, main and Phase 14 timed back to back, mean of 2 runs of 3</text>
+<rect x="230" y="58" width="12" height="12" rx="2" fill="#f47230"/><text x="248" y="68">before (main)</text>
+<rect x="350" y="58" width="12" height="12" rx="2" fill="#257de0"/><text x="368" y="68">after (Phase 14)</text>
+<line x1="230" x2="230" y1="86" y2="446" stroke="#e5e7eb"/><text x="230" y="462" text-anchor="middle">0 s</text>
+<line x1="293" x2="293" y1="86" y2="446" stroke="#e5e7eb"/><text x="293" y="462" text-anchor="middle">10 s</text>
+<line x1="357" x2="357" y1="86" y2="446" stroke="#e5e7eb"/><text x="357" y="462" text-anchor="middle">20 s</text>
+<line x1="420" x2="420" y1="86" y2="446" stroke="#e5e7eb"/><text x="420" y="462" text-anchor="middle">30 s</text>
+<line x1="483" x2="483" y1="86" y2="446" stroke="#e5e7eb"/><text x="483" y="462" text-anchor="middle">40 s</text>
+<line x1="547" x2="547" y1="86" y2="446" stroke="#e5e7eb"/><text x="547" y="462" text-anchor="middle">50 s</text>
+<line x1="610" x2="610" y1="86" y2="446" stroke="#e5e7eb"/><text x="610" y="462" text-anchor="middle">60 s</text>
+<line x1="674" x2="674" y1="86" y2="446" stroke="#e5e7eb"/><text x="674" y="462" text-anchor="middle">70 s</text>
+<text x="220" y="105" text-anchor="end" fill="#111827">First message after a pause</text>
+<path d="M230,88 h291.94423320659064 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-291.94423320659064 z" fill="#f47230"><title>First message after a pause, before: 46.7 s</title></path>
+<text x="532" y="99">46.7 s</text>
+<path d="M230,103 h231.74144486692015 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-231.74144486692015 z" fill="#257de0"><title>First message after a pause, after: 37.2 s</title></path>
+<text x="472" y="114">37.2 s</text>
+<text x="220" y="151" text-anchor="end" fill="#111827">…with the warm-up (box focused)</text>
+<path d="M230,134 h291.94423320659064 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-291.94423320659064 z" fill="#f47230"><title>…with the warm-up (box focused), before: 46.7 s</title></path>
+<text x="532" y="145">46.7 s</text>
+<path d="M230,149 h39.092522179974644 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-39.092522179974644 z" fill="#257de0"><title>…with the warm-up (box focused), after: 6.8 s</title></path>
+<text x="279" y="160">6.8 s</text>
+<text x="220" y="197" text-anchor="end" fill="#111827">Chat (English)</text>
+<path d="M230,180 h51.13307984790873 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-51.13307984790873 z" fill="#f47230"><title>Chat (English), before: 8.7 s</title></path>
+<text x="291" y="191">8.7 s</text>
+<path d="M230,195 h20.081115335868184 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-20.081115335868184 z" fill="#257de0"><title>Chat (English), after: 3.8 s</title></path>
+<text x="260" y="206">3.8 s</text>
+<text x="220" y="243" text-anchor="end" fill="#111827">Chat (French)</text>
+<path d="M230,226 h63.807351077313044 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-63.807351077313044 z" fill="#f47230"><title>Chat (French), before: 10.7 s</title></path>
+<text x="304" y="237">10.7 s</text>
+<path d="M230,241 h49.86565272496831 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-49.86565272496831 z" fill="#257de0"><title>Chat (French), after: 8.5 s</title></path>
+<text x="290" y="252">8.5 s</text>
+<text x="220" y="289" text-anchor="end" fill="#111827">Question about the code</text>
+<path d="M230,272 h279.9036755386565 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-279.9036755386565 z" fill="#f47230"><title>Question about the code, before: 44.8 s</title></path>
+<text x="520" y="283">44.8 s</text>
+<path d="M230,287 h276.1013941698352 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-276.1013941698352 z" fill="#257de0"><title>Question about the code, after: 44.2 s</title></path>
+<text x="516" y="298">44.2 s</text>
+<text x="220" y="335" text-anchor="end" fill="#111827">Web question</text>
+<path d="M230,318 h496.0 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-496.0 z" fill="#f47230"><title>Web question, before: 78.9 s</title></path>
+<text x="736" y="329">78.9 s</text>
+<path d="M230,333 h278.63624841571607 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-278.63624841571607 z" fill="#257de0"><title>Web question, after: 44.6 s</title></path>
+<text x="519" y="344">44.6 s</text>
+<text x="220" y="381" text-anchor="end" fill="#111827">Screen question</text>
+<path d="M230,364 h288.1419518377693 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-288.1419518377693 z" fill="#f47230"><title>Screen question, before: 46.1 s</title></path>
+<text x="528" y="375">46.1 s</text>
+<path d="M230,379 h116.40557667934092 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-116.40557667934092 z" fill="#257de0"><title>Screen question, after: 19.0 s</title></path>
+<text x="356" y="390">19.0 s</text>
+<text x="220" y="427" text-anchor="end" fill="#111827">Voice: Whisper (EN clip)</text>
+<path d="M230,410 h43.52851711026616 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-43.52851711026616 z" fill="#f47230"><title>Voice: Whisper (EN clip), before: 7.5 s</title></path>
+<text x="284" y="421">7.5 s</text>
+<path d="M230,425 h46.063371356147016 a4,4 0 0 1 4,4 v5 a4,4 0 0 1 -4,4 h-46.063371356147016 z" fill="#257de0"><title>Voice: Whisper (EN clip), after: 7.9 s</title></path>
+<text x="286" y="436">7.9 s</text>
+</svg>

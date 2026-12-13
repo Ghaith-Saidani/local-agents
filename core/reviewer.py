@@ -28,7 +28,7 @@ from .config import PROJECT_ROOT, load_config
 from .db import SQLiteStore, new_id, now_str
 from .logger import log_event
 from .projects import CodeWorkspace, GitError, load_projects, run_cmd, run_git
-from .router import Router
+from .router import Router, ask
 from .sandbox import Sandbox, tail
 
 KINDS = ("bug", "risk", "unclear", "style")
@@ -531,8 +531,7 @@ class Reviewer:
                 summaries.append(f"- `{f.path}`: {summary}")
             models.add(f"{res.provider}/{res.model}")
             local = local or res.provider == "ollama"
-            await emit({"type": "model", "agent": "reviewer", "provider": res.provider,
-                        "model": res.model, "seconds": res.seconds})  # fmt: skip
+            await emit(res.event("reviewer"))
             if cloud and res.provider != "ollama" and i + 1 < len(todo):
                 await asyncio.sleep(self.pause)  # free tiers count tokens per minute
         failed = [c["name"] for c in checks if not c["ok"]]
@@ -558,14 +557,9 @@ class Reviewer:
         """One file -> (model result, remarks kept by the code, one-line summary)."""
         limit = 14000 if cloud else 5000  # local: 4096 tokens hold ~150 diff lines
         prompt = REVIEW_PROMPT.format(title=title[:200], path=f.path, diff=f.render(limit))
-        res = await self.router.chat(  # no tools: text in, text out
-            [{"role": "user", "content": prompt}],
-            profile="code" if cloud else "general",
-            allow_cloud=cloud,
-            json_schema=REMARK_SCHEMA,
-            temperature=0,
-            max_tokens=900,
-        )
+        profile = "code" if cloud else "general"  # no tools: text in, text out
+        res = await ask(self.router, prompt, REMARK_SCHEMA, profile=profile, allow_cloud=cloud,
+                        max_tokens=900)  # fmt: skip
         data = res.json()
         summary = " ".join(str(data.get("summary", "")).split())[:300]
         return res, keep_remarks(f, data.get("remarks")), summary

@@ -123,7 +123,7 @@ def test_evaluator_scores_like_vision_uses_the_model():
     oks = [ev.check("m", kind, item)["ok"] for kind, item in checks]
     assert oks == [True, True, False, True, False, True, True, False]
     assert client.calls[0]["format"]["required"] == ["route", "query"]
-    system = client.calls[2]["messages"][0]["content"]
+    system = client.calls[2]["messages"][1]["content"]
     assert system.endswith("Write your answer in English.")  # the explicit request wins
 
 

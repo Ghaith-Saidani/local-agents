@@ -59,6 +59,7 @@ class Agent:
         self.profile = profile
         self.max_steps = max_steps or cfg["agent"]["max_steps"]
         self.approval_tier = cfg["safety"]["approval_tier"]
+        self.max_tokens = cfg["agent"].get("max_answer_tokens")
 
     async def _run_tool(self, name: str, args: dict, ctx: RunContext) -> str:
         t = self.tools.get(name)
@@ -112,21 +113,13 @@ class Agent:
         for step in range(1, self.max_steps + 1):
             await ctx.emit({"type": "thinking", "agent": self.name, "step": step})
             res = await ctx.router.chat(
-                messages, profile=self.profile, tools=schemas, allow_cloud=ctx.allow_cloud
+                messages,
+                profile=self.profile,
+                tools=schemas,
+                allow_cloud=ctx.allow_cloud,
+                max_tokens=self.max_tokens,
             )
-            await ctx.emit(
-                {
-                    "type": "model",
-                    "agent": self.name,
-                    "provider": res.provider,
-                    "model": res.model,
-                    "seconds": res.seconds,
-                }
-            )
-            if res.thinking:
-                await ctx.emit(
-                    {"type": "reasoning", "agent": self.name, "text": res.thinking[:4000]}
-                )
+            await ctx.emit(res.event(self.name))
             messages.append(res.as_message())
 
             if not res.tool_calls:
@@ -134,15 +127,8 @@ class Agent:
                 return res.content.strip()
 
             for call in res.tool_calls:
-                await ctx.emit(
-                    {
-                        "type": "tool_call",
-                        "agent": self.name,
-                        "id": call.id,
-                        "tool": call.name,
-                        "args": call.args,
-                    }
-                )
+                await ctx.emit({"type": "tool_call", "agent": self.name,
+                                "id": call.id, "tool": call.name, "args": call.args})  # fmt: skip
                 result = await self._run_tool(call.name, dict(call.args), ctx)
                 log_event(
                     "tool_call",
@@ -151,15 +137,9 @@ class Agent:
                     args=call.args,
                     result=result[:2000],
                 )
-                await ctx.emit(
-                    {
-                        "type": "tool_result",
-                        "agent": self.name,
-                        "id": call.id,
-                        "tool": call.name,
-                        "result": result[:1500],
-                    }
-                )
+                await ctx.emit({"type": "tool_result", "agent": self.name,
+                                "id": call.id, "tool": call.name,
+                                "result": result[:1500]})  # fmt: skip
                 messages.append(
                     {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": result}
                 )

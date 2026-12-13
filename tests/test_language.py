@@ -54,7 +54,7 @@ def test_brain_is_told_the_reply_language(store):
     import asyncio
 
     asyncio.run(vision.handle(cid, "Réponds en anglais : comment va mon PC ?"))
-    system = router.calls[0]["messages"][0]["content"]
+    system = router.calls[0]["messages"][-2]["content"]
     assert system.rstrip().endswith("Write your answer in English.")
     vision.library.close()
 

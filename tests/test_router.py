@@ -2,7 +2,15 @@ import asyncio
 
 import pytest
 
-from core.router import ChatResult, NoModelAvailable, ProviderError, Router, to_ollama, to_openai
+from core.router import (
+    ChatResult,
+    NoModelAvailable,
+    OllamaProvider,
+    ProviderError,
+    Router,
+    to_ollama,
+    to_openai,
+)
 
 MSGS = [
     {"role": "user", "content": "hi"},
@@ -73,3 +81,28 @@ def test_missing_key_skipped_and_all_fail():
     with pytest.raises(NoModelAvailable):
         asyncio.run(r.chat([], allow_cloud=True))
     assert nokey.used == 0 and broken.used == 2  # local retried once
+
+
+def test_ollama_all_layers_on_gpu_then_split_if_they_dont_fit():
+    from types import SimpleNamespace
+
+    import ollama
+
+    cfg = {"ollama": {"host": "h", "timeout_seconds": 5, "num_ctx": 4096, "num_gpu": 99,
+                      "keep_alive": "2h"}}  # fmt: skip
+    p = OllamaProvider("ollama", {}, cfg)
+    sent = []
+
+    async def chat(**kw):
+        sent.append(dict(kw["options"]))
+        if "num_gpu" in kw["options"]:
+            raise ollama.ResponseError("out of memory")
+        assert kw["keep_alive"] == "2h"
+        msg = SimpleNamespace(content="hi", tool_calls=None)
+        return SimpleNamespace(message=msg, prompt_eval_count=3, eval_count=1)
+
+    p.client = SimpleNamespace(chat=chat)
+    res = asyncio.run(p.chat("m", [{"role": "user", "content": "x"}], None, None, 0))
+    assert res.content == "hi"
+    assert sent[0]["num_gpu"] == 99 and "num_gpu" not in sent[1]
+    assert p.options["num_gpu"] == 99  # the next call tries the whole GPU again

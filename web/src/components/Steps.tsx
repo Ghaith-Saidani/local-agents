@@ -81,7 +81,6 @@ export default function Steps({ events, live = false }: { events: ChatEvent[]; l
 }
 
 function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: boolean }) {
-  const [showReasoning, setShowReasoning] = useState(false);
   const [decided, setDecided] = useState<string>("");
 
   switch (e.type) {
@@ -99,15 +98,6 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       return (
         <span>
           <Icon name="chip" /> {e.agent} · <code>{e.provider}/{e.model}</code> · {e.seconds}s
-        </span>
-      );
-    case "reasoning":
-      return (
-        <span>
-          <button className="link" onClick={() => setShowReasoning((v) => !v)}>
-            <Icon name="think" /> {e.agent}'s reasoning <Icon name={showReasoning ? "chevronDown" : "chevronRight"} />
-          </button>
-          {showReasoning && <pre className="reasoning">{e.text}</pre>}
         </span>
       );
     case "tool_call":

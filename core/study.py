@@ -32,6 +32,7 @@ from .db import TIME_FMT, SQLiteStore, new_id, now_str
 from .language import EN_WORDS, FR_WORDS, NAMES, language_of, reply_language
 from .logger import log_event
 from .research import STOPWORDS, bm25_rank, tokenize
+from .router import ask
 
 if TYPE_CHECKING:
     from .library import Library
@@ -520,15 +521,9 @@ class CardMaker:
             language=NAMES[topic["lang"]],
         )
         try:
-            res = await self.router.chat(
-                [{"role": "user", "content": prompt}],
-                profile="reason",
-                json_schema=CARD_SCHEMA,
-                temperature=0.2,
-                allow_cloud=True,
-            )
-            await emit({"type": "model", "agent": "study", "provider": res.provider,
-                        "model": res.model, "seconds": res.seconds})  # fmt: skip
+            res = await ask(self.router, prompt, CARD_SCHEMA, profile="reason", temperature=0.2,
+                            allow_cloud=True)  # fmt: skip
+            await emit(res.event("study"))
             cards = res.json().get("cards", [])
         except Exception as e:  # one passage failing must not stop the others
             log_event("study_card_error", error=repr(e))

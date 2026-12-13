@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563" role="img" aria-label="Prompt order before and after">
+<rect width="800" height="300" rx="10" fill="#ffffff"/>
+<text x="24" y="30" font-size="16" font-weight="600" fill="#111827">What the model reads for each message</text>
+<text x="24" y="50">Ollama keeps the start of recent prompts: everything above the first change is not read again</text>
+<text x="24" y="80" font-weight="600" fill="#111827">Before: notes inside the persona</text>
+<rect x="24" y="90" width="330" height="28" rx="4" fill="#cce3fd" stroke="#ffffff" stroke-width="2"/><text x="34" y="108" fill="#111827">Persona (~525 tokens)</text>
+<rect x="24" y="124" width="330" height="28" rx="4" fill="#fde2d3" stroke="#ffffff" stroke-width="2"/><text x="34" y="142" fill="#111827">Your notes + language line: change</text>
+<rect x="24" y="158" width="330" height="28" rx="4" fill="#fde2d3" stroke="#ffffff" stroke-width="2"/><text x="34" y="176" fill="#111827">15 tools (~1,100 tokens): read again</text>
+<rect x="24" y="192" width="330" height="28" rx="4" fill="#fde2d3" stroke="#ffffff" stroke-width="2"/><text x="34" y="210" fill="#111827">Conversation so far</text>
+<rect x="24" y="226" width="330" height="28" rx="4" fill="#fde2d3" stroke="#ffffff" stroke-width="2"/><text x="34" y="244" fill="#111827">Your message</text>
+<text x="440" y="80" font-weight="600" fill="#111827">After: notes just before the message</text>
+<rect x="440" y="90" width="330" height="28" rx="4" fill="#cce3fd" stroke="#ffffff" stroke-width="2"/><text x="450" y="108" fill="#111827">Persona (~525 tokens)</text>
+<rect x="440" y="124" width="330" height="28" rx="4" fill="#cce3fd" stroke="#ffffff" stroke-width="2"/><text x="450" y="142" fill="#111827">15 tools (~1,100 tokens)</text>
+<rect x="440" y="158" width="330" height="28" rx="4" fill="#cce3fd" stroke="#ffffff" stroke-width="2"/><text x="450" y="176" fill="#111827">Conversation so far</text>
+<rect x="440" y="192" width="330" height="28" rx="4" fill="#fde2d3" stroke="#ffffff" stroke-width="2"/><text x="450" y="210" fill="#111827">Your notes + language line</text>
+<rect x="440" y="226" width="330" height="28" rx="4" fill="#fde2d3" stroke="#ffffff" stroke-width="2"/><text x="450" y="244" fill="#111827">Your message</text>
+<rect x="24" y="270" width="14" height="14" rx="2" fill="#cce3fd"/><text x="44" y="281">reused from the cache</text><rect x="200" y="270" width="14" height="14" rx="2" fill="#fde2d3"/><text x="220" y="281">read again (~130 tokens/s)</text>
+</svg>
