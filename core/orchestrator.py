@@ -131,6 +131,22 @@ Already known (never repeat these):
 User: {user_msg}
 Assistant: {answer}"""
 
+ASKED_NOTE = """
+The user explicitly asked to remember what they said: return it as a "profile" fact, unless it
+is already known."""
+
+
+def reflect_prompt(user_text: str, answer: str, known: list[str] | None, asked: bool) -> str:
+    known_text = "\n".join(f"- {k}" for k in (known or []) if k) or "- (nothing)"
+    prompt = REFLECT_PROMPT.format(
+        date=time.strftime("%Y-%m-%d"),
+        known=known_text,
+        user_msg=user_text[:2000],
+        answer=answer[:2000] or "(none)",
+    )
+    return prompt + ASKED_NOTE if asked else prompt
+
+
 LESSON_SCHEMA = {
     "type": "object",
     "properties": {"lesson": {"type": "string"}},
@@ -177,6 +193,32 @@ User's last message: {message}
 
 Return JSON {{"route": {routes}, "query": "the question
 or task, rewritten to be understandable on its own"}}"""
+
+
+# "the latest version", "les dernières nouvelles": always the web (decided in code; the model
+# answered "latest Python version" from its 2024 knowledge). Not about the chat itself ("your
+# last answer") or a project (those go to the Coder or nowhere).
+RECENT = re.compile(
+    r"\b(latest|newest|most recent|up[- ]to[- ]date|currently|nowadays|"
+    r"derni[eè]re?s? (?:version|nouvelles|news|actualités|résultats?|sortie)|plus récente?s?|"
+    r"actuellement|en ce moment|de nos jours)\b",
+    re.IGNORECASE,
+)
+NOT_RECENT = re.compile(
+    r"\b(?:your|my|our|ton|ta|tes|votre|vos|mon|ma|mes)\s+(?:\w+\s+)?"
+    r"(?:latest|last|newest|most recent|derni)|\b(?:remind|rappelle|repo|projet|project)\b",
+    re.IGNORECASE,
+)
+
+
+def code_route(text: str, projects: list[str]) -> str | None:
+    """Routes decided in code before asking the model (None: ask the model)."""
+    low = text.lower()
+    if any(p.lower() in low for p in projects):
+        return None
+    if RECENT.search(text) and not NOT_RECENT.search(text):
+        return "web"
+    return None
 
 
 # a screen question may read (web, code questions) but never change code: code_change runs
@@ -411,6 +453,11 @@ class Vision:
         called the tool itself."""
         if not self.auto_route:
             return []
+        if not screen and code_route(user_text, load_projects()) == "web":
+            log_event("route", route="web", by="code")
+            func = next(t.func for t in self.research_tools if t.name == "research")
+            args = {"question": user_text}
+            return await self._auto_call("research", args, lambda: func(**args, ctx=ctx), ctx)
         recent = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in history[-4:]) or "(none)"
         # outside MCP servers are offered only when the message names them (checked in code)
         named = [] if screen else [c.name for c in self.connectors.matching(user_text)]
@@ -713,6 +760,21 @@ class Vision:
         messages = [*history, run_notes(block, user_text, bool(screen)),
                     {"role": "user", "content": content}]  # fmt: skip
         skill_used = False
+        # "remember that..." saves the memory in code, before the answer (reflection after
+        # the answer would only find it again)
+        asked_saved = None
+        if not screen and wants_memory(user_text):
+            asked_saved = await self.reflect(
+                user_text, "", known=[m["content"] for m in used], asked=True
+            )
+            facts = "; ".join(m["content"] for m in asked_saved)
+
+            async def saved_note() -> str:
+                return f"Saved to memory: {facts}" if facts else "Already known."
+
+            messages += await self._auto_call("remember", {"fact": facts}, saved_note, ctx)
+            if asked_saved:
+                await emit({"type": "memories_saved", "items": asked_saved})
         try:
             routed = []
             if not screen:  # screen text never triggers a review or a skill
@@ -755,7 +817,7 @@ class Vision:
             }
         )
 
-        saved = []
+        saved = asked_saved or []
         # a skill run or a skill being written is a task, not a fact about the user (it
         # once saved "The user wants a temperature tool", which then hid the skill itself);
         # so is a connector task (it saved "The user has a file named ... in their shared
@@ -763,7 +825,8 @@ class Vision:
         task_run = skill_used or ctx.flags.get("connector")
         # screen: nothing is learned unless the user asks ("remember this")
         remember_screen = bool(screen) and wants_memory(user_text)
-        if self.cfg["memory"]["reflection"] and not task_run and (remember_screen or not screen):
+        reflect_after = asked_saved is None and (remember_screen or not screen)
+        if self.cfg["memory"]["reflection"] and not task_run and reflect_after:
             # after web research the answer holds untrusted text: learn from the user only
             hidden = ctx.flags.get("untrusted") and not remember_screen
             source = "(not shown: contains web content)" if hidden else answer
@@ -803,22 +866,20 @@ class Vision:
 
     # ---------- learning ----------
     async def reflect(
-        self, user_text: str, answer: str, known: list[str] | None = None
+        self, user_text: str, answer: str, known: list[str] | None = None, asked: bool = False
     ) -> list[dict]:
-        """Extract lasting facts from an exchange. Always local (personal data)."""
-        known_text = "\n".join(f"- {k}" for k in (known or []) if k) or "- (nothing)"
-        prompt = REFLECT_PROMPT.format(
-            date=time.strftime("%Y-%m-%d"),
-            known=known_text,
-            user_msg=user_text[:2000],
-            answer=answer[:2000],
-        )
+        """Extract lasting facts from an exchange. Always local (personal data).
+        `asked`: the user said "remember that...": something is always saved (their own words
+        if the model finds nothing), unless it is already known."""
+        prompt = reflect_prompt(user_text, answer, known, asked)
         try:
             res = await ask(self.router, prompt, REFLECT_SCHEMA)
             facts = res.json().get("facts", [])[:3]
         except Exception as e:
             log_event("reflection_error", error=str(e))
-            return []
+            facts = []
+        if asked and not any(f.get("kind") == "profile" for f in facts):
+            facts.append({"kind": "profile", "content": f"The user said: {user_text[:300]}"})
         saved = []
         for f in facts:
             kind, content = f.get("kind"), (f.get("content") or "").strip()

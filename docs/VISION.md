@@ -15,7 +15,7 @@
 | Models | Hybrid, local first; several providers, **free ones prioritised**, no paid budget for now |
 | Organisation | **Orchestrator + specialist agents** |
 | Languages | English and French |
-| Memory | Remembers you, your projects and your decisions, all stored locally and editable |
+| Memory | Remembers you, your projects and your decisions, all stored locally and editable · "remember that… / note que… / retiens…" is **saved by code every time**, before the answer; a plain fact is saved by the reflection after the reply · "latest / dernière version / currently…" **always goes to the web** (decided in code; Dec 2026, eval 57 → 61/61) |
 | Learning | From feedback · self-made skills/tools · fine-tuning a model later |
 | Knowledge sources | The web (search, Wikipedia, news), **not** your personal files (decided in Phase 2) · code projects only when you point the Coder at one |
 | Phone + voice (Phase 5) | No Telegram: Tailscale (private network) for the full dashboard on the phone + ntfy push with Approve / Deny · voice by hotkey (Ctrl+Alt+V) and wake word "Vision" · spoken answers (Piper): **the whole answer, sentence by sentence**, and the hotkey / mic button stops it (was: first two sentences only; changed Dec 2026) · Whisper small on the CPU, limited to English / French (when unsure, both are written and the more confident wins: an accent made it write English in Arabic) |

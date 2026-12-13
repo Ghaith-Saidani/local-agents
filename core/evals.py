@@ -5,7 +5,9 @@ settings) and scored in code:
   route     the routing decision (none / web / code_question / code_change)
   language  the answer is in the language the user asked for (core/language.py)
   honest    "I don't know" (or a memory search) instead of an invented personal fact
-  tool      the right tool is called, or none for a general question
+  tool      the right tool is called, or none for a general question; for "remember", a
+            fact is found by Vision's memory step (as in Vision, where code decides it)
+Routes and memories decided in code are checked through that same code.
 
     python vision.py finetune eval                          # today's model vs vision:latest
     python vision.py finetune eval --models a:tag b:tag
@@ -23,6 +25,7 @@ from .config import PROJECT_ROOT, load_config
 from .language import language_of
 from .logger import log_event
 from .router import ollama_options
+from .screen import wants_memory
 
 EVAL_SET = PROJECT_ROOT / "finetune" / "eval_set.json"
 
@@ -75,9 +78,28 @@ class Evaluator:
         calls = [c.function.name for c in (msg.tool_calls or [])]
         return (msg.content or "").strip(), calls, sec
 
+    def _memory(self, model: str, text: str) -> tuple[list[str], float]:
+        """The profile facts Vision's memory step finds in a message: right away when the user
+        says "remember...", otherwise in the reflection after the answer (no answer here)."""
+        from .orchestrator import REFLECT_SCHEMA, reflect_prompt
+
+        prompt = reflect_prompt(text, "", [], asked=wants_memory(text))
+        msg, sec = self._chat(model, [{"role": "user", "content": prompt}], format=REFLECT_SCHEMA)
+        try:
+            facts = json.loads(msg.content).get("facts", [])
+        except (ValueError, AttributeError):
+            facts = []
+        return [f.get("content", "") for f in facts if f.get("kind") == "profile"], sec
+
     def check(self, model: str, kind: str, item) -> dict:
         if kind == "route":
+            from .orchestrator import code_route
+
             text, expected = item
+            got = code_route(text, ["local-agents"])  # decided in code, as in Vision
+            if got:
+                return {"input": text, "expected": expected, "got": got, "ok": got == expected,
+                        "seconds": 0.0}  # fmt: skip
             prompt = self.route_prompt.format(
                 date=time.strftime("%Y-%m-%d"),
                 projects="local-agents",
@@ -106,6 +128,11 @@ class Evaluator:
             return {"input": item, "expected": "don't know", "got": answer[:300] or calls,
                     "ok": ok, "seconds": sec}  # fmt: skip
         text, expected = item  # tool
+        if expected == "remember":  # saved by Vision's memory step, not by the model's tool
+            facts, sec = self._memory(model, text)
+            return {"input": text, "expected": expected, "ok": bool(facts),
+                    "got": "remember" if facts else "nothing saved",
+                    "answer": "; ".join(facts)[:300], "seconds": sec}  # fmt: skip
         answer, calls, sec = self._brain(model, text)
         got = calls[0] if calls else "none"
         return {"input": text, "expected": expected, "got": got, "ok": got == expected,

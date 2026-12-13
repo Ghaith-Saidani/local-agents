@@ -139,3 +139,53 @@ def test_warm_up_reads_the_same_prompt_start_as_a_message(store):
     assert route["messages"][0]["content"].startswith(prefix)
     assert brain["messages"][0] == real_brain["messages"][0]  # persona, then...
     assert brain["tools"] == real_brain["tools"]  # ...the same tools: Ollama reuses them
+
+
+def test_remember_request_is_saved_in_code_before_the_answer(store):
+    router = FakeRouter(
+        [
+            say('{"facts": [{"kind": "profile", "content": "The user is allergic to peanuts."}]}'),
+            say("C'est noté."),  # no reflection afterwards: the memory step already ran
+        ]
+    )
+    vision = Vision(store, router=router)
+    vision.auto_route = False
+    cid = store.create_conversation("m")["id"]
+    out = run(vision.handle(cid, "Note que je suis allergique aux arachides."))
+    assert [m["content"] for m in out["memories_saved"]] == ["The user is allergic to peanuts."]
+    assert "explicitly asked to remember" in router.calls[0]["messages"][0]["content"]
+    tool_msg = router.calls[1]["messages"][-1]
+    assert tool_msg["role"] == "tool" and "allergic to peanuts" in tool_msg["content"]
+    assert len(router.calls) == 2
+
+
+def test_remember_request_keeps_the_users_words_when_the_model_finds_nothing(store):
+    router = FakeRouter([say('{"facts": []}'), say("Noted.")])
+    vision = Vision(store, router=router)
+    vision.auto_route = False
+    cid = store.create_conversation("m")["id"]
+    out = run(vision.handle(cid, "Remember that I take the 8:10 train."))
+    assert out["memories_saved"][0]["content"] == (
+        "The user said: Remember that I take the 8:10 train."
+    )
+
+
+def test_recent_questions_go_to_the_web_in_code():
+    from core.orchestrator import code_route
+
+    p = ["local-agents"]
+    for text in (
+        "What is the latest version of Python?",
+        "C'est quoi la dernière version de Docker ?",
+        "Quelles sont les dernières nouvelles sur l'IA ?",
+        "Who is currently the UN chief?",
+    ):
+        assert code_route(text, p) == "web", text  # fmt: skip
+    for text in (
+        "Explain the latest commit in local-agents",
+        "Rewrite your latest answer shorter",
+        "Remind me to check the latest build at 5",
+        "Qu'est-ce qu'un nombre premier ?",
+        "Résume ma dernière note",
+    ):
+        assert code_route(text, p) is None, text  # fmt: skip

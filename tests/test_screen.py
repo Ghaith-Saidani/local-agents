@@ -238,3 +238,20 @@ def test_inline_code_stays_in_spoken_text():
 
     text = "It raises a `ZeroDivisionError`.\n```python\nx = 1\n```\nAdd a check."
     assert speakable(text, short=False) == "It raises a ZeroDivisionError. Add a check."
+
+
+def test_remember_phrases_but_not_recall_questions():
+    for text in (
+        "I prefer short answers, please remember that.",
+        "Note que je suis allergique.",
+        "Retiens mon adresse",
+        "keep in mind I use Windows",
+        "Garde en tête que...",
+    ):
+        assert wants_memory(text), text  # fmt: skip
+    for text in (
+        "Do you remember that film?",
+        "Tu te souviens de mon chien ?",
+        "Je travaille sur un projet de robot avec un Arduino.",
+    ):
+        assert not wants_memory(text), text  # fmt: skip

@@ -35,9 +35,18 @@ LOOK = re.compile(
     r"\b[\s,.!?:;-]*",
     re.IGNORECASE,
 )
+# "remember that..." / "note que...": saving a memory is decided in code (the small model
+# often answered "Noted!" without saving anything)
 REMEMBER = re.compile(
-    r"\b(remember (?:this|that|it)|don'?t forget|souviens[- ]toi|retiens|mémorise|"
-    r"n'oublie pas)\b",
+    r"\b(remember (?:this|that|it)|don'?t forget|keep in mind|make a note|note (?:that|this)|"
+    r"souviens[- ]toi|retiens|mémorise|n'oublie pas|note (?:que|bien|ceci|ça|cela)|"
+    r"garde (?:en tête|à l'esprit))\b",
+    re.IGNORECASE,
+)
+# ...but "do you remember that?" asks about memory, it doesn't add to it
+RECALL = re.compile(
+    r"\b(?:do|did|can|could) you (?:still )?remember\b|\b(?:tu te|vous vous) souv(?:ien|en)|"
+    r"\bte (?:rappelles|souviens)[- ]tu\b",
     re.IGNORECASE,
 )
 # where the useful part of a long window usually is
@@ -54,7 +63,7 @@ def look_request(text: str) -> str | None:
 
 
 def wants_memory(question: str) -> bool:
-    return bool(REMEMBER.search(question))
+    return bool(REMEMBER.search(question)) and not RECALL.search(question)
 
 
 def default_question(screen_text: str, lang: str | None = None) -> str:
