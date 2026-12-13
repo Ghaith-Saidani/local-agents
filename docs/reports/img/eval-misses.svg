@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">
+<rect width="640" height="250" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="16" font-weight="600" fill="#111827">Eval (61 checks, qwen3:4b-instruct): before and after</text>
+<text x="24" y="80">Before (13 Dec)</text>
+<rect x="150" y="64" width="439" height="24" rx="4" fill="#94a3b8"/><text x="597" y="81">57</text>
+<rect x="589" y="64" width="31" height="24" rx="4" fill="#fecaca"/>
+<text x="24" y="124">After (this fix)</text>
+<rect x="150" y="108" width="470" height="24" rx="4" fill="#16a34a"/><text x="560" y="125" fill="#ffffff" font-weight="600">61/61</text>
+<text x="24" y="170" font-weight="600" fill="#111827">The 4 misses, now decided in code</text>
+<text x="24" y="192">"…please remember that" / "Note que…"  →  memory saved before the answer</text>
+<text x="24" y="212">"Je travaille sur un projet de robot…"  →  saved by the reflection after the answer</text>
+<text x="24" y="232">"What is the latest version of Python?"  →  "latest / dernière version" always means the web</text>
+</svg>

@@ -33,6 +33,9 @@ Phase 14 (speed + trim, no new features) is done.
   code_question / code_change). Explicit commands (reminders, PC health) work as tools.
 - Prefer **flat JSON fields** and checks in code over nested schemas; never put example
   values in prompts the model could copy.
+- Also decided in code: "remember that… / note que…" saves a memory before the answer
+  (`wants_memory`), and "latest / dernière version / currently" goes to the web (`code_route`).
+  The eval checks those through the same code.
 - **Language rule:** reply in the user's language unless another is requested
   (`core/language.py`); the voice follows the answer's language: English → Alan
   (`en_GB-alan`), French → Jessica (`fr_FR-upmc`, speaker 0).

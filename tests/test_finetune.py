@@ -234,3 +234,19 @@ def test_dashboard_page_is_never_cached_but_assets_are(tmp_path):
     client = TestClient(app)
     assert client.get("/").headers["cache-control"] == "no-cache"
     assert "cache-control" not in client.get("/assets/index-abc.js").headers
+
+
+def test_evaluator_checks_routes_and_memories_decided_in_code():
+    client = FakeOllama(
+        [
+            ('{"facts": [{"kind": "profile", "content": "The user is allergic to peanuts."}]}', []),
+            ('{"facts": []}', []),
+        ]
+    )
+    ev = Evaluator(tools=[], client=client)
+    latest = ev.check("m", "route", ["What is the latest version of Python?", "web"])
+    assert latest["ok"] and not client.calls  # decided in code: no model call
+    assert ev.check("m", "tool", ["Note que je suis allergique aux arachides.", "remember"])["ok"]
+    assert "explicitly asked" in client.calls[0]["messages"][0]["content"]
+    plain = ev.check("m", "tool", ["Je travaille sur un robot.", "remember"])
+    assert not plain["ok"] and "explicitly asked" not in client.calls[1]["messages"][0]["content"]
