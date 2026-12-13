@@ -23,7 +23,7 @@ import threading
 import time
 import webbrowser
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 
 import httpx
@@ -193,7 +193,13 @@ def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
         return None
     app.state.transcriber, app.state.speaker = transcriber, speaker
 
+    def warm() -> None:
+        with suppress(httpx.HTTPError):
+            httpx.post(f"{url}/api/warm", timeout=5)
+
     def on_event(kind: str, data: dict) -> None:
+        if kind == "recording":  # the model loads while you speak
+            threading.Thread(target=warm, daemon=True).start()
         icon = get_icon()
         color = VOICE_COLORS.get(kind)
         icon.icon = icon_image(app.state.scheduler.paused, color)

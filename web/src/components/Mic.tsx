@@ -22,6 +22,7 @@ export default function Mic({ onText, disabled }: { onText: (text: string, lang:
   const start = async () => {
     setError("");
     try {
+      api.warm().catch(() => {}); // the model loads while you speak
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream);
       const parts: Blob[] = [];

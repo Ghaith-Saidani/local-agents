@@ -34,6 +34,7 @@ from .agent import Approve, Emit, _no_emit
 from .config import load_config, project_path
 from .db import SQLiteStore, new_id, now_str
 from .logger import log_event
+from .router import ask
 from .sandbox import Sandbox, tail
 from .tools import Tool
 
@@ -148,6 +149,11 @@ Could a small offline Python function (standard library only: no internet, no fi
 AI) do this kind of task fully and reliably, e.g. a calculation, a conversion or a text
 transformation? If yes, write "idea": one English sentence asking to make that tool,
 starting with "Make a tool that". Return JSON {{"fits": true or false, "idea": "..."}}."""
+FITS_SCHEMA = {
+    "type": "object",
+    "properties": {"fits": {"type": "boolean"}, "idea": {"type": "string"}},
+    "required": ["fits", "idea"],
+}
 
 # "make a tool that...", "crée un outil qui...", "write a skill to..."
 MAKE_SKILL = re.compile(
@@ -468,8 +474,7 @@ class Skills:
             for attempt in range(1, tries + 1):
                 await emit({"type": "skill", "stage": "writing", "attempt": attempt})
                 res = await self._ask_model(messages, allow_cloud, attempt)
-                await emit({"type": "model", "agent": "skills", "provider": res.provider,
-                            "model": res.model, "seconds": res.seconds})  # fmt: skip
+                await emit(res.event("skills"))
                 messages.append({"role": "assistant", "content": res.content})
                 skill["attempts"] = attempt
                 try:
@@ -600,18 +605,18 @@ class Skills:
                   "required": ["use", *skill["params"]["required"]]}  # fmt: skip
         params = ", ".join(f"{k} ({v['type']})" for k, v in skill["params"]["properties"].items())
         try:
-            res = await self.router.chat(
-                [{"role": "user", "content": MATCH_PROMPT.format(
-                    name=skill["name"], description=skill["description"], params=params or "none",
-                    message=message[:1500])}],
-                profile="fast", json_schema=schema, temperature=0, max_tokens=400,
-            )  # fmt: skip
+            prompt = MATCH_PROMPT.format(
+                name=skill["name"],
+                params=params or "none",
+                description=skill["description"],
+                message=message[:1500],
+            )
+            res = await ask(self.router, prompt, schema, max_tokens=400)
             data = res.json()
         except Exception as e:
             log_event("skill_match_error", error=str(e))
             return None
-        await emit({"type": "model", "agent": "router", "provider": res.provider,
-                    "model": res.model, "seconds": res.seconds})  # fmt: skip
+        await emit(res.event("router"))
         if data.pop("use", False) is not True:
             return None
         return data
@@ -630,17 +635,8 @@ class Skills:
             return None
         examples = "\n".join(f"- {s['text']}" for s in [*earlier[-4:], {"text": text}])
         try:
-            res = await self.router.chat(
-                [{"role": "user", "content": FITS_PROMPT.format(examples=examples)}],
-                profile="fast",
-                json_schema={
-                    "type": "object",
-                    "properties": {"fits": {"type": "boolean"}, "idea": {"type": "string"}},
-                    "required": ["fits", "idea"],
-                },
-                temperature=0,
-                max_tokens=200,
-            )
+            res = await ask(self.router, FITS_PROMPT.format(examples=examples), FITS_SCHEMA,
+                            max_tokens=200)  # fmt: skip
             data = res.json()
         except Exception as e:
             log_event("skill_notice_error", error=str(e))

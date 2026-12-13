@@ -9,15 +9,17 @@ user:
 ollama:
   host: http://127.0.0.1:11434   # local only - never expose this to the network
   timeout_seconds: 300           # 7-8B models on a 4 GB GPU can be slow
-  num_ctx: 4096                  # context window; smaller = more of the model fits on the GPU
-                                 # (measured on GTX 1650: 2048->72% GPU, 4096->66%, 8192->55%)
+  num_ctx: 4096                  # context window (the longest prompts, web answers, use ~2.3k)
+  num_gpu: 99                    # all layers on the GPU. Ollama alone kept 1 GB free and put only
+                                 # 26 of 37 layers there: 12 -> 33 tokens/s (Phase 14). If they
+                                 # don't fit (a game uses the GPU), that call lets Ollama split.
+  keep_alive: 2h                 # the model stays loaded this long after the last call (default
+                                 # 5 min: loading it again added ~20 s to the next answer)
 
 models:
   default: qwen3:4b-instruct     # main local model: fast, no thinking, good tool calling
   embedding: nomic-embed-text    # memory / document search (always local)
   embed_on_cpu: true             # ~60 ms per query on CPU; keeps the GPU free for chat
-  thinking:                      # models that always reason before answering; their reasoning
-    - qwen3:4b                   # is kept OUT of the answer (slow: use only for deep tasks)
 
 # Model providers. Cloud ones are used only if their API key is set in .env.
 providers:
@@ -44,7 +46,7 @@ providers:
 #   fast    - memory reflection, lessons, small JSON jobs (local, private)
 #   general - everyday chat + tools when cloud is OFF (local, private)
 #   reason  - chat + tools when cloud is ON: strongest free models, fastest local fallback
-#   deep    - hard problems: big free models, then the local thinking model (slow but careful)
+#   deep    - hard problems: big free models, then the local model
 #   code    - the Coder when cloud is ON (cloud OFF: `general`; on 4 code-edit tests the local
 #             qwen3:4b-instruct got 3/4 right vs 2/4 for qwen2.5-coder:3b, so it stays local)
 profiles:
@@ -60,7 +62,7 @@ profiles:
   deep:
     - gemini/gemini-2.5-pro
     - groq/qwen/qwen3-32b
-    - ollama/qwen3:4b
+    - ollama/qwen3:4b-instruct
   code:
     - groq/qwen/qwen3-32b
     - gemini/gemini-2.5-flash
@@ -71,6 +73,8 @@ agent:
   max_steps: 10                  # hard stop so an agent can never loop forever
   temperature: 0.2               # low = more reliable tool calling
   history_messages: 12           # past messages of a conversation sent to the model
+  max_answer_tokens: 1500        # stops a rare runaway answer (once: 5 min until the context
+                                 # was full); a normal long answer is ~600
 
 memory:
   retrieve_k: 6                  # relevant memories added to each request

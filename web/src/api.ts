@@ -388,7 +388,6 @@ export type ChatEvent =
   | { type: "memories_used"; items: Pick<Memory, "id" | "kind" | "content">[] }
   | { type: "thinking"; agent: string; step: number }
   | { type: "model"; agent: string; provider: string; model: string; seconds: number }
-  | { type: "reasoning"; agent: string; text: string }
   | { type: "tool_call"; agent: string; id: string; tool: string; args: Record<string, unknown> }
   | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
@@ -425,6 +424,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  warm: () => req<{ ok: boolean }>("POST", "/api/warm"),
   mcp: () => req<McpStatus>("GET", "/api/mcp"),
   mcpConnect: (name: string) => req<Connector>("POST", `/api/mcp/${name}/connect`),
   usage: () => req<{ models: UsageRow[]; providers: ProviderStatus[] }>("GET", "/api/usage"),

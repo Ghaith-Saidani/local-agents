@@ -47,7 +47,6 @@ class ChatResult:
     tokens_in: int = 0
     tokens_out: int = 0
     seconds: float = 0.0
-    thinking: str = ""  # model's private reasoning (never part of the answer)
 
     def as_message(self) -> dict:
         m = {"role": "assistant", "content": self.content or ""}
@@ -56,6 +55,11 @@ class ChatResult:
                 {"id": c.id, "name": c.name, "args": c.args} for c in self.tool_calls
             ]
         return m
+
+    def event(self, agent: str) -> dict:
+        """The live "model used" step shown in the dashboard."""
+        return {"type": "model", "agent": agent, "provider": self.provider, "model": self.model,
+                "seconds": self.seconds}  # fmt: skip
 
     def json(self) -> dict:
         """Parse the content as JSON (for json_schema requests)."""
@@ -131,14 +135,21 @@ def to_openai(messages: list[dict]) -> list[dict]:
 # ---------- providers ----------
 
 
+def ollama_options(cfg: dict | None = None) -> dict:
+    """Settings every local chat sends: the same everywhere, since a call with other ones
+    makes Ollama load the model again (~10 s)."""
+    o = (cfg or load_config())["ollama"]
+    return {k: o[k] for k in ("num_ctx", "num_gpu") if o.get(k)}
+
+
 class OllamaProvider:
     local = True
 
     def __init__(self, name: str, pcfg: dict, cfg: dict):
         self.name = name
         self.host, self.timeout = cfg["ollama"]["host"], cfg["ollama"]["timeout_seconds"]
-        self.num_ctx = cfg["ollama"].get("num_ctx")
-        self.thinking_models = set(cfg["models"].get("thinking") or [])
+        self.options = ollama_options(cfg)
+        self.keep_alive = cfg["ollama"].get("keep_alive")
 
     # HTTP clients are made on first use: each one takes ~0.25 s to set up (TLS certificates)
     @cached_property
@@ -151,23 +162,21 @@ class OllamaProvider:
     async def chat(
         self, model, messages, tools, json_schema, temperature, max_tokens=None
     ) -> ChatResult:
-        options = {"temperature": temperature}
-        if self.num_ctx:
-            options["num_ctx"] = self.num_ctx
+        options = {**self.options, "temperature": temperature}
         if max_tokens:
             options["num_predict"] = max_tokens
-        # Thinking models get think=True so their reasoning is returned separately
-        # instead of leaking into the answer; other models must not receive `think`.
-        extra = {"think": True} if model in self.thinking_models else {}
+        call = dict(model=model, messages=to_ollama(messages), tools=tools or None,
+                    format=json_schema, keep_alive=self.keep_alive)  # fmt: skip
         try:
-            r = await self.client.chat(
-                model=model,
-                messages=to_ollama(messages),
-                tools=tools or None,
-                format=json_schema,
-                options=options,
-                **extra,
-            )
+            try:
+                r = await self.client.chat(**call, options=options)
+            except ollama.ResponseError:
+                if "num_gpu" not in options:
+                    raise
+                # all layers did not fit on the GPU (another program uses it): let Ollama
+                # split the model between the GPU and the CPU this time
+                options.pop("num_gpu")
+                r = await self.client.chat(**call, options=options)
         except Exception as e:
             raise ProviderError(f"{type(e).__name__}: {e}") from e
         calls = [
@@ -181,7 +190,6 @@ class OllamaProvider:
             model,
             r.prompt_eval_count or 0,
             r.eval_count or 0,
-            thinking=getattr(r.message, "thinking", None) or "",
         )
 
 
@@ -250,6 +258,13 @@ class OpenAICompatibleProvider:
 
 
 PROVIDER_TYPES = {"ollama": OllamaProvider, "openai": OpenAICompatibleProvider}
+
+
+async def ask(router, prompt: str, schema: dict | None = None, **kw) -> ChatResult:
+    """One prompt in, one answer (JSON when a schema is given) out: the shape of most small
+    model jobs here (routing, reflection, picking files...). Local and exact by default."""
+    kw = {"profile": "fast", "temperature": 0, **kw}
+    return await router.chat([{"role": "user", "content": prompt}], json_schema=schema, **kw)
 
 
 # ---------- router ----------

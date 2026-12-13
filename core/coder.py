@@ -26,7 +26,7 @@ from .language import NAMES, reply_language
 from .logger import log_event
 from .projects import CodeWorkspace, GitError, Project, get_project
 from .research import bm25_rank
-from .router import Router
+from .router import Router, ask
 from .sandbox import RunResult, Sandbox, tail
 
 CODE_SUFFIXES = {
@@ -316,29 +316,16 @@ class Coder:
         self.host_fallback = cfg["sandbox"].get("allow_host_fallback", True)
 
     async def _model(self, prompt: str, emit: Emit, allow_cloud: bool, schema=None) -> dict | str:
-        res = await self.router.chat(
-            [{"role": "user", "content": prompt}],
-            profile="code" if allow_cloud else "general",
-            allow_cloud=allow_cloud,
-            json_schema=schema,
-            temperature=0,
-            max_tokens=1200,
-        )
+        profile = "code" if allow_cloud else "general"
+        res = await ask(self.router, prompt, schema, profile=profile, allow_cloud=allow_cloud,
+                        max_tokens=1200)  # fmt: skip
         await self._report(res, emit)
         return res.json() if schema else res.content.strip()
 
     @staticmethod
     async def _report(res, emit: Emit) -> None:
         """Show which model answered and how long it took (dashboard steps)."""
-        await emit(
-            {
-                "type": "model",
-                "agent": "coder",
-                "provider": res.provider,
-                "model": res.model,
-                "seconds": res.seconds,
-            }
-        )
+        await emit(res.event("coder"))
 
     async def _pick(self, ws: CodeWorkspace, query: str, emit: Emit) -> list[str]:
         """Let the model choose the relevant functions from the project map (fast, local)."""
@@ -347,13 +334,7 @@ class Coder:
             return []
         prompt = PICK_PROMPT.format(project=ws.project.name, map=overview, query=query[:1500])
         try:
-            res = await self.router.chat(
-                [{"role": "user", "content": prompt}],
-                profile="fast",
-                json_schema=PICK_SCHEMA,
-                temperature=0,
-                max_tokens=300,  # 150 cut long answers mid-JSON
-            )
+            res = await ask(self.router, prompt, PICK_SCHEMA, max_tokens=300)  # 150 cut JSON
             await self._report(res, emit)
             picks = [str(n) for n in res.json().get("names", [])][:5]
         except Exception as e:  # the map is a hint: keyword search still works without it
@@ -396,15 +377,8 @@ class Coder:
         else:
             await emit({"type": "code_step", "step": "test", "detail": "skipped: no sandbox"})
             return None
-        await emit(
-            {
-                "type": "code_test",
-                "ok": result.ok,
-                "where": result.where,
-                "seconds": result.seconds,
-                "output": tail(result.output, 1500),
-            }
-        )
+        await emit({"type": "code_test", "ok": result.ok, "where": result.where,
+                    "seconds": result.seconds, "output": tail(result.output, 1500)})  # fmt: skip
         return result
 
     async def fix(

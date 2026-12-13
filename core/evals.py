@@ -20,8 +20,9 @@ import json
 import time
 
 from .config import PROJECT_ROOT, load_config
-from .language import NAMES, language_of, reply_language
+from .language import language_of
 from .logger import log_event
+from .router import ollama_options
 
 EVAL_SET = PROJECT_ROOT / "finetune" / "eval_set.json"
 
@@ -52,22 +53,25 @@ class Evaluator:
         self.client = client or ollama.Client(
             host=cfg["ollama"]["host"], timeout=cfg["ollama"]["timeout_seconds"]
         )
-        self.options = {"temperature": 0, "num_ctx": cfg["ollama"]["num_ctx"]}
+        self.options = {**ollama_options(cfg), "temperature": 0,
+                        "num_predict": cfg["agent"].get("max_answer_tokens")}  # fmt: skip
+        self.keep_alive = cfg["ollama"].get("keep_alive")
         self.tools = tools
         self.persona, self.route_prompt, self.route_schema = _prompts()
 
     def _chat(self, model: str, messages: list, **kw) -> tuple[dict, float]:
         start = time.perf_counter()
-        res = self.client.chat(model=model, messages=messages, options=self.options, **kw)
+        res = self.client.chat(
+            model=model, messages=messages, options=self.options, keep_alive=self.keep_alive, **kw
+        )
         return res.message, time.perf_counter() - start
 
     def _brain(self, model: str, text: str) -> tuple[str, list[str], float]:
-        system = f"{self.persona}\n\nWrite your answer in {NAMES[reply_language(text)]}."
-        msg, sec = self._chat(
-            model,
-            [{"role": "system", "content": system}, {"role": "user", "content": text}],
-            tools=self.tools,
-        )
+        from .orchestrator import run_notes
+
+        messages = [{"role": "system", "content": self.persona}, run_notes("", text),
+                    {"role": "user", "content": text}]  # fmt: skip
+        msg, sec = self._chat(model, messages, tools=self.tools)
         calls = [c.function.name for c in (msg.tool_calls or [])]
         return (msg.content or "").strip(), calls, sec
 

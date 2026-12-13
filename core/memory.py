@@ -65,8 +65,10 @@ def _ollama_embedder() -> Callable[[list[str]], list[list[float]]]:
     # The embedding model is small: on the CPU it is as fast as on this GPU (~60 ms per
     # query) and leaves all GPU memory to the chat model, which makes chat much faster.
     options = {"num_gpu": 0} if cfg["models"].get("embed_on_cpu", True) else None
+    keep = cfg["ollama"].get("keep_alive")
     return lambda texts: [
-        list(v) for v in client.embed(model=model, input=texts, options=options).embeddings
+        list(v)
+        for v in client.embed(model=model, input=texts, options=options, keep_alive=keep).embeddings
     ]
 
 
@@ -89,15 +91,19 @@ class MemoryStore(SQLiteStore):
         self.embed = embed_fn or _ollama_embedder()
         # in-RAM vector index: memory id -> (kind, unit vector)
         self._vectors: dict[str, tuple[str, np.ndarray]] = {}
+        self._recent: dict[str, np.ndarray] = {}  # text -> vector, the last 8 (see vector)
         for r in self._all("SELECT id, kind, embedding FROM memories WHERE embedding IS NOT NULL"):
             self._vectors[r["id"]] = (r["kind"], np.frombuffer(r["embedding"], dtype=np.float32))
 
     # ---------- vectors ----------
     def vector(self, text: str) -> np.ndarray:
-        """Normalized embedding of a text (also used to notice repeated requests)."""
-        v = np.asarray(self.embed([text])[0], dtype=np.float32)
-        n = float(np.linalg.norm(v))
-        return v / n if n else v
+        """Normalized embedding of a text (also used to notice repeated requests). The last
+        few are kept: one message is looked up for memories, skills and repeats."""
+        if text not in self._recent:
+            v = np.asarray(self.embed([text])[0], dtype=np.float32)
+            n = float(np.linalg.norm(v))
+            self._recent = {**dict(list(self._recent.items())[-7:]), text: v / n if n else v}
+        return self._recent[text]
 
     def _nearest(
         self, vec: np.ndarray, k: int, kinds: tuple[str, ...] | None = None

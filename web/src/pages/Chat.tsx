@@ -195,6 +195,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
             value={input}
             placeholder={busy ? "Vision is working…" : "Message Vision (Enter to send, Shift+Enter for a new line)"}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => api.warm().catch(() => {})}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();

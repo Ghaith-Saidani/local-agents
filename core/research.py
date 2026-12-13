@@ -26,7 +26,7 @@ from urllib.parse import urldefrag, urlparse
 from .agent import Emit, _no_emit
 from .config import load_config
 from .logger import log_event
-from .router import Router
+from .router import Router, ask
 from .web import Page, SearchHit, WebClient
 
 SKIP_DOMAINS = (
@@ -176,6 +176,11 @@ class ResearchResult:
         """Answer + source list, as given back to the chat."""
         return f"{self.answer.strip()}\n\nSources:\n{self.source_list()}"
 
+    def saved_event(self, rid: str) -> dict:
+        """The live event once it is in the Library (the dashboard links to it)."""
+        return {"type": "research_saved", "id": rid, "title": self.title, "kind": self.kind,
+                "sources": len(self.sources)}  # fmt: skip
+
 
 class SourcePool:
     """Numbers each distinct page once, so citations stay stable across sections."""
@@ -288,13 +293,7 @@ class Researcher:
 
     # ----- model helpers (each call is reported like an agent step) -----
     async def _json(self, prompt: str, schema: dict, allow_cloud: bool, emit: Emit) -> dict:
-        res = await self.router.chat(
-            [{"role": "user", "content": prompt}],
-            profile="fast",
-            json_schema=schema,
-            temperature=0,
-            allow_cloud=allow_cloud,
-        )
+        res = await ask(self.router, prompt, schema, allow_cloud=allow_cloud)
         await self._report(res, emit)
         return res.json()
 
@@ -311,15 +310,7 @@ class Researcher:
 
     @staticmethod
     async def _report(res, emit: Emit) -> None:
-        await emit(
-            {
-                "type": "model",
-                "agent": "researcher",
-                "provider": res.provider,
-                "model": res.model,
-                "seconds": res.seconds,
-            }
-        )
+        await emit(res.event("researcher"))
 
     # ----- web helpers (blocking calls run in threads) -----
     async def _search(
@@ -389,15 +380,8 @@ class Researcher:
                 except Exception as e:
                     log_event("fetch_error", url=h.url, error=str(e)[:200])
                     page, ok = None, False
-            await emit(
-                {
-                    "type": "research",
-                    "stage": "read",
-                    "url": h.url,
-                    "title": (page.title if page else h.title)[:120],
-                    "ok": ok,
-                }
-            )
+            await emit({"type": "research", "stage": "read", "url": h.url,
+                        "title": (page.title if page else h.title)[:120], "ok": ok})  # fmt: skip
             if page and ok:
                 if h.date and not page.meta.get("date"):
                     page.meta["date"] = h.date
@@ -510,15 +494,8 @@ class Researcher:
         await emit({"type": "research", "stage": "plan", "queries": subs})
         pool, sections = SourcePool(), []
         for i, sub in enumerate(subs, 1):
-            await emit(
-                {
-                    "type": "research",
-                    "stage": "section",
-                    "index": i,
-                    "total": len(subs),
-                    "question": sub,
-                }
-            )
+            await emit({"type": "research", "stage": "section", "index": i,
+                        "total": len(subs), "question": sub})  # fmt: skip
             query = short[i - 1] if i <= len(short) else sub
             context = await self._collect(
                 sub, [query], plan.get("lang", "en"), False, self.pages_sub, pool, emit

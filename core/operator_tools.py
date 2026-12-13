@@ -17,6 +17,7 @@ from .agent import RunContext
 from .briefing import build_briefing
 from .logger import log_event
 from .operator import OrganizeError, health_text, pc_health
+from .router import ask
 from .scheduler import WEEKDAYS, ScheduleError
 from .tools import Tool, make_tool
 
@@ -90,23 +91,13 @@ def to_schedule(spec: dict) -> dict:
 async def parse_schedule(vision: Vision, request: str) -> dict:
     """{"kind", "title", "message", "schedule"} from the user's words."""
     now = datetime.now()
-    res = await vision.router.chat(
-        [
-            {
-                "role": "user",
-                "content": SCHEDULE_PROMPT.format(
-                    now=now.strftime("%Y-%m-%d %H:%M"),
-                    weekday=WEEKDAYS[now.weekday()].capitalize(),
-                    tomorrow=(now + timedelta(days=1)).strftime("%Y-%m-%d"),
-                    request=request[:1000],
-                ),
-            }
-        ],
-        profile="fast",
-        json_schema=SCHEDULE_SCHEMA,
-        temperature=0,
-        max_tokens=250,
+    prompt = SCHEDULE_PROMPT.format(
+        now=now.strftime("%Y-%m-%d %H:%M"),
+        weekday=WEEKDAYS[now.weekday()].capitalize(),
+        tomorrow=(now + timedelta(days=1)).strftime("%Y-%m-%d"),
+        request=request[:1000],
     )
+    res = await ask(vision.router, prompt, SCHEDULE_SCHEMA, max_tokens=250)
     spec = res.json()
     # "in N minutes" counts from now, AFTER the model call (it can take ~20 s)
     schedule = relative_time(request, datetime.now()) or to_schedule(spec)
