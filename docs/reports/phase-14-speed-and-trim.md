@@ -1,6 +1,6 @@
 # Phase 14 report: Speed + trim
 
-**Date:** 13 December 2026 · **Status:** built on `phase-14/speed-and-trim`, not committed yet ·
+**Date:** 13 December 2026 · **Status:** committed, not pushed or merged yet ·
 **Tests:** 293 passed (2 new) · **Lint:** clean · **Health check:** 26/26 ·
 **Eval:** 57/61 before and after (same 4 failures), 5.6 s → 3.9 s per check ·
 **Lines:** 14,512 → 14,420 Python lines in the app (−92), 4,353 → 4,344 in the dashboard
