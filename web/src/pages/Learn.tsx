@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, streamSkill, type ChatEvent, type Guide, type GuideDraft, type Skill, type Training } from "../api";
 import Steps from "../components/Steps";
 import Icon from "../components/Icon";
+import LastNight from "../components/LastNight";
 
 const STATUS: Record<Skill["status"], { label: string; cls: string }> = {
   approved: { label: "In use", cls: "st-ready" },
@@ -17,6 +18,7 @@ export default function LearnPage({ cloudReady }: { cloudReady: boolean }) {
   return (
     <div className="page wide">
       <h2>Learn</h2>
+      <LastNight />
       <div className="tabs">
         <button className={tab === "guides" ? "active" : ""} onClick={() => setTab("guides")}><Icon name="file" /> Guides</button>
         <button className={tab === "skills" ? "active" : ""} onClick={() => setTab("skills")}><Icon name="puzzle" /> Tools</button>
@@ -27,7 +29,9 @@ export default function LearnPage({ cloudReady }: { cloudReady: boolean }) {
   );
 }
 
-const SOURCE: Record<Guide["source"], string> = { builtin: "Built-in", imported: "Imported", learned: "Learned" };
+const SOURCE: Record<Guide["source"], string> = {
+  builtin: "Built-in", imported: "Imported", learned: "Learned", nightly: "Learned at night",
+};
 
 /** Phase 19: short written guides, picked in code for each task. */
 function Guides() {

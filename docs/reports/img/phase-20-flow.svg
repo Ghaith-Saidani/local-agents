@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#111827">
+  <rect width="760" height="420" rx="12" fill="#ffffff"/>
+  <text x="24" y="34" font-size="17" font-weight="600">A learning night (01:00–06:30, pauses while you use Vision)</text>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker>
+  </defs>
+  <g stroke="#d1d5db" stroke-width="1.5">
+    <rect x="24" y="60" width="200" height="110" rx="10" fill="#f9fafb"/>
+    <rect x="24" y="200" width="200" height="110" rx="10" fill="#f9fafb"/>
+    <rect x="280" y="60" width="200" height="250" rx="10" fill="#eff6ff"/>
+    <rect x="536" y="60" width="200" height="110" rx="10" fill="#ecfdf5"/>
+    <rect x="536" y="200" width="200" height="110" rx="10" fill="#fef2f2"/>
+    <rect x="24" y="340" width="712" height="60" rx="10" fill="#fffbeb"/>
+  </g>
+  <text x="40" y="86" font-weight="600">1. Mistakes in the logs</text>
+  <text x="40" y="108" fill="#4b5563">rejected edits, prompts over</text>
+  <text x="40" y="126" fill="#4b5563">4096 tokens, timeouts, web</text>
+  <text x="40" y="144" fill="#4b5563">errors, agents out of steps</text>
+  <text x="40" y="162" fill="#4b5563">(counts only, never the text)</text>
+  <text x="40" y="226" font-weight="600">2. Yardsticks, split once</text>
+  <text x="40" y="248" fill="#4b5563">eval set (61 checks) and</text>
+  <text x="40" y="266" fill="#4b5563">21 coding tasks, each cut into</text>
+  <text x="40" y="284" fill="#4b5563">a practice half (learn from)</text>
+  <text x="40" y="302" fill="#4b5563">and a check half (judge on)</text>
+  <text x="296" y="86" font-weight="600">3. The fix loop (≤ 4 tries)</text>
+  <text x="296" y="112" fill="#4b5563">kind with most room first</text>
+  <text x="296" y="136" fill="#4b5563">draft a lesson or a guide</text>
+  <text x="296" y="154" fill="#4b5563">from the practice half only</text>
+  <text x="296" y="172" fill="#4b5563">(public: a free cloud model</text>
+  <text x="296" y="190" fill="#4b5563">may write it)</text>
+  <text x="296" y="218" fill="#4b5563">use it, score the check half</text>
+  <text x="296" y="246" font-weight="600" fill="#1d4ed8">Gate, in code:</text>
+  <text x="296" y="266" fill="#1d4ed8">score up, no kind down,</text>
+  <text x="296" y="284" fill="#1d4ed8">nothing that passed fails</text>
+  <text x="552" y="86" font-weight="600" fill="#047857">Kept (at most 2)</text>
+  <text x="552" y="108" fill="#4b5563">used at once; the bar for</text>
+  <text x="552" y="126" fill="#4b5563">the next fix goes up;</text>
+  <text x="552" y="144" fill="#4b5563">Undo in the morning</text>
+  <text x="552" y="226" font-weight="600" fill="#b91c1c">Dropped</text>
+  <text x="552" y="248" fill="#4b5563">taken out at once; named</text>
+  <text x="552" y="266" fill="#4b5563">in the next draft ("these</text>
+  <text x="552" y="284" fill="#4b5563">did not help")</text>
+  <text x="40" y="366" font-weight="600">4. Also:</text>
+  <text x="104" y="366" fill="#4b5563">a log mistake that needs code → one Coder task on its own branch (merge is yours);</text>
+  <text x="104" y="386" fill="#4b5563">a new kind of mistake → an approval card for a new check. Morning: card, briefing section, one push.</text>
+  <g stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M224 115 H276"/>
+    <path d="M224 255 H276"/>
+    <path d="M480 150 H532"/>
+    <path d="M480 255 H532"/>
+  </g>
+</svg>

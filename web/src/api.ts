@@ -308,13 +308,59 @@ export interface Guide {
   use_for: string;
   for: string;
   body: string;
-  source: "builtin" | "imported" | "learned";
+  source: "builtin" | "imported" | "learned" | "nightly";
   words: string[];
   enabled: boolean;
   status: "pending" | "approved" | "rejected";
   origin: string;
   created_at: string;
   chars: number;
+}
+
+/** Phase 20: learning nights (core/nightly.py). */
+export interface NightScore {
+  score: number;
+  total?: number;
+  by_kind: Record<string, number>;
+}
+
+export interface NightFix {
+  id: string;
+  kind: string;
+  target: "lesson" | "guide" | "code";
+  text: string;
+  status: "kept" | "dropped" | "failed" | "undone" | "coder";
+  before: Partial<NightScore>;
+  after: Partial<NightScore>;
+  reason: string;
+  created_at: string;
+}
+
+export interface NightCard {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  status: "done" | "stopped" | "failed" | "running";
+  reason: string;
+  steps: string[];
+  mistakes: Record<string, number>;
+  eval: { before: NightScore; after: NightScore } | null;
+  practice: { all: NightScore | null; before: NightScore; after: NightScore } | null;
+  fixes: NightFix[];
+  tried: number;
+  kept: number;
+  dropped: number;
+  code_task: { kind: string; status: string; id: string } | null;
+  proposed: { kind: string; count: number } | null;
+}
+
+export interface Nightly {
+  last: NightCard | null;
+  trend: { date: string; score: number; by_kind: Record<string, number> }[];
+  chart: string;
+  checks: { kind: string; status: string; count: number }[];
+  in_use: NightFix[];
+  running: boolean;
 }
 
 export interface GuideDraft {
@@ -557,6 +603,9 @@ export const api = {
     req<{ result: unknown }>("POST", `/api/skills/${name}/run`, { args }),
   deleteSkill: (name: string) => req("DELETE", `/api/skills/${name}`),
   guides: () => req<{ guides: Guide[]; kinds: Record<string, string> }>("GET", "/api/guides"),
+  nightly: () => req<Nightly>("GET", "/api/nightly"),
+  runNight: () => req("POST", "/api/nightly/run"),
+  undoNightFix: (id: string) => req<NightFix>("POST", `/api/nightly/fixes/${id}/undo`),
   importGuide: (body: { text?: string; url?: string; confirmed?: boolean }) =>
     req<{ download?: string; max_kb?: number; draft?: GuideDraft }>("POST", "/api/guides/import", body),
   saveGuide: (draft: Omit<GuideDraft, "original_chars">) => req<Guide>("POST", "/api/guides", draft),

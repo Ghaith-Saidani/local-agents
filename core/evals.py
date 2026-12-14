@@ -139,8 +139,17 @@ def _prompts():
     return persona, route_template(), ROUTE_SCHEMA
 
 
+def item_key(kind: str, item) -> str:
+    """A check's stable name: its kind and its message (Phase 20 splits the set by it)."""
+    text = item if isinstance(item, str) else item[0]
+    return f"{kind}:{text}"
+
+
 class Evaluator:
-    def __init__(self, tools: list[dict], client=None):
+    """`notes(text)`: the memory block Vision would add to a message (the lessons, Phase 20);
+    without it the checks run with no memories, as before."""
+
+    def __init__(self, tools: list[dict], client=None, notes=None):
         import ollama
 
         cfg = load_config()
@@ -152,6 +161,7 @@ class Evaluator:
         self.keep_alive = cfg["ollama"].get("keep_alive")
         self.tools = tools
         self.index = None  # the Coder's file index, made on the first code check
+        self.notes = notes
         self.persona, self.route_prompt, self.route_schema = _prompts()
 
     def _chat(self, model: str, messages: list, **kw) -> tuple[dict, float]:
@@ -164,7 +174,8 @@ class Evaluator:
     def _brain(self, model: str, text: str) -> tuple[str, list[str], float]:
         from .orchestrator import run_notes
 
-        messages = [{"role": "system", "content": self.persona}, run_notes("", text),
+        notes = self.notes(text) if self.notes else ""
+        messages = [{"role": "system", "content": self.persona}, run_notes(notes, text),
                     {"role": "user", "content": text}]  # fmt: skip
         msg, sec = self._chat(model, messages, tools=self.tools)
         calls = [c.function.name for c in (msg.tool_calls or [])]
@@ -252,18 +263,28 @@ class Evaluator:
         return {"input": text, "expected": expected, "got": got, "ok": got == expected,
                 "answer": answer[:300], "seconds": sec}  # fmt: skip
 
-    def run(self, model: str, on_item=None, kinds: tuple[str, ...] = KINDS) -> dict:
+    def run(
+        self, model: str, on_item=None, kinds: tuple[str, ...] = KINDS, keep=None, before=None
+    ) -> dict:
+        """`keep(key)`: run only the checks it accepts (Phase 20: one half of the set);
+        `before()`: called before each check (a learning night waits there while you use
+        Vision)."""
         cases = json.loads(EVAL_SET.read_text(encoding="utf-8"))
         results = {}
         for kind in kinds:
             results[kind] = []
             for item in cases[kind]:
+                key = item_key(kind, item)
+                if keep and not keep(key):
+                    continue
+                if before:
+                    before()
                 try:
                     r = self.check(model, kind, item)
                 except Exception as e:  # a crash counts as a failure, the run goes on
                     r = {"input": str(item), "expected": "", "got": repr(e), "ok": False,
                          "seconds": 0.0}  # fmt: skip
-                r["seconds"] = round(r["seconds"], 1)
+                r["seconds"], r["key"] = round(r["seconds"], 1), key
                 results[kind].append(r)
                 if on_item:
                     on_item(kind, r)
@@ -276,7 +297,7 @@ class Evaluator:
             "total": total,
             "by_kind": summary,
             "of_kind": {k: len(v) for k, v in results.items()},
-            "avg_seconds": round(sum(secs) / len(secs), 1),
+            "avg_seconds": round(sum(secs) / len(secs), 1) if secs else 0.0,
             "results": results,
         }
 

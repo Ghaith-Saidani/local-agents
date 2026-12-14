@@ -11,6 +11,8 @@ python vision.py voice                      talk to Vision from the terminal (ho
 python vision.py say "text"                 hear a voice (test the speakers)
 python vision.py briefing                   build today's briefing now
 python vision.py recap [--eval]             build the weekly recap now (--eval: run the eval first)
+python vision.py night [--hours 3]          run a learning night now (Phase 20)
+python vision.py night --try eval:tool "a lesson"    put one given fix through the gate
 python vision.py schedule "every day at 18:00 remind me to ..."   add a scheduled task
 python vision.py jobs                       list scheduled tasks (unschedule <id> to delete)
 python vision.py pc                         PC health
@@ -166,6 +168,19 @@ def _operator(vision, args) -> None:
         item = vision.library.get(rid)
         print(f"\n# {item['title']}\n\n{item['answer']}\n\n(saved to library: {rid})")
         print(f"Push: {data['push']}")
+    elif args.cmd == "night":
+        from datetime import datetime, timedelta
+
+        from core.nightly import briefing_section, run_night, try_text
+
+        if args.try_kind:
+            c = asyncio.run(try_text(vision, args.try_kind, args.text or ""))
+            for f in c["fixes"]:
+                print(f"{f['status']}: {f['reason']}")
+        else:
+            until = datetime.now() + timedelta(hours=args.hours)
+            asyncio.run(run_night(vision, until))
+            print(briefing_section(vision.nights) or "No night recorded.")
     elif args.cmd == "schedule":
         try:
             spec = asyncio.run(parse_schedule(vision, args.request))
@@ -288,6 +303,7 @@ def _voice(args) -> None:
 OPERATOR_COMMANDS = (
     "briefing",
     "recap",
+    "night",
     "schedule",
     "jobs",
     "unschedule",
@@ -491,6 +507,10 @@ def main() -> None:
     sub.add_parser("briefing", help="build today's briefing now")
     rc = sub.add_parser("recap", help="build the weekly recap now (Library page + push)")
     rc.add_argument("--eval", action="store_true", help="run the eval set first (minutes)")
+    nt = sub.add_parser("night", help="run a learning night now (Phase 20)")
+    nt.add_argument("--hours", type=float, default=3, help="stop after this long")
+    nt.add_argument("--try", dest="try_kind", help="eval:<kind> or practice:<kind>")
+    nt.add_argument("text", nargs="?", help="the lesson or guide text to try")
     sc = sub.add_parser("schedule", help="add a scheduled task from your own words")
     sc.add_argument("request")
     sub.add_parser("jobs", help="list scheduled tasks")

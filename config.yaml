@@ -305,3 +305,13 @@ guides:                          # Phase 19: written guides (core/guides.py, ski
   per_task: 2                    # at most this many guides in one prompt...
   max_chars: 900                 # ...and this many characters (the local model has 4096 tokens)
   learn_from_tasks: true         # after a hard task that passed, propose a guide (approval card)
+
+nightly:                         # Phase 20: learning nights (core/nightly.py)
+  enabled: true
+  start: "01:00"                 # the night's window; it pauses while you use Vision or the GPU
+  end: "06:30"                   # is busy, and stops at the end
+  max_tries: 4                   # fixes tried a night...
+  max_keep: 2                    # ...and at most this many kept
+  min_gain: 1.0                  # the check half must go up by this much (checks, or practice points)
+  code_fixes: true               # a log mistake that needs code becomes one Coder task (its branch waits for you)
+  code_fix_min: 5                # ...when seen at least this often
