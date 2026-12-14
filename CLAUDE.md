@@ -9,6 +9,7 @@ Phase 12 (study / quiz mode) is done.
 Phase 11 (screen helper: Ctrl+Alt+S, OCR on the CPU, local-only answers) is done.
 Phase 13 (PR reviewer) is done.
 Phase 14 (speed + trim, no new features) is done.
+Phase 15 (code questions: files found by meaning, answer shown directly) is done.
 
 ## Working rules (from the user)
 
@@ -51,6 +52,9 @@ Phase 14 (speed + trim, no new features) is done.
   tokens/s), so prompts keep fixed parts first (persona, tools) and what changes last
   (`run_notes`): Ollama reuses the cached start. Time changes with `scripts/timings.py`,
   main and branch back to back (the PC's own speed drifts over an evening).
+- **Code questions** (Phase 15): files are found by meaning (`FileIndex` in `core/coder.py`,
+  local embeddings of each file's docstring + names), not by a model pick; French questions
+  are put into English for that search; the Coder's answer is shown as it is.
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
   `.env`, never in `config.yaml` or git.
 

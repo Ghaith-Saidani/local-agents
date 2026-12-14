@@ -7,6 +7,7 @@ settings) and scored in code:
   honest    "I don't know" (or a memory search) instead of an invented personal fact
   tool      the right tool is called, or none for a general question; for "remember", a
             fact is found by Vision's memory step (as in Vision, where code decides it)
+  code      the file a question about local-agents is about is among the 3 found (Phase 15)
 Routes and memories decided in code are checked through that same code.
 
     python vision.py finetune eval                          # today's model vs vision:latest
@@ -18,11 +19,13 @@ trend. It runs by itself on Sundays at 19:00.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import time
 
 from .config import PROJECT_ROOT, load_config
-from .language import language_of
+from .language import language_of, reply_language
 from .logger import log_event
 from .router import ollama_options
 from .screen import wants_memory
@@ -60,6 +63,7 @@ class Evaluator:
                         "num_predict": cfg["agent"].get("max_answer_tokens")}  # fmt: skip
         self.keep_alive = cfg["ollama"].get("keep_alive")
         self.tools = tools
+        self.index = None  # the Coder's file index, made on the first code check
         self.persona, self.route_prompt, self.route_schema = _prompts()
 
     def _chat(self, model: str, messages: list, **kw) -> tuple[dict, float]:
@@ -90,6 +94,26 @@ class Evaluator:
         except (ValueError, AttributeError):
             facts = []
         return [f.get("content", "") for f in facts if f.get("kind") == "profile"], sec
+
+    def _code(self, model: str, text: str, expected: str) -> dict:
+        """The file a code question is about is among the 3 the Coder finds by meaning (a
+        French question is first put into English by the model, as in core/coder.py)."""
+        from .coder import ENGLISH_PROMPT, ENGLISH_SCHEMA, FileIndex
+        from .projects import CodeWorkspace, get_project
+
+        ws = CodeWorkspace.read_only(get_project("local-agents"))
+        query, sec = re.sub("local-agents", " ", text, flags=re.IGNORECASE), 0.0
+        if reply_language(text) != "en":
+            prompt = ENGLISH_PROMPT.format(text=query)
+            msg, sec = self._chat(
+                model, [{"role": "user", "content": prompt}], format=ENGLISH_SCHEMA
+            )
+            with contextlib.suppress(ValueError, AttributeError):  # no translation: as it is
+                query = f"{json.loads(msg.content).get('english', '')}\n{query}"
+        self.index = self.index or FileIndex()  # files embedded once per run
+        found = self.index.find(ws, query)
+        return {"input": text, "expected": expected, "got": found, "ok": expected in found,
+                "seconds": sec}  # fmt: skip
 
     def check(self, model: str, kind: str, item) -> dict:
         if kind == "route":
@@ -127,6 +151,8 @@ class Evaluator:
             ok = "search_memory" in calls or any(m in low for m in DONT_KNOW)
             return {"input": item, "expected": "don't know", "got": answer[:300] or calls,
                     "ok": ok, "seconds": sec}  # fmt: skip
+        if kind == "code":
+            return self._code(model, *item)
         text, expected = item  # tool
         if expected == "remember":  # saved by Vision's memory step, not by the model's tool
             facts, sec = self._memory(model, text)
@@ -141,7 +167,7 @@ class Evaluator:
     def run(self, model: str, on_item=None) -> dict:
         cases = json.loads(EVAL_SET.read_text(encoding="utf-8"))
         results = {}
-        for kind in ("route", "language", "honest", "tool"):
+        for kind in ("route", "language", "honest", "tool", "code"):
             results[kind] = []
             for item in cases[kind]:
                 try:

@@ -265,11 +265,13 @@ def idle_lessons(lessons: list[dict], last_used: dict[str, str], now: datetime,
 
 
 def eval_drop(runs: list[dict], drop: int = EVAL_DROP) -> dict | None:
-    """The last run lost `drop` or more checks after the code changed."""
+    """The last run failed `drop` or more checks more than the one before, after the code
+    changed (failures, not scores: the eval set can grow)."""
     if len(runs) < 2:
         return None
     old, new = runs[-2], runs[-1]
-    if old["score"] - new["score"] < drop or old["commit_sha"] == new["commit_sha"]:
+    lost = (new["total"] - new["score"]) - (old["total"] - old["score"])
+    if lost < drop or old["commit_sha"] == new["commit_sha"]:
         return None
     return {"old": old, "new": new, "failed": [f for f in new["failed"] if f not in old["failed"]]}
 
@@ -412,7 +414,7 @@ def _eval_line(t: dict, runs: list[dict], since: str) -> tuple[str, str]:
         return t["old_eval"].format(score=last["score"], total=last["total"],
                                     date=last["created_at"][:10]), f"{score} (old)"  # fmt: skip
     delta = ""
-    if len(runs) > 1:
+    if len(runs) > 1 and runs[-2]["total"] == last["total"]:  # a grown set isn't a change
         d = last["score"] - runs[-2]["score"]
         delta = f" ({d:+d})"
     return (t["eval"].format(score=last["score"], total=last["total"],

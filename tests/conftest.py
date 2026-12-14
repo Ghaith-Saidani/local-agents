@@ -25,6 +25,13 @@ def fake_embed(texts):
     return out
 
 
+@pytest.fixture(autouse=True)
+def offline_embeddings(monkeypatch):
+    """Tests never reach Ollama: anything embedding by default (the Coder's file index)
+    gets the bag-of-words vectors above."""
+    monkeypatch.setattr("core.memory._ollama_embedder", lambda: fake_embed)
+
+
 @pytest.fixture
 def store(tmp_path):
     s = MemoryStore(base_dir=tmp_path, embed_fn=fake_embed, dedupe_distance=0.05)

@@ -120,6 +120,7 @@ coder:
   max_attempts: 3                # edit -> test rounds before giving up
   context_chars: 5000            # code shown to the model per round (small = fast on this GPU:
                                  # 7000 chars took ~60 s per edit)
+  question_chars: 3500           # code shown for a question (only the files it is about)
   sandbox:
     base_image: python:3.12-slim
     memory: 2g

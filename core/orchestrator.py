@@ -419,7 +419,11 @@ class Vision:
 
         async def code_question(question: str, ctx: RunContext, project: str = "") -> str:
             """Answer a question about the code of one of the user's projects (read-only)."""
-            return await coder.ask(question, project or None, ctx.emit, ctx.allow_cloud)
+            answer = await coder.ask(question, project or None, ctx.emit, ctx.allow_cloud)
+            # shown as it is (Phase 15): the brain rewriting it took 10-20 s more and sometimes
+            # went looking for the file again
+            ctx.flags["final_answer"] = answer
+            return answer
 
         def push_code(task_id: str = "") -> str:
             """Push a finished coding task's branch to GitHub (default: the latest finished
@@ -697,6 +701,7 @@ class Vision:
                 tools=[t.schema() for t in brain.tools.values()],
                 max_tokens=1,
             )
+            await asyncio.to_thread(self.coder.warm_up)  # the file index of each project
         except Exception as e:  # only a head start: the message itself still works
             log_event("warm_up_error", error=repr(e))
 
@@ -784,7 +789,7 @@ class Vision:
             messages += routed or await self._route(
                 user_text, history, ctx, screen["text"] if screen else ""
             )
-            answer = await brain.run(messages, ctx)
+            answer = ctx.flags.get("final_answer") or await brain.run(messages, ctx)
         except NoModelAvailable as e:
             answer = f"No model is available right now ({e}). Is Ollama running?"
         if not answer:

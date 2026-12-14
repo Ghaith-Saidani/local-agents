@@ -7,9 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import FakeRouter, say
+from conftest import FakeRouter, fake_embed, say
 
-from core.coder import Coder, CodeTasks, select_context
+from core.coder import Coder, CodeTasks, FileIndex, select_context
 from core.config import load_config
 from core.projects import CodeWorkspace, Project, replace_once
 from core.safety import SafetyError
@@ -76,10 +76,6 @@ GOOD = edit(
     "return sum(values) / len(values)",
     "if not values:\n    return 0\nreturn sum(values) / len(values)",
 )
-
-
-# the model's pick from the project map (first model call of every task)
-PICK = say(json.dumps({"names": ["app/stats.py: average"]}))
 
 
 # ---------- editing ----------
@@ -171,11 +167,27 @@ def test_context_includes_the_code_a_failing_test_imports(repo):
     assert [s.path for s in picked] == ["app/stats.py", "tests/test_stats.py"]
 
 
+def test_file_index_finds_files_by_meaning_and_embeds_each_once(repo):
+    calls = []
+
+    def embed(texts):
+        calls.append(len(texts))
+        return fake_embed(texts)
+
+    index = FileIndex(embed)
+    ws = CodeWorkspace.read_only(repo)
+    assert index.find(ws, "average of the values", k=1) == ["app/stats.py"]
+    assert index.find(ws, "load the items", k=1) == ["app/other.py"]
+    assert calls == [2, 1, 1]  # the two files once, then only each question
+    picked = select_context(ws, "how is it computed?", 60, found=["app/stats.py"])
+    assert [s.path for s in picked] == ["app/stats.py"]  # the file found by meaning comes first
+
+
 # ---------- the fix loop ----------
 
 
 def test_fix_retries_until_tests_pass_and_commits_on_its_own_branch(repo, tmp_path):
-    router = FakeRouter([PICK, edit("not in the file", "x"), GOOD])
+    router = FakeRouter([edit("not in the file", "x"), GOOD])
     sandbox = FakeSandbox()
     tasks = CodeTasks(tmp_path)
     coder = Coder(router, tasks, sandbox)
@@ -188,7 +200,7 @@ def test_fix_retries_until_tests_pass_and_commits_on_its_own_branch(repo, tmp_pa
     assert t["status"] == "ready" and t["attempts"] == 2
     assert len(sandbox.runs) == 2  # baseline + after the good edit
     # the rejected attempt was explained to the model on the next round
-    assert "could not be applied" in router.calls[2]["messages"][0]["content"]
+    assert "could not be applied" in router.calls[1]["messages"][0]["content"]
     # the user's checkout is untouched; the change lives on the task branch
     assert "/ len(values)" in (repo.path / "app" / "stats.py").read_text()
     assert git(repo.path, "status", "--porcelain") == ""
@@ -201,11 +213,11 @@ def test_fix_retries_until_tests_pass_and_commits_on_its_own_branch(repo, tmp_pa
 
 def test_failed_attempt_is_undone_before_the_next_one(repo, tmp_path):
     wrong = edit("return sum(values) / len(values)", "return sum(values) / (len(values) or 1) + 1")
-    router = FakeRouter([PICK, wrong, GOOD])  # GOOD edits the ORIGINAL line
+    router = FakeRouter([wrong, GOOD])  # GOOD edits the ORIGINAL line
     coder = Coder(router, CodeTasks(tmp_path), FakeSandbox())
     t = asyncio.run(coder.fix("average([]) crashes", "proj"))
     assert t["status"] == "ready" and t["attempts"] == 2
-    retry_prompt = router.calls[2]["messages"][0]["content"]
+    retry_prompt = router.calls[1]["messages"][0]["content"]
     assert "was undone" in retry_prompt and "(len(values) or 1) + 1" in retry_prompt
     assert "+ 1" not in coder.diff(t["id"])
 
@@ -214,7 +226,7 @@ def test_fix_gives_up_after_max_attempts(repo, tmp_path):
     bad = edit("return sum(values) / len(values)", "return sum(values) / max(len(values), 1) + 1")
     still_bad = edit("return sum(values) / max(len(values), 1) + 1", "return -1")
     third = edit("return -1", "return -2")
-    coder = Coder(FakeRouter([PICK, bad, still_bad, third]), CodeTasks(tmp_path), FakeSandbox())
+    coder = Coder(FakeRouter([bad, still_bad, third]), CodeTasks(tmp_path), FakeSandbox())
     t = asyncio.run(coder.fix("average([]) crashes", "proj"))
     assert t["status"] == "failed" and t["commit_sha"] is None and t["attempts"] == 3
 
@@ -226,14 +238,14 @@ def test_docker_off_asks_before_running_on_the_pc(repo, tmp_path):
         asked.append((action, details))
         return False
 
-    coder = Coder(FakeRouter([PICK, GOOD]), CodeTasks(tmp_path), FakeSandbox(docker=False))
+    coder = Coder(FakeRouter([GOOD]), CodeTasks(tmp_path), FakeSandbox(docker=False))
     t = asyncio.run(coder.fix("average([]) crashes", "proj", approve=deny))
     assert asked and asked[0][0] == "run_on_this_pc"
     assert t["status"] == "untested" and t["commit_sha"] is None  # nothing committed untested
 
 
 def test_discard_removes_worktree_and_branch(repo, tmp_path):
-    coder = Coder(FakeRouter([PICK, GOOD]), CodeTasks(tmp_path), FakeSandbox())
+    coder = Coder(FakeRouter([GOOD]), CodeTasks(tmp_path), FakeSandbox())
     t = asyncio.run(coder.fix("average([]) crashes", "proj"))
     coder.discard(t["id"])
     assert not Path(t["path"]).exists()
@@ -264,8 +276,7 @@ def test_chat_routes_code_questions_and_changes_to_the_coder(store, repo):
     router = FakeRouter(
         [
             say('{"route": "code_question", "query": "Where is average defined?"}'),
-            say("It's in app/stats.py."),
-            say('{"facts": []}'),
+            say('{"facts": []}'),  # the Coder's answer is shown as it is: no rewrite
             say('{"route": "code_change", "query": "Make average([]) return 0"}'),
             say("Done: tests pass on branch vision/x."),
             say('{"facts": []}'),
@@ -273,13 +284,14 @@ def test_chat_routes_code_questions_and_changes_to_the_coder(store, repo):
     )
     vision = Vision(store, router=router, coder=coder)
     cid = store.create_conversation("q")["id"]
-    asyncio.run(vision.handle(cid, "where is average?"))
+    first = asyncio.run(vision.handle(cid, "where is average?"))
+    assert first["answer"] == "average() is in app/stats.py:1"
     out = asyncio.run(vision.handle(cid, "fix average for empty lists"))
     assert coder.calls == [
         ("ask", "Where is average defined?"),
         ("fix", "Make average([]) return 0"),
     ]
-    assert router.calls[4]["messages"][-1]["name"] == "code_change"
+    assert router.calls[3]["messages"][-1]["name"] == "code_change"
     assert "vision/x" in out["answer"]
     vision.library.close()
 
@@ -306,7 +318,7 @@ def test_a_task_can_start_from_a_github_branch_and_its_pr_goes_there(repo, tmp_p
     git(other, "-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "-m", "feature")
     git(other, "push", "-q", "origin", "my-feature")
 
-    coder = Coder(FakeRouter([PICK, GOOD]), CodeTasks(tmp_path), FakeSandbox())
+    coder = Coder(FakeRouter([GOOD]), CodeTasks(tmp_path), FakeSandbox())
     t = asyncio.run(coder.fix("CI failed", "proj", name="fix-ci-7", base="my-feature"))
     assert t["branch"] == f"vision/fix-ci-7-{t['id'][:6]}" and t["base"] == "my-feature"
     assert (Path(t["path"]) / "app" / "new.py").exists()  # the feature branch's code
