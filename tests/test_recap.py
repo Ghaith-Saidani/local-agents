@@ -337,3 +337,13 @@ def test_recap_counts_study_reviews(vision):
         vision.study.grade(c["id"], grade)
     result, _data = asyncio.run(recap.build_recap(vision, intro=False))
     assert "Study: 3 cards reviewed (1 right, 1 almost, 1 missed)" in result.answer
+
+
+def test_a_grown_eval_set_is_neither_a_drop_nor_a_gain():
+    from core.recap import eval_drop
+
+    old = {"score": 61, "total": 61, "commit_sha": "a", "failed": []}
+    grown = {"score": 70, "total": 71, "commit_sha": "b", "failed": ["code: x"]}
+    assert eval_drop([old, grown]) is None  # 1 new failure, below the alert threshold
+    worse = {"score": 64, "total": 71, "commit_sha": "b", "failed": ["code: x"] * 7}
+    assert eval_drop([old, worse])["new"] is worse

@@ -16,15 +16,18 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
 
 from .agent import Approve, Emit, _no_emit
 from .config import load_config
 from .db import SQLiteStore, new_id, now_str
 from .language import NAMES, reply_language
 from .logger import log_event
-from .projects import CodeWorkspace, GitError, Project, get_project
+from .projects import CodeWorkspace, GitError, Project, get_project, load_projects
 from .research import bm25_rank
 from .router import Router, ask
 from .sandbox import RunResult, Sandbox, tail
@@ -41,7 +44,7 @@ WINDOW, STEP = 40, 30  # lines per code snippet, and how far the next one starts
 IMPORT = re.compile(r"^\s*(?:from|import)\s+([\w.]+)", re.MULTILINE)  # Python imports
 IDENTIFIER = re.compile(r"\b(?:[a-z]+_\w+|[a-z]+[A-Z]\w*|[A-Z][a-z]+[A-Z]\w*)\b")
 FILE_REF = re.compile(r"([\w./\\-]+\.[a-zA-Z]{1,5})(?:[:\"', line]+(\d+))?")
-# names a file defines (Python, JS/TS, Java/C#-style classes), for the project map
+# names a file defines (Python, JS/TS, Java/C#-style classes), to describe a file
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".java", ".kt", ".cs", ".go"}
 DEFINITION = re.compile(
     r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?"
@@ -49,20 +52,17 @@ DEFINITION = re.compile(
     r"|^([A-Z][A-Z0-9_]{2,})\s*[:=]",  # module constants like ROUTE_PROMPT
     re.MULTILINE,
 )
+DOCSTRING = re.compile(r'^(?:\s*#[^\n]*\n)*\s*("""|\'\'\')(.*?)\1', re.DOTALL)
 
-PICK_SCHEMA = {
+ENGLISH_SCHEMA = {
     "type": "object",
-    "properties": {"names": {"type": "array", "items": {"type": "string"}}},
-    "required": ["names"],
+    "properties": {"english": {"type": "string"}},
+    "required": ["english"],
 }
+ENGLISH_PROMPT = """Translate this question about a software project into English.
+Return JSON {{"english": "the translation"}}
 
-PICK_PROMPT = """Project map of "{project}" (each line: file: names it defines):
-{map}
-
-Task or question: {query}
-
-Which functions, classes or components are most relevant? Return JSON
-{{"names": ["file:name", ...]}} with at most 5 entries, copied from the map."""
+{text}"""
 
 EDIT_SCHEMA = {
     "type": "object",
@@ -172,29 +172,65 @@ def mentioned(text: str, files: list[str]) -> dict[str, set[int]]:
     return out
 
 
-def project_map(ws: CodeWorkspace, limit: int = 4500) -> str:
-    """One line per source file listing what it defines: a cheap overview of the project
-    the model can pick from, even when the task uses none of the code's own words."""
-    lines = []
-    for f in code_files(ws):
-        name = Path(f).name
-        # tests are left out: failing ones are found from the test output instead
-        if Path(f).suffix.lower() not in SOURCE_SUFFIXES or name.startswith("test"):
-            continue
-        found = [a or b for a, b in DEFINITION.findall(ws.read(f))]
-        names = list(dict.fromkeys(n for n in found if not n.startswith("__")))
-        if names:
-            lines.append(f"{f}: {', '.join(names[:25])}")
-    text = "\n".join(lines)
-    return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0]
+def describe(ws: CodeWorkspace, path: str) -> str:
+    """What a file is about, for finding it by meaning: its path, the start of its module
+    docstring and the names it defines."""
+    text = ws.read(path) or ""
+    doc = DOCSTRING.match(text)
+    names = [a or b for a, b in DEFINITION.findall(text)]
+    names = list(dict.fromkeys(n for n in names if not n.startswith("__")))[:30]
+    return f"{path}\n{doc.group(2)[:600] if doc else ''}\nDefines: {', '.join(names)}"
+
+
+class FileIndex:
+    """Finds the files a question is about, by meaning, with the local embedding model and
+    no chat model call (Phase 15: the model's pick from a list of every function took ~5 s
+    and found the right file 3 times in 10). Only source files of the projects in
+    config.yaml; a file is embedded again only when its description changes."""
+
+    def __init__(self, embed: Callable[[list[str]], list[list[float]]] | None = None):
+        self._embed = embed
+        self._vectors: dict[str, np.ndarray] = {}  # description -> normalized vector
+
+    def _vecs(self, texts: list[str]) -> np.ndarray:
+        if self._embed is None:
+            from .memory import _ollama_embedder
+
+            self._embed = _ollama_embedder()
+        v = np.asarray(self._embed(texts), dtype=np.float32)
+        return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+
+    def find(self, ws: CodeWorkspace, query: str, k: int = 3) -> list[str]:
+        files = [
+            f
+            for f in code_files(ws)
+            if Path(f).suffix.lower() in SOURCE_SUFFIXES and not Path(f).name.startswith("test")
+        ]
+        descs = [describe(ws, f) for f in files]
+        new = [d for d in dict.fromkeys(descs) if d not in self._vectors]
+        if not files:
+            return []
+        if new:
+            vecs = self._vecs([f"search_document: {d}" for d in new])
+            self._vectors.update(zip(new, vecs, strict=True))
+        scores = (
+            np.stack([self._vectors[d] for d in descs])
+            @ self._vecs([f"search_query: {query[:1500]}"])[0]
+        )
+        return [files[i] for i in np.argsort(-scores)[:k]]
 
 
 def select_context(
-    ws: CodeWorkspace, query: str, budget: int, picks: list[str] | None = None
+    ws: CodeWorkspace,
+    query: str,
+    budget: int,
+    found: list[str] | None = None,
+    only_found: bool = False,
 ) -> list[Snippet]:
     """The most relevant code within a character budget: first the lines named in the task
-    or test output, then definitions of names in the task (or picked from the project map),
-    then the best keyword (BM25) matches."""
+    or test output, then definitions of names in the task, then the files found by meaning
+    (`found`, best first: the start of the first one, then each one's best keyword match),
+    then the best keyword (BM25) matches anywhere, or only in those files (`only_found`)."""
     files = code_files(ws)
     refs = mentioned(query, files)
     snippets: list[Snippet] = []
@@ -210,24 +246,24 @@ def select_context(
     # bug is usually in the code it tests (seen live with Fix it, Phase 10)
     modules = {m.replace(".", "/") + ".py" for f in refs for m in IMPORT.findall(ws.read(f) or "")}
     imported = [i for i, s in enumerate(snippets) if s.path in modules and s.path not in refs]
-    # (file or None, name): names written in the task, then the model's picks from the map
-    wanted = [(None, n) for n in dict.fromkeys(IDENTIFIER.findall(query))]
-    for p in picks or []:  # "file:name", or a whole map line "file: a, b, c"
-        file, _, names = str(p).rpartition(":")
-        wanted += [(file.strip() or None, n) for n in re.findall(r"\w+", names)[:4]]
     defined = []
-    for f, name in wanted:
+    for name in dict.fromkeys(IDENTIFIER.findall(query)):  # names written in the task
         definition = re.compile(
             rf"\b(?:def|class|function|interface|const|func)\s+{name}\b|^{name}\s*[:=]",
             re.MULTILINE,
         )
-        defined += [
-            i
-            for i, s in enumerate(snippets)
-            if (f is None or s.path == f) and definition.search(s.text)
-        ]
+        defined += [i for i, s in enumerate(snippets) if definition.search(s.text)]
+    found = found or []
+    # the start of the best file (its docstring says what it is for), then one match per file
+    by_meaning = [
+        i for i, s in enumerate(snippets) if found and s.path == found[0] and s.start == 1
+    ]
+    for f in found:  # each file's best keyword match
+        by_meaning += [i for i in order if snippets[i].path == f][:1]
+    if only_found:
+        order = [i for i in order if snippets[i].path in found or snippets[i].path in refs]
     picked, used = [], 0
-    for i in dict.fromkeys(named + imported + defined + order):
+    for i in dict.fromkeys(named + imported + defined + by_meaning + order):
         s = snippets[i]
         if used + len(s.text) > budget:
             continue
@@ -306,13 +342,21 @@ class CodeTasks(SQLiteStore):
 
 
 class Coder:
-    def __init__(self, router: Router, tasks: CodeTasks, sandbox: Sandbox | None = None):
+    def __init__(
+        self,
+        router: Router,
+        tasks: CodeTasks,
+        sandbox: Sandbox | None = None,
+        index: FileIndex | None = None,
+    ):
         cfg = load_config()["coder"]
         self.router = router
+        self.index = index or FileIndex()
         self.tasks = tasks
         self.sandbox = sandbox or Sandbox()
         self.max_attempts = cfg.get("max_attempts", 3)
         self.budget = cfg.get("context_chars", 7000)
+        self.question_budget = cfg.get("question_chars", 3500)
         self.host_fallback = cfg["sandbox"].get("allow_host_fallback", True)
 
     async def _model(self, prompt: str, emit: Emit, allow_cloud: bool, schema=None) -> dict | str:
@@ -327,26 +371,37 @@ class Coder:
         """Show which model answered and how long it took (dashboard steps)."""
         await emit(res.event("coder"))
 
-    async def _pick(self, ws: CodeWorkspace, query: str, emit: Emit) -> list[str]:
-        """Let the model choose the relevant functions from the project map (fast, local)."""
-        overview = await asyncio.to_thread(project_map, ws)
-        if not overview:
-            return []
-        prompt = PICK_PROMPT.format(project=ws.project.name, map=overview, query=query[:1500])
+    def warm_up(self) -> None:
+        """Describe and embed every project's files now, not on the first question."""
+        for project in load_projects().values():
+            self.index.find(CodeWorkspace.read_only(project), project.name)
+
+    async def _english(self, text: str, emit: Emit) -> str:
+        """The question in English, to search English code ("sauvegarde de nuit" found
+        nothing; "révision" matched the PR *review* code). Short and local."""
         try:
-            res = await ask(self.router, prompt, PICK_SCHEMA, max_tokens=300)  # 150 cut JSON
+            res = await ask(self.router, ENGLISH_PROMPT.format(text=text[:500]), ENGLISH_SCHEMA,
+                            max_tokens=80)  # fmt: skip
             await self._report(res, emit)
-            picks = [str(n) for n in res.json().get("names", [])][:5]
-        except Exception as e:  # the map is a hint: keyword search still works without it
-            log_event("code_pick_error", error=str(e))
+            return str(res.json().get("english", ""))
+        except Exception as e:
+            log_event("code_translate_error", error=repr(e))
+            return ""
+
+    async def _find(self, ws: CodeWorkspace, query: str, emit: Emit) -> list[str]:
+        """The files the task is about, found by meaning (no chat model call)."""
+        try:
+            found = await asyncio.to_thread(self.index.find, ws, query)
+        except Exception as e:  # a hint only: keyword search still works without it
+            log_event("code_find_error", error=repr(e))
             return []
-        await emit({"type": "code_step", "step": "map", "detail": ", ".join(picks) or "none"})
-        return picks
+        await emit({"type": "code_step", "step": "map", "detail": ", ".join(found) or "none"})
+        return found
 
     async def _context(
-        self, ws: CodeWorkspace, query: str, picks: list[str], emit: Emit
+        self, ws: CodeWorkspace, query: str, found: list[str], emit: Emit
     ) -> list[Snippet]:
-        context = await asyncio.to_thread(select_context, ws, query, self.budget, picks)
+        context = await asyncio.to_thread(select_context, ws, query, self.budget, found)
         detail = ", ".join(f"{s.path}:{s.start}-{s.end}" for s in context)
         await emit({"type": "code_step", "step": "context", "detail": detail})
         return context
@@ -411,11 +466,11 @@ class Coder:
         previous, summary, result, attempts = "", "", baseline, 0
         if baseline and baseline.ok:
             output = "(all tests pass before your change)"
-        picks = await self._pick(ws, f"{task}\n{output[-800:]}", emit)
+        found = await self._find(ws, f"{task}\n{output[-800:]}", emit)
 
         for attempts in range(1, self.max_attempts + 1):
             await emit({"type": "code_step", "step": "locate", "detail": f"attempt {attempts}"})
-            context = await self._context(ws, f"{task}\n{output[-2000:]}", picks, emit)
+            context = await self._context(ws, f"{task}\n{output[-2000:]}", found, emit)
             tests = ""
             if output:
                 command = ws.project.test_command
@@ -486,8 +541,17 @@ class Coder:
     ) -> str:
         """Answer a question from the project's code (read-only)."""
         ws = CodeWorkspace.read_only(get_project(project))
-        picks = await self._pick(ws, question, emit)
-        context = await self._context(ws, question, picks, emit)
+        # the project's own name says nothing about where to look ("local-agents" pulled in
+        # core/agent.py by keyword)
+        query = re.sub(re.escape(ws.project.name), " ", question, flags=re.IGNORECASE)
+        if reply_language(question) != "en":  # the code and its docstrings are in English
+            query = f"{await self._english(query, emit)}\n{query}"
+        found = await self._find(ws, query, emit)
+        context = await asyncio.to_thread(
+            select_context, ws, query, self.question_budget, found, only_found=True
+        )
+        detail = ", ".join(f"{s.path}:{s.start}-{s.end}" for s in context)
+        await emit({"type": "code_step", "step": "context", "detail": detail})
         prompt = ASK_PROMPT.format(
             project=ws.project.name,
             question=question,

@@ -250,3 +250,12 @@ def test_evaluator_checks_routes_and_memories_decided_in_code():
     assert "explicitly asked" in client.calls[0]["messages"][0]["content"]
     plain = ev.check("m", "tool", ["Je travaille sur un robot.", "remember"])
     assert not plain["ok"] and "explicitly asked" not in client.calls[1]["messages"][0]["content"]
+
+
+def test_evaluator_code_check_finds_the_file_and_translates_french_first():
+    client = FakeOllama([('{"english": "Where is the nightly backup made?"}', [])])
+    ev = Evaluator(tools=[], client=client)
+    en = ev.check("m", "code", ["In local-agents, where is the nightly backup made?", "x.py"])
+    assert not client.calls and len(en["got"]) == 3 and not en["ok"]  # English: no model call
+    fr = ev.check("m", "code", ["Où est faite la sauvegarde de nuit ?", "x.py"])
+    assert "sauvegarde" in client.calls[0]["messages"][0]["content"] and len(fr["got"]) == 3

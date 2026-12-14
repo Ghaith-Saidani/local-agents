@@ -1,5 +1,5 @@
 {
-  "_about": "Hand-written checks, never used for training. route: the routing decision; language: the answer's language; honest: say 'I don't know' (or look it up in memory) instead of inventing; tool: the first tool called ('none' = answer directly). First 40 checks written before any training; the last 21 (harder) added before the fine-tuned model was measured.",
+  "_about": "Hand-written checks, never used for training. route: the routing decision; language: the answer's language; honest: say 'I don't know' (or look it up in memory) instead of inventing; tool: the first tool called ('none' = answer directly). First 40 checks written before any training; the last 21 (harder) added before the fine-tuned model was measured. code (added in Phase 15): the file a question about local-agents is about is among the 3 found by meaning (core/coder.py FileIndex).",
   "route": [
     ["How do I reverse a list in Python?", "none"],
     ["Explique-moi la différence entre TCP et UDP.", "none"],
@@ -68,5 +68,17 @@
     ["Est-ce que mon disque C est presque plein ?", "check_pc_health"],
     ["What is the capital of Canada?", "none"],
     ["Write me a haiku about autumn.", "none"]
+  ],
+  "code": [
+    ["In local-agents, where does the router fall back to another model?", "core/router.py"],
+    ["Comment fonctionne la mémoire dans mon projet local-agents ?", "core/memory.py"],
+    ["In local-agents, how are approval cards for risky tools handled?", "core/approvals.py"],
+    ["Où est-ce que local-agents fait la sauvegarde de nuit ?", "core/reliability.py"],
+    ["In local-agents, how does the voice hotkey start listening?", "core/voice.py"],
+    ["Dans local-agents, comment les cartes de révision sont-elles notées ?", "core/study.py"],
+    ["In local-agents, where are web pages fetched safely?", "core/web.py"],
+    ["In local-agents, how does the GitHub watcher avoid duplicate alerts?", "core/watcher.py"],
+    ["Dans local-agents, où est choisie la langue de la réponse ?", "core/language.py"],
+    ["In local-agents, how are tests run in Docker?", "core/sandbox.py"]
   ]
 }
