@@ -116,7 +116,8 @@ input[type="checkbox"] { padding: 0; box-shadow: none; }
 textarea { resize: vertical; }
 
 /* chat */
-.chat-layout { display: grid; grid-template-columns: 230px 1fr; height: 100%; }
+.chat-layout { display: grid; grid-template-columns: 230px 1fr; grid-template-rows: minmax(0, 1fr); /* never taller than the page */
+  height: 100%; }
 .conv-list { border-right: 1px solid var(--border); padding: 10px; overflow: auto; display: flex; flex-direction: column;
   gap: 2px; background: rgba(12, 14, 19, .55); }
 .conv-list .btn { margin-bottom: 6px; }
@@ -135,7 +136,8 @@ textarea { resize: vertical; }
 .cloud-toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; white-space: nowrap;
   font-size: 12.5px; }
 .cloud-toggle.on { color: var(--a1); }
-.messages { flex: 1; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.messages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px; display: flex;
+  flex-direction: column; gap: 12px; }
 .empty { margin: auto; text-align: center; max-width: 460px; display: flex; flex-direction: column; align-items: center; }
 .empty p { margin: 4px 0; }
 .msg { display: flex; }
@@ -369,6 +371,10 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
   h2 { font-size: 19px; }
   .chat-layout { grid-template-columns: 1fr; }
   .conv-list { display: none; }
+  .chat-layout.list-open .conv-list { display: flex; border-right: none; }
+  .chat-layout.list-open .chat { display: none; }
+  .conv { padding: 10px 8px; font-size: 14px; }
+  .conv .icon-btn { opacity: .6; }  /* no hover on a phone: keep delete visible */
   .mobile-only { display: inline-flex; }
   .chat-header, .composer, .messages { padding-left: 10px; padding-right: 10px; }
   .bubble { max-width: 92%; }

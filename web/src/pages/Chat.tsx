@@ -22,7 +22,9 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const [newCloud, setNewCloud] = useState(false);
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false); // stream lost, answer still coming
-  const bottom = useRef<HTMLDivElement>(null);
+  const [showList, setShowList] = useState(false); // phone: the conversation list replaces the chat
+  const list = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true); // follow new messages only while the user is at the bottom
 
   const loadConvs = useCallback(async () => setConvs(await api.conversations()), []);
 
@@ -31,11 +33,19 @@ export default function ChatPage({ user, cloudReady }: Props) {
   }, [loadConvs]);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, liveEvents]);
+    const el = list.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages, liveEvents, error, waiting]);
+
+  const onScroll = () => {
+    const el = list.current;
+    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
 
   const open = async (c: Conversation | null) => {
     if (busy) return;
+    atBottom.current = true;
+    setShowList(false);
     setCurrent(c);
     setLiveEvents([]);
     setError("");
@@ -47,6 +57,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
     const text = (spoken?.text ?? input).trim();
     if (!text || busy) return;
     setInput("");
+    atBottom.current = true;
     setBusy(true);
     setError("");
     setLiveEvents([]);
@@ -133,8 +144,11 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const answered = liveEvents.some((e) => e.type === "answer");
 
   return (
-    <div className="chat-layout">
+    <div className={`chat-layout ${showList ? "list-open" : ""}`}>
       <aside className="conv-list">
+        <button className="btn mobile-only" onClick={() => setShowList(false)}>
+          <Icon name="chevronLeft" /> Back to the chat
+        </button>
         <button className="btn primary full" onClick={() => open(null)} disabled={busy}>
           <Icon name="plus" /> New conversation
         </button>
@@ -153,6 +167,9 @@ export default function ChatPage({ user, cloudReady }: Props) {
 
       <section className="chat">
         <header className="chat-header">
+          <button className="btn mobile-only" title="Conversations" onClick={() => setShowList(true)} disabled={busy}>
+            <Icon name="clock" />
+          </button>
           <button className="btn mobile-only" title="New conversation" onClick={() => open(null)} disabled={busy}><Icon name="plus" /></button>
           <h2 className="grow">{current?.title ?? "New conversation"}</h2>
           <label className={`cloud-toggle ${cloudOn ? "on" : ""}`} title={
@@ -166,7 +183,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
           </label>
         </header>
 
-        <div className="messages">
+        <div className="messages" ref={list} onScroll={onScroll}>
           {messages.length === 0 && !busy && (
             <div className="empty">
               <Logo className="big" />
@@ -187,7 +204,6 @@ export default function ChatPage({ user, cloudReady }: Props) {
             </div>
           )}
           {error && <div className="error"><Icon name="alert" /> {error}</div>}
-          <div ref={bottom} />
         </div>
 
         <footer className="composer">

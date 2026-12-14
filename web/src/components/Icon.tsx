@@ -56,6 +56,7 @@ const PATHS = {
   phone: "M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2",
   battery: "M3 8h15v8H3zM21 11v2M6 11v2",
   think: "M12 4c4.4 0 8 2.7 8 6s-3.6 6-8 6c-1 0-2-.1-2.9-.4L5 17.5l1-3.2C4.8 13.2 4 11.7 4 10c0-3.3 3.6-6 8-6z",
+  chevronLeft: "M15 6l-6 6 6 6",
   chevronRight: "M9 6l6 6-6 6",
   chevronDown: "M6 9l6 6 6-6",
   cornerDown: "M5 4v8a3 3 0 0 0 3 3h11M15 11l4 4-4 4",
