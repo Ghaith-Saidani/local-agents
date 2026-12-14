@@ -118,21 +118,30 @@ def _indent_of(line: str) -> str:
     return line[: len(line) - len(line.lstrip())]
 
 
+def _loose(line: str) -> str:
+    """A line as small models copy it: no indentation, and a docstring's triple quotes often
+    come back as single ones (seen live in Phase 19)."""
+    return line.strip().replace('"""', '"').replace("'''", "'")
+
+
 def replace_lines(body: str, old: str, new: str, path: str, exact_count: int) -> str:
-    """Fallback: match whole lines ignoring indentation and trailing spaces (small models
-    often get those wrong), then indent `new` like the matched lines."""
+    """Fallback: match whole lines ignoring indentation, trailing spaces, blank lines and
+    triple quotes (small models often get those wrong), then indent `new` like the matched
+    lines."""
     lines = body.split("\n")
-    want = [w.strip() for w in old.strip("\n").split("\n")]
+    want = [_loose(w) for w in old.strip("\n").split("\n") if w.strip()]
+    filled = [i for i, x in enumerate(lines) if x.strip()]  # non-blank lines, in order
+    loose = [_loose(lines[i]) for i in filled]
     hits = [
-        i
-        for i in range(len(lines) - len(want) + 1)
-        if [x.strip() for x in lines[i : i + len(want)]] == want
+        (filled[k], filled[k + len(want) - 1] + 1)
+        for k in range(len(filled) - len(want) + 1)
+        if want and loose[k : k + len(want)] == want
     ]
     if len(hits) != 1:
         n = max(exact_count, len(hits))
         where = "was not found" if n == 0 else f"appears {n} times"
         raise ValueError(f"the text to replace {where} in {path}; copy a few full lines exactly")
-    start = hits[0]
+    start, end = hits[0]
     new_lines = new.strip("\n").split("\n")
     have, target = _indent_of(new_lines[0]), _indent_of(lines[start])
     shifted = (
@@ -140,7 +149,7 @@ def replace_lines(body: str, old: str, new: str, path: str, exact_count: int) ->
         if new.strip()
         else []
     )
-    return "\n".join(lines[:start] + shifted + lines[start + len(want) :])
+    return "\n".join(lines[:start] + shifted + lines[end:])
 
 
 def slugify(text: str, limit: int = 40) -> str:

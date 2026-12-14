@@ -17,6 +17,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 from urllib.parse import urlsplit
 
+import httpx
 import ollama
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -29,6 +30,7 @@ from core.approvals import ApprovalManager
 from core.briefing import build_briefing, run_job
 from core.config import PROJECT_ROOT, load_config
 from core.finetune import TrainingData, training_status
+from core.guides import KINDS, MAX_DOWNLOAD, for_api, raw_url
 from core.language import language_of
 from core.library import Library
 from core.logger import log_event
@@ -48,6 +50,7 @@ from core.skills import SkillError
 from core.study import LEVELS, choices, grade_choice, parse_day
 from core.voice import Speaker, Transcriber, speak_parts, speakable
 from core.watcher import ACTIONS
+from core.web import BlockedURL
 
 state: dict = {}
 _background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
@@ -293,6 +296,24 @@ class SkillIn(BaseModel):
 
 class SkillRunIn(BaseModel):
     args: dict = {}
+
+
+class GuideImportIn(BaseModel):
+    text: str = Field("", max_length=100_000)  # a pasted SKILL.md
+    url: str = Field("", max_length=500)  # or a GitHub link to one
+    confirmed: bool = False  # the user said yes to downloading it
+
+
+class GuideIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    use_for: str
+    body: str = Field(min_length=1, max_length=4000)
+    words: list[str] = []
+    origin: str = ""
+
+
+class GuideSwitch(BaseModel):
+    enabled: bool
 
 
 class RestoreIn(BaseModel):
@@ -759,6 +780,68 @@ async def skills_run(name: str, body: SkillRunIn):
 async def skills_delete(name: str):
     if not await asyncio.to_thread(_skills().delete, name):
         raise HTTPException(404, "skill not found")
+    return {"ok": True}
+
+
+# ---------- written guides (Phase 19) ----------
+def _guides():
+    return state["vision"].guides
+
+
+@app.get("/api/guides")
+async def guides_list():
+    return {"guides": [for_api(g) for g in await asyncio.to_thread(_guides().all)],
+            "kinds": KINDS}  # fmt: skip
+
+
+@app.post("/api/guides/import")
+async def guides_import(body: GuideImportIn):
+    """A public SKILL.md, shortened and cleaned for the small model, NOT saved. A link is
+    downloaded only once the user said yes (`confirmed`); until then the answer says what
+    would be downloaded."""
+    text, origin = body.text, "pasted"
+    try:
+        if body.url.strip():
+            raw = raw_url(body.url)
+            if not body.confirmed:
+                return {"download": raw, "max_kb": MAX_DOWNLOAD // 1000}
+            text, origin = await asyncio.to_thread(_guides().download, raw), raw
+        if len(text.strip()) < 20:
+            raise ValueError("paste a SKILL.md or a GitHub link to one")
+        return {"draft": await _guides().draft(text, origin)}
+    except (ValueError, httpx.HTTPError, BlockedURL) as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/guides")
+async def guides_save(body: GuideIn):
+    """Save an imported guide: clicking Save on the Learn page is the user's approval."""
+    try:
+        return for_api(await asyncio.to_thread(_guides().save_import, body.model_dump()))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.patch("/api/guides/{name}")
+async def guides_switch(name: str, body: GuideSwitch):
+    if not await asyncio.to_thread(_guides().set_enabled, name, body.enabled):
+        raise HTTPException(404, "guide not found")
+    return {"ok": True}
+
+
+@app.post("/api/guides/{name}/review")
+async def guides_review(name: str):
+    """Ask again for a learned guide (its card expired): a new approval card."""
+    if not any(g.name == name and g.source == "learned" for g in _guides().all()):
+        raise HTTPException(404, "learned guide not found")
+    _spawn(_guides().ask_approval(name))
+    return {"ok": True}
+
+
+@app.delete("/api/guides/{name}")
+async def guides_delete(name: str):
+    if not await asyncio.to_thread(_guides().delete, name):
+        raise HTTPException(404, "guide not found (built-in guides can only be switched off)")
     return {"ok": True}
 
 

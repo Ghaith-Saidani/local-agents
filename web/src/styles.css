@@ -325,6 +325,9 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .skill { margin-bottom: 6px; }
 .skill-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .try-it { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.guide-draft { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.guide-draft label { display: flex; flex-direction: column; gap: 4px; }
+.skill-body pre { white-space: pre-wrap; }
 .try-it label { display: flex; flex-direction: column; gap: 2px; }
 .try-it .result { flex-basis: 100%; margin: 0; }
 .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }

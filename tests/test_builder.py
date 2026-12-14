@@ -340,3 +340,14 @@ def test_a_build_cut_by_a_restart_is_reported(store, tmp_path, monkeypatch):
     builder.drafts.save("c4", {"lang": "en", "step": "building", "name": "x", "progress": "…"})
     assert "stopped" in run(builder.turn("c4", "how is it going?", True))[0]
     assert run(builder.turn("c4", "hello", True)) is None  # closed
+
+
+def test_a_plan_does_not_nest_files_in_the_project_folder():
+    plan = json.loads(PLAN)
+    plan["files"] = [{"path": "quiz/main.py", "purpose": "app"},
+                     {"path": "quiz/test_quiz.py", "purpose": "tests"}]  # fmt: skip
+    plan["test_command"], plan["run_command"] = "pytest quiz/test_quiz.py", "python quiz/main.py"
+    checked = b.check_plan(plan, "quiz")
+    assert [f["path"] for f in checked["files"]] == ["main.py", "test_quiz.py"]
+    assert checked["test_command"] == "pytest test_quiz.py"
+    assert checked["run_command"] == "python main.py"

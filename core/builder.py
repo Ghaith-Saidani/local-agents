@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING
 
 from .config import load_config
 from .db import SQLiteStore, now_str
+from .guides import Guides, build_kinds
+from .guides import render as render_guides
 from .language import reply_language
 from .logger import log_event
 from .projects import (
@@ -101,6 +103,18 @@ TEXT = {
         "cloud": "free cloud models (public project)",
         "local": "this PC only (private project)",
         "none": "none",
+        "guides": "Guides",
+        "how": "**How it was built, step by step** (learner mode):",
+        "how_plan": "Planned {n} files and the packages: {packages}.",
+        "how_file": "Wrote `{path}`: {purpose}",
+        "how_deps": "Wrote `{deps}` from the packages, so Docker can install them.",
+        "how_tests": "Ran the tests in Docker (`{command}`){repairs}: {result}.",
+        "how_repairs": ", then repaired the code {n} time(s)",
+        "how_read": "Each file starts with a comment saying what it is for: read them in this "
+        "order.",
+        "pass": "they pass",
+        "fail": "they still fail",
+        "off": "Docker was off",
     },
     "fr": {
         "decide": "À toi de voir",
@@ -134,6 +148,18 @@ TEXT = {
         "cloud": "modèles cloud gratuits (projet public)",
         "local": "ce PC seulement (projet privé)",
         "none": "aucun",
+        "guides": "Guides",
+        "how": "**Comment il a été construit, étape par étape** (mode apprentissage) :",
+        "how_plan": "Planifié {n} fichiers et les paquets : {packages}.",
+        "how_file": "Écrit `{path}` : {purpose}",
+        "how_deps": "Écrit `{deps}` à partir des paquets, pour que Docker les installe.",
+        "how_tests": "Lancé les tests dans Docker (`{command}`){repairs} : {result}.",
+        "how_repairs": ", puis réparé le code {n} fois",
+        "how_read": "Chaque fichier commence par un commentaire qui dit à quoi il sert : lis-les "
+        "dans cet ordre.",
+        "pass": "ils passent",
+        "fail": "ils échouent encore",
+        "off": "Docker était éteint",
     },
 }
 
@@ -170,7 +196,7 @@ QUESTIONS_SCHEMA = {
 PLAN_PROMPT = """Plan a small new software project for the user. Keep it simple and runnable:
 the fewest files that do the job well, and at least one test file whose tests run offline
 (no network, no paid service, no trained model files) with the test command.
-
+{guide}
 The user's request: {request}
 Their answers:
 {answers}
@@ -208,7 +234,7 @@ PLAN_SCHEMA = {
 }
 
 FILE_PROMPT = """You are writing one file of a new {language} project.
-
+{guide}
 Project: {summary}
 The user's request: {request}
 Their answers:
@@ -224,7 +250,7 @@ fence, no explanation before or after."""
 
 REPAIR_PROMPT = """The tests of a new project fail. Fix the code (or a test that is wrong about
 what the plan asks), without removing tests or features.
-
+{guide}
 Project: {summary}
 Tests run with: {test_command}
 
@@ -276,9 +302,11 @@ def check_questions(data: dict, lang: str) -> list[dict]:
     return out[:5]
 
 
-def in_folder(command) -> str:
-    """A command run inside the project folder: without a leading "cd <folder> &&"."""
-    return re.sub(r"^\s*cd\s+[^&;]+(?:&&|;)\s*", "", str(command or "")).strip()[:200]
+def in_folder(command, name: str = "") -> str:
+    """A command run inside the project folder: without a leading "cd <folder> &&", nor the
+    project's own folder in its paths (`pytest quiz/test_quiz.py` for the project `quiz`)."""
+    command = re.sub(r"^\s*cd\s+[^&;]+(?:&&|;)\s*", "", str(command or "")).strip()[:200]
+    return re.sub(rf"(?<![\w/-]){re.escape(name)}/", "", command) if name else command
 
 
 def check_plan(plan: dict, name: str = "") -> dict:
@@ -310,7 +338,7 @@ def check_plan(plan: dict, name: str = "") -> dict:
         raise ValueError(f"{len(files)} files (2 to {MAX_FILES} expected)")
     if not any("test" in f["path"].lower() for f in files):
         raise ValueError("no test file")
-    tests = in_folder(plan.get("test_command", "")) or DEFAULT_TESTS[lang]
+    tests = in_folder(plan.get("test_command", ""), name) or DEFAULT_TESTS[lang]
     if (
         lang == "python"
         and "pytest" in tests
@@ -324,7 +352,7 @@ def check_plan(plan: dict, name: str = "") -> dict:
         "packages": packages,
         "files": files,
         "test_command": tests,
-        "run_command": in_folder(plan.get("run_command", "")),
+        "run_command": in_folder(plan.get("run_command", ""), name),
     }
 
 
@@ -392,7 +420,26 @@ def plan_text(d: dict, lang: str) -> str:
     if plan["run_command"]:
         lines.append(f"- {t['run']}: `{plan['run_command']}`")
     lines.append(f"- {t['model']}: {t['cloud'] if d['public'] else t['local']}")
+    if d.get("guide_titles"):
+        lines.append(f"- {t['guides']}: {', '.join(d['guide_titles'])}")
     return "\n".join(lines) + f"\n\n{t['plan_q']}"
+
+
+def learner_steps(d: dict, rounds: int, result) -> str:
+    """Learner mode (the "Explain as I build" guide): each step and file, built in code from
+    the plan, after the build."""
+    t, plan = TEXT[d["lang"]], d["plan"]
+    deps = "requirements.txt" if plan["language"] == "python" else "package.json"
+    packages = ", ".join(plan["packages"]) or t["none"]
+    steps = [t["how_plan"].format(n=len(plan["files"]), packages=packages)]
+    steps += [t["how_file"].format(**f) for f in plan["files"]]
+    steps.append(t["how_deps"].format(deps=deps))
+    repairs = t["how_repairs"].format(n=rounds) if rounds else ""
+    outcome = t["off"] if result is None else t["pass"] if result.ok else t["fail"]
+    steps.append(t["how_tests"].format(command=plan["test_command"], repairs=repairs,
+                                       result=outcome))  # fmt: skip
+    body = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+    return f"\n\n{t['how']}\n{body}\n\n{t['how_read']}"
 
 
 class Drafts(SQLiteStore):
@@ -423,8 +470,10 @@ class Drafts(SQLiteStore):
 
 
 class Builder:
-    def __init__(self, router, coder: Coder, drafts: Drafts, store=None, notify=None):
+    def __init__(self, router, coder: Coder, drafts: Drafts, store=None, notify=None,
+                 guides: Guides | None = None):  # fmt: skip
         self.router = router
+        self.guides = guides  # Phase 19: e.g. "Explain as I build" for a project to learn
         self.coder = coder
         self.drafts = drafts
         self.store = store  # conversations: the build's result is added as a message
@@ -514,9 +563,11 @@ class Builder:
         t = TEXT[d["lang"]]
         image = load_config()["coder"]["sandbox"].get("base_image", DEFAULT_IMAGE["python"])
         language = "French" if d["lang"] == "fr" else "English"
+        self._choose_guides(d)
         prompt = PLAN_PROMPT.format(
-            request=d["request"], answers=self._answers(d), image=image, language=language
-        )
+            request=d["request"], answers=self._answers(d), image=image, language=language,
+            guide=d.get("guide", ""),
+        )  # fmt: skip
         try:
             raw = await self._ask(prompt, PLAN_SCHEMA, d["cloud_ok"] and d["public"], "reason")
             d["plan"] = check_plan(json.loads(raw), d["name"])
@@ -528,6 +579,15 @@ class Builder:
         d["step"] = "plan"
         await asyncio.to_thread(self.drafts.save, conversation_id, d)
         return plan_text(d, d["lang"]), t["plan_c"]
+
+    def _choose_guides(self, d: dict) -> None:
+        """The build's guides, picked in code from the request and the answers."""
+        if self.guides is None:
+            return
+        text = f"{d['request']}\n{self._answers(d)}"
+        chosen = self.guides.choose(build_kinds(text), text)
+        d["guide"], d["guide_titles"] = render_guides(chosen), [g.title for g in chosen]
+        d["learner"] = any(g.use_for == "learn" for g in chosen)
 
     @staticmethod
     def _answers(d: dict) -> str:
@@ -597,9 +657,11 @@ class Builder:
         ws = CodeWorkspace.read_only(project)
         await progress("running the tests in Docker (the first run prepares the image)")
         result = await self.coder.run_tests(ws, _quiet, None)
+        first_failure, rounds = "" if result is None or result.ok else result.output, 0
         for i in range(1, REPAIR_ROUNDS + 1):
             if result is None or result.ok:
                 break
+            rounds = i
             await progress(f"tests fail: repairing them (round {i} of {REPAIR_ROUNDS})")
             changed = await self._repair(d, files, result.output, cloud)
             if not changed:
@@ -618,10 +680,15 @@ class Builder:
         log_event("builder_written", project=name, files=len(files), cloud=cloud,
                   tests="off" if result is None else "pass" if result.ok else "fail")  # fmt: skip
         head = f"**{name}** is created in `{folder}` ({len(files)} files, its own git repo)."
+        how = learner_steps(d, rounds, result) if d.get("learner") else ""
         if result is None:
-            return head + " Docker is off, so its tests did not run."
+            return head + " Docker is off, so its tests did not run." + how
         if result.ok:
-            return f"{head} Its tests pass in Docker ({result.seconds} s)."
+            if rounds and self.guides is not None:  # hard, then passed: a guide may be learned
+                worked = f"whole files rewritten from the test output, {rounds} round(s)"
+                self.guides.after_hard_task("build", d["request"], rounds + 1,
+                                            tail(first_failure, 900), worked)  # fmt: skip
+            return f"{head} Its tests pass in Docker ({result.seconds} s).{how}"
         await progress("tests still fail: a Coder task works on them")
         task = await self.coder.fix(
             FIX_TASK.format(summary=plan["summary"]), name, _quiet, None, cloud
@@ -631,11 +698,11 @@ class Builder:
             return (
                 f"{head} Its tests still failed after {REPAIR_ROUNDS} repairs, so a Coder task "
                 f"fixed them on branch `{task['branch']}`: on the Code page, open that task, "
-                "check the change and click **Merge into main**."
+                "check the change and click **Merge into main**." + how
             )
         return (
             f"{head} Its tests still fail: a Coder task tried to fix them (status "
-            f"**{task['status']}**, branch `{task['branch']}`). See it on the Code page."
+            f"**{task['status']}**, branch `{task['branch']}`). See it on the Code page." + how
         )
 
     def _budget(self, cloud: bool) -> int:
@@ -650,7 +717,7 @@ class Builder:
         prompt = FILE_PROMPT.format(
             language=plan["language"], summary=plan["summary"], request=d["request"],
             answers=self._answers(d), packages=", ".join(plan["packages"]),
-            test_command=plan["test_command"], files=listing,
+            test_command=plan["test_command"], files=listing, guide=d.get("guide", ""),
             written=f"Files written so far (match their names and output exactly):\n{so_far}\n"
             if so_far else "",
             path=f["path"], purpose=f["purpose"],
@@ -668,7 +735,8 @@ class Builder:
         """Whole corrected files for failing tests (only the plan's files may change)."""
         prompt = REPAIR_PROMPT.format(
             summary=d["plan"]["summary"], test_command=d["plan"]["test_command"],
-            files=whole_files(files, self._budget(cloud)), output=tail(output, 3000),
+            guide=d.get("guide", ""), files=whole_files(files, self._budget(cloud)),
+            output=tail(output, 3000),
         )  # fmt: skip
         changed = {}
         for path, content in parse_files(await self._ask(prompt, None, cloud, "code")).items():

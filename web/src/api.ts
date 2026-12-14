@@ -301,6 +301,31 @@ export interface Skill {
   updated_at: string;
 }
 
+/** Phase 19: written guides (core/guides.py). */
+export interface Guide {
+  name: string;
+  title: string;
+  use_for: string;
+  for: string;
+  body: string;
+  source: "builtin" | "imported" | "learned";
+  words: string[];
+  enabled: boolean;
+  status: "pending" | "approved" | "rejected";
+  origin: string;
+  created_at: string;
+  chars: number;
+}
+
+export interface GuideDraft {
+  title: string;
+  use_for: string;
+  words: string[];
+  body: string;
+  origin: string;
+  original_chars: number;
+}
+
 export type SkillEvent =
   | { type: "skill"; stage: "writing"; attempt: number }
   | { type: "skill"; stage: "tested"; attempt: number; ok: boolean; output: string }
@@ -425,6 +450,7 @@ export type ChatEvent =
   | SkillEvent
   | StudyEvent
   | { type: "study_topic"; id: string }
+  | { type: "guides_used"; items: string[] }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -530,6 +556,13 @@ export const api = {
   runSkill: (name: string, args: Record<string, unknown>) =>
     req<{ result: unknown }>("POST", `/api/skills/${name}/run`, { args }),
   deleteSkill: (name: string) => req("DELETE", `/api/skills/${name}`),
+  guides: () => req<{ guides: Guide[]; kinds: Record<string, string> }>("GET", "/api/guides"),
+  importGuide: (body: { text?: string; url?: string; confirmed?: boolean }) =>
+    req<{ download?: string; max_kb?: number; draft?: GuideDraft }>("POST", "/api/guides/import", body),
+  saveGuide: (draft: Omit<GuideDraft, "original_chars">) => req<Guide>("POST", "/api/guides", draft),
+  switchGuide: (name: string, enabled: boolean) => req("PATCH", `/api/guides/${name}`, { enabled }),
+  reviewGuide: (name: string) => req("POST", `/api/guides/${name}/review`),
+  deleteGuide: (name: string) => req("DELETE", `/api/guides/${name}`),
   training: () => req<Training>("GET", "/api/training"),
   setTrainingItem: (id: string, include: boolean) => req("PATCH", `/api/training/items/${id}`, { include }),
 

@@ -4,6 +4,7 @@ import Icon, { type IconName } from "./Icon";
 
 const CODE_ICON: Record<string, IconName> = {
   test: "flask", locate: "compass", map: "map", context: "folder", edit: "edit", queue: "hourglass",
+  cause: "bulb", plan: "flag", "test first": "flask",
 };
 const CODE_LABEL: Record<string, string> = {
   test: "Running tests",
@@ -12,6 +13,9 @@ const CODE_LABEL: Record<string, string> = {
   context: "Reading",
   edit: "Edit",
   queue: "Queued",
+  cause: "Cause",
+  plan: "Plan",
+  "test first": "Test first",
 };
 
 const REVIEW_ICON: Record<string, IconName> = {
@@ -177,12 +181,14 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       return <span><Icon name="library" /> Saved to Library: {e.title} ({e.sources} source{e.sources === 1 ? "" : "s"})</span>;
     case "briefing":
       return <span className={live && isLast ? "pulse" : ""}><Icon name="sun" /> Briefing: {e.step}</span>;
+    case "guides_used":
+      return <span title={e.items.join("\n")}><Icon name="file" /> Following {e.items.length === 1 ? "the guide" : "the guides"}: {e.items.join(" · ")}</span>;
     case "code_task":
       return <span><Icon name="branch" /> Working copy on branch <code>{e.branch}</code></span>;
     case "code_step":
       return (
         <span className={live && isLast ? "pulse" : ""}>
-          <Icon name={CODE_ICON[e.step] ?? "chevronRight"} /> {CODE_LABEL[e.step] ?? e.step}: <span className="small">{e.detail}</span>
+          <Icon name={CODE_ICON[e.step] ?? "chevronRight"} /> {CODE_LABEL[e.step] ?? e.step}: <span className="small" style={{ whiteSpace: "pre-line" }}>{e.detail}</span>
         </span>
       );
     case "code_test":
@@ -200,7 +206,7 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
     case "review_step":
       return (
         <span className={live && isLast ? "pulse" : ""}>
-          <Icon name={REVIEW_ICON[e.step] ?? "chevronRight"} /> {REVIEW_LABEL[e.step] ?? e.step}: <span className="small">{e.detail}</span>
+          <Icon name={REVIEW_ICON[e.step] ?? "chevronRight"} /> {REVIEW_LABEL[e.step] ?? e.step}: <span className="small" style={{ whiteSpace: "pre-line" }}>{e.detail}</span>
         </span>
       );
     case "review_done":

@@ -107,6 +107,13 @@ def test_replace_tolerates_wrong_indentation():
     assert out == "class A:\n    def f(self):\n        return 2\n"
 
 
+def test_replace_tolerates_lost_triple_quotes_and_blank_lines():
+    text = 'def f():\n    """Doc."""\n    return 1\n\n\ndef g():\n    return 2\n'
+    old = 'def f():\n    "Doc."\n    return 1\ndef g():'  # as the local model copied it
+    out = replace_once(text, old, 'def f():\n    """Doc."""\n    return 0\n\n\ndef g():', "a.py")
+    assert out == 'def f():\n    """Doc."""\n    return 0\n\n\ndef g():\n    return 2\n'
+
+
 def test_edits_are_all_or_nothing_and_repair_double_escaping(repo, tmp_path):
     ws = CodeWorkspace.create(repo, "t", "abc123")
     before = ws.read("app/other.py")
