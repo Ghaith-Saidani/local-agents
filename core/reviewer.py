@@ -581,7 +581,12 @@ class Reviewer:
                 await step("sandbox", command)
                 # the image is built from the project's own requirements, never the PR's
                 r = await asyncio.to_thread(
-                    self.sandbox.run_docker, ws.path, project.name, command, project.path
+                    self.sandbox.run_docker,
+                    ws.path,
+                    project.name,
+                    command,
+                    project.path,
+                    project.base_image,
                 )
                 last = (tail(r.output, 400).strip().splitlines() or ["no output"])[-1]
                 out.append(check(name, r.ok, f"{command}: {last[:200]} ({r.seconds} s)"))

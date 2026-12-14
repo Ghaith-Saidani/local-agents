@@ -54,16 +54,21 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
     setEvents([]);
     const seen: ChatEvent[] = [];
     let taskId = "";
+    let asked = false; // a vague request: Vision asked a question instead (Phase 18)
     try {
       const body = mode === "change" ? { task: t } : { question: t };
       await streamCode({ ...body, project, allow_cloud: cloud }, (e) => {
         if (e.type === "error") setError(e.message);
         if (e.type === "code_answer") setAnswer(e.content);
         if (e.type === "code_task") taskId = e.id;
+        if (e.type === "code_clarify") {
+          asked = true;
+          setAnswer(`**Vision asks:** ${e.question}\n\nAdd the answer to your request and run it again.`);
+        }
         seen.push(e);
         setEvents([...seen]);
       });
-      if (mode === "change") {
+      if (mode === "change" && !asked) {
         setText("");
         await load();
         if (taskId) await show(taskId);

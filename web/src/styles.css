@@ -426,3 +426,6 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .remark textarea { width: 100%; margin-top: 6px; }
 .library-view textarea { width: 100%; box-sizing: border-box; }
 .approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* answer buttons under a reply (new-project interview) */
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

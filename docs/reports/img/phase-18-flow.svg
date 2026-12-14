@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 560" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">
+<rect width="760" height="560" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="16" font-weight="600" fill="#111827">Phase 18: from “build me a…” to a tested project</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+
+<!-- legend -->
+<rect x="470" y="18" width="14" height="14" rx="3" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="490" y="30" font-size="12">decided in code</text>
+<rect x="590" y="18" width="14" height="14" rx="3" fill="#fef2f2" stroke="#dc2626"/>
+<text x="610" y="30" font-size="12">written by a model</text>
+
+<!-- 1 trigger -->
+<rect x="24" y="52" width="400" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="72" fill="#111827" font-weight="600">1 · “build / create / make … project, app, bot…”</text>
+<text x="38" y="88" font-size="12">not an existing project's name, not “make a tool” (skills)</text>
+<line x1="224" y1="96" x2="224" y2="110" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 2 questions -->
+<rect x="24" y="112" width="400" height="44" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+<text x="38" y="132" fill="#111827" font-weight="600">2 · 3–5 questions with answer buttons</text>
+<text x="38" y="148" font-size="12">checked: 2–4 choices each, plus “You decide”</text>
+<line x1="224" y1="156" x2="224" y2="170" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 3 fixed questions -->
+<rect x="24" y="172" width="400" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="192" fill="#111827" font-weight="600">3 · Always asked: its name, public or private</text>
+<text x="38" y="208" font-size="12">private (or a personal chat): its code stays on this PC</text>
+<line x1="224" y1="216" x2="224" y2="230" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 4 plan -->
+<rect x="24" y="232" width="400" height="44" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+<text x="38" y="252" fill="#111827" font-weight="600">4 · Plan: files, packages, Docker image, tests</text>
+<text x="38" y="268" font-size="12">checked: safe paths, package names, a test file, ≤ 12 files</text>
+<line x1="224" y1="276" x2="224" y2="290" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 5 buttons -->
+<rect x="24" y="292" width="400" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="312" fill="#111827" font-weight="600">5 · You choose: Build it · Change something · Cancel</text>
+<text x="38" y="328" font-size="12">nothing is created before “Build it”</text>
+<line x1="224" y1="336" x2="224" y2="350" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 6 write -->
+<rect x="24" y="352" width="400" height="44" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+<text x="38" y="372" fill="#111827" font-weight="600">6 · Each file written, seeing the earlier ones whole</text>
+<text x="38" y="388" font-size="12">Desktop\Projects\&lt;name&gt; · own git repo · requirements by code</text>
+<line x1="224" y1="396" x2="224" y2="410" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 7 tests -->
+<rect x="24" y="412" width="400" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="432" fill="#111827" font-weight="600">7 · Tests in Docker (no network) · up to 2 repairs</text>
+<text x="38" y="448" font-size="12">a repair returns whole files; only the plan's files may change</text>
+<line x1="224" y1="456" x2="224" y2="470" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+
+<!-- 8 commit -->
+<rect x="24" y="472" width="400" height="60" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="492" fill="#111827" font-weight="600">8 · First commit, project added to the Coder's list</text>
+<text x="38" y="508" font-size="12">result in the chat + a phone notification</text>
+<text x="38" y="524" font-size="12">still failing: a normal Coder task, on its own branch</text>
+
+<!-- right column: what you see -->
+<text x="456" y="74" fill="#111827" font-weight="600">What you see (live test)</text>
+<g font-size="12">
+<text x="456" y="138">questions in 1.6–2.4 s (free cloud model)</text>
+<text x="456" y="154">each answer: 0.2–0.4 s (in code)</text>
+<text x="456" y="258">plan in 0.9–2.2 s</text>
+<text x="456" y="274">(34.6 s once, on a slower fallback model)</text>
+<text x="456" y="318">a change rewrites the plan</text>
+<text x="456" y="378">3 files written + tested in ~50 s</text>
+<text x="456" y="438">tests pass in Docker in 1.1 s</text>
+<text x="456" y="498">“how is it going?” shows the current step</text>
+<text x="456" y="514">at any time during the build</text>
+</g>
+<line x1="440" y1="134" x2="452" y2="134" stroke="#cbd5e1"/>
+<line x1="440" y1="254" x2="452" y2="254" stroke="#cbd5e1"/>
+<line x1="440" y1="314" x2="452" y2="314" stroke="#cbd5e1"/>
+<line x1="440" y1="374" x2="452" y2="374" stroke="#cbd5e1"/>
+<line x1="440" y1="434" x2="452" y2="434" stroke="#cbd5e1"/>
+<line x1="440" y1="494" x2="452" y2="494" stroke="#cbd5e1"/>
+</svg>

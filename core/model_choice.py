@@ -63,11 +63,13 @@ def hard(text: str, route: str | None = None) -> bool:
 
 def project_cloud_ok(text: str) -> bool:
     """May the code of the project a message is about go to a cloud model? Only for projects
-    marked `cloud: true` in config.yaml (public repositories)."""
-    projects = load_config().get("coder", {}).get("projects") or {}
+    marked `cloud: true` (public repositories, or projects Vision built as public)."""
+    from .projects import load_projects
+
+    projects = load_projects()
     named = [n for n in projects if n.lower() in text.lower()]
     named = named or (list(projects) if len(projects) == 1 else [])
-    return bool(named) and all(projects[n].get("cloud") for n in named)
+    return bool(named) and all(projects[n].cloud for n in named)
 
 
 def mode_of(conv: dict) -> str:

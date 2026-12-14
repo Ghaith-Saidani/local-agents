@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">
+<rect width="760" height="420" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="16" font-weight="600" fill="#111827">What the live tests found, and what each fix changed</text>
+
+<!-- panel 1: ask when unclear -->
+<text x="24" y="66" fill="#111827" font-weight="600">Ask when unclear: requests judged right (4 vague, 6 clear)</text>
+<g font-size="12">
+<text x="24" y="94">local model alone</text>
+<rect x="200" y="82" width="300" height="18" rx="3" fill="#f1f5f9"/>
+<rect x="200" y="82" width="180" height="18" rx="3" fill="#94a3b8"/>
+<text x="510" y="96">6 / 10: “fix it” judged clear</text>
+<text x="24" y="124">short vague rule + local</text>
+<rect x="200" y="112" width="300" height="18" rx="3" fill="#f1f5f9"/>
+<rect x="200" y="112" width="300" height="18" rx="3" fill="#dc2626"/>
+<text x="510" y="126">10 / 10 (the rule answers in 0.0 s)</text>
+<text x="24" y="154">short vague rule + cloud</text>
+<rect x="200" y="142" width="300" height="18" rx="3" fill="#f1f5f9"/>
+<rect x="200" y="142" width="300" height="18" rx="3" fill="#dc2626"/>
+<text x="510" y="156">8 / 8 tried (0.5–1.2 s a check)</text>
+</g>
+
+<!-- panel 2: first build -->
+<text x="24" y="200" fill="#111827" font-weight="600">First version of a new project: its own tests</text>
+<g font-size="12">
+<text x="24" y="228">each file seeing 1,500 chars</text>
+<rect x="200" y="216" width="300" height="18" rx="3" fill="#f1f5f9"/>
+<rect x="200" y="216" width="250" height="18" rx="3" fill="#94a3b8"/>
+<text x="510" y="230">15 / 18 pass, the fix task failed too</text>
+<text x="24" y="258">files seen whole + 2 repairs</text>
+<rect x="200" y="246" width="300" height="18" rx="3" fill="#f1f5f9"/>
+<rect x="200" y="246" width="300" height="18" rx="3" fill="#dc2626"/>
+<text x="510" y="260">all pass on the first run (1.1 s)</text>
+</g>
+
+<!-- panel 3: sandbox -->
+<text x="24" y="304" fill="#111827" font-weight="600">local-agents tests in Vision's Docker sandbox (a Vision worktree)</text>
+<g font-size="12">
+<text x="24" y="332">before</text>
+<rect x="200" y="320" width="300" height="18" rx="3" fill="#f1f5f9"/>
+<rect x="200" y="320" width="299" height="18" rx="3" fill="#94a3b8"/>
+<rect x="499" y="320" width="1" height="18" fill="#111827"/>
+<text x="510" y="334">1 failed: every “Change code” began red</text>
+<text x="24" y="362">after</text>
+<rect x="200" y="350" width="300" height="18" rx="3" fill="#dc2626"/>
+<text x="510" y="364">387 passed, 3 skipped (Linux), 0 failed</text>
+</g>
+<text x="24" y="400" font-size="12">Why: a worktree’s .git points to a Windows path missing in the container, so git failed.</text>
+</svg>

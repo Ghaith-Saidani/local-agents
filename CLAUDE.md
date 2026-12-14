@@ -12,6 +12,8 @@ Phase 14 (speed + trim, no new features) is done.
 Phase 15 (code questions: files found by meaning, answer shown directly) is done.
 Phase 16 (free APIs: Groq, Gemini, OpenRouter models; Tavily search fallback) is done.
 Phase 17 (model choice: Auto mode, best cloud model ranked live) is done.
+Phase 18 (new projects: built from Chat after an interview; ask when a code request is unclear) is done.
+Phase 19 (skills: written guides chosen in code, public SKILL.md import, learned guides) is next.
 Second audit (`docs/reports/audit-2.md`): the API answers only this PC and the Tailscale
 name, screen text stays out of the logs, long jobs no longer hold up reminders.
 
@@ -68,6 +70,15 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
   distance did not separate personal from general questions) and hard; a conversation with a
   personal message stays local. `Router.rank` orders cloud models by quota left, recent
   failures, weekly eval score (`memory/model_scores.json`, Sundays), speed, then config.
+- **New projects** (Phase 18, `core/builder.py`): "build me a … project/app/bot" starts an
+  interview in Chat (decided in code, like "quiz me"); code adds the name and public/private
+  questions and checks the plan (paths, packages, image, a test file). Files are written seeing
+  the earlier ones whole (1,500 characters made tests and app disagree), then up to 2 repairs
+  before the first commit. Built projects are listed in `memory/projects.json` (out of git);
+  `config.yaml` projects stay first. **Ask when unclear:** very short vague requests ("fix it")
+  are caught in code: the local model called them clear.
+- Inside Docker a Vision worktree's `.git` points to a Windows path: code that lists or reads
+  files must not need git there (`CodeWorkspace.files` walks the folder instead).
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
   `.env`, never in `config.yaml` or git.
 
@@ -78,6 +89,7 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
 | `core/orchestrator.py` | The brain: memory, routing, tools, reflection, lessons |
 | `core/agent.py`, `core/tools.py`, `core/approvals.py` | Agent loop, tool registry, approval tiers 0–3 |
 | `core/router.py` | Model profiles, local first, free cloud fallbacks, live ranking of cloud models |
+| `core/builder.py` | Phase 18: new projects from Chat (interview, checked plan, build, tests, repairs) |
 | `core/model_choice.py` | Phase 17: Auto / Local / Cloud per conversation, personal and hard checks, weekly cloud scores |
 | `core/memory.py`, `core/db.py` | SQLite memory + vectors; shared store base class |
 | `core/research.py`, `core/web.py`, `core/library.py` | Web research, safe fetching, library + news watches |

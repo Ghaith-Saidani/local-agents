@@ -57,6 +57,14 @@ def model_scores_file(tmp_path_factory, monkeypatch):
     return f
 
 
+@pytest.fixture(autouse=True)
+def built_projects_file(tmp_path_factory, monkeypatch):
+    """Projects Vision builds (Phase 18) are listed in a temporary file in tests."""
+    f = tmp_path_factory.mktemp("projects") / "projects.json"
+    monkeypatch.setattr("core.projects.registry_file", lambda: f)
+    return f
+
+
 @pytest.fixture
 def store(tmp_path):
     s = MemoryStore(base_dir=tmp_path, embed_fn=fake_embed, dedupe_distance=0.05)
