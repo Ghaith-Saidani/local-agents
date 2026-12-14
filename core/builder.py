@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,10 +32,13 @@ from .projects import (
     Project,
     check_syntax,
     load_projects,
+    named_in,
     register_project,
     run_git,
 )
 from .router import ask
+from .runner import TEXT as RUN_TEXT
+from .runner import instructions, run_info
 from .sandbox import tail
 
 if TYPE_CHECKING:
@@ -44,9 +48,11 @@ if TYPE_CHECKING:
 # "je veux créer une petite application". Not a tool or skill ("make a tool that…": skills).
 NEW_PROJECT = re.compile(
     r"\b(?:build|create|make|start|set up|scaffold|code|write)\b(?:\W+\w+){0,6}?\W+"
-    r"(?:project|app|application|bot|chatbot|website|web site|site|game|api|cli|program)\b"
+    r"(?:project|app|application|bot|chatbot|website|web site|site|web ?page|page|game|api|cli|"
+    r"program|dashboard|counter|calculator|tracker|converter|quiz)\b"
     r"|\b(?:construire|créer|creer|crée|cree|faire|fais|démarrer|demarrer|monter|coder)\b"
-    r"(?:\W+\w+){0,6}?\W+(?:projet|appli|application|bot|chatbot|site|jeu|api|programme)\b",
+    r"(?:\W+\w+){0,6}?\W+(?:projet|appli|application|bot|chatbot|site|page|jeu|api|programme|"
+    r"compteur|calculatrice|convertisseur)\b",
     re.IGNORECASE,
 )
 CANCEL = re.compile(r"^\W*(?:cancel|stop|never mind|annule|annuler|arrête|laisse tomber)\b", re.I)
@@ -81,7 +87,7 @@ TEXT = {
         "no_plan": "I couldn't write a plan that passes the checks ({e}). Say what to change, "
         "or “cancel”.",
         "building": "Building **{name}** in `{path}`. It takes a few minutes (the first test "
-        "run also prepares its Docker image). Ask me “how is it going?” any time.",
+        "run also prepares its Docker image). Each step shows below as it happens.",
         "progress": "Still building **{name}**: {step}.",
         "stopped": "Building **{name}** stopped (Vision restarted). What was written is in "
         "`{path}`; delete that folder and ask again to start over.",
@@ -126,7 +132,7 @@ TEXT = {
         "no_plan": "Je n'ai pas pu écrire un plan qui passe les vérifications ({e}). Dis ce "
         "qu'il faut changer, ou « annule ».",
         "building": "Je construis **{name}** dans `{path}`. Ça prend quelques minutes (le "
-        "premier test prépare aussi son image Docker). Demande-moi « ça avance ? » quand tu veux.",
+        "premier test prépare aussi son image Docker). Chaque étape s'affiche ci-dessous.",
         "progress": "Toujours en construction (**{name}**) : {step}.",
         "stopped": "La construction de **{name}** s'est arrêtée (Vision a redémarré). Ce qui a "
         "été écrit est dans `{path}` ; supprime ce dossier et redemande pour recommencer.",
@@ -271,9 +277,7 @@ def wants_new_project(text: str) -> bool:
     return bool(NEW_PROJECT.search(text))
 
 
-def names(text: str, project: str) -> bool:
-    """Does the text name this project (as a word: "proj" is not in "project")?"""
-    return re.search(rf"(?<![\w-]){re.escape(project)}(?![\w-])", text, re.IGNORECASE) is not None
+names = named_in  # kept for core/coder.py
 
 
 def projects_dir() -> Path:
@@ -298,10 +302,16 @@ def check_questions(data: dict, lang: str) -> list[dict]:
     return out[:5]
 
 
+def in_folder(command, name: str = "") -> str:
+    """A command run inside the project folder: without a leading "cd <folder> &&", nor the
+    project's own folder in its paths (`pytest quiz/test_quiz.py` for the project `quiz`)."""
+    command = re.sub(r"^\s*cd\s+[^&;]+(?:&&|;)\s*", "", str(command or "")).strip()[:200]
+    return re.sub(rf"(?<![\w/-]){re.escape(name)}/", "", command) if name else command
+
+
 def check_plan(plan: dict, name: str = "") -> dict:
-    """The plan as code accepts it, or ValueError saying what is wrong. Paths that start with
-    the project's own folder name lose it (the local model wrote `quiz/main.py` for the
-    project `quiz`, so its test command found nothing: Phase 19)."""
+    """The plan as code accepts it, or ValueError saying what is wrong. Paths and commands are
+    relative to the project folder: a leading "<name>/" or "cd <folder> &&" is dropped."""
     lang = plan.get("language")
     if lang not in IMAGES:
         raise ValueError("language must be python or javascript")
@@ -316,7 +326,8 @@ def check_plan(plan: dict, name: str = "") -> dict:
     files, seen = [], set()
     for f in plan.get("files") or []:
         path = str(f.get("path", "")).strip().replace("\\", "/").removeprefix("./")
-        path = path.removeprefix(f"{name}/") if name else path
+        if name:
+            path = path.removeprefix(f"{name}/")
         if path in skip or path in seen:
             continue
         if not PATH.match(path):  # relative, no "..", no hidden file (so never .git)
@@ -327,7 +338,7 @@ def check_plan(plan: dict, name: str = "") -> dict:
         raise ValueError(f"{len(files)} files (2 to {MAX_FILES} expected)")
     if not any("test" in f["path"].lower() for f in files):
         raise ValueError("no test file")
-    tests = unnested(str(plan.get("test_command", "")).strip()[:200], name) or DEFAULT_TESTS[lang]
+    tests = in_folder(plan.get("test_command", ""), name) or DEFAULT_TESTS[lang]
     if (
         lang == "python"
         and "pytest" in tests
@@ -341,13 +352,8 @@ def check_plan(plan: dict, name: str = "") -> dict:
         "packages": packages,
         "files": files,
         "test_command": tests,
-        "run_command": unnested(str(plan.get("run_command", "")).strip()[:200], name),
+        "run_command": in_folder(plan.get("run_command", ""), name),
     }
-
-
-def unnested(command: str, name: str) -> str:
-    """A command without the project's own folder in its paths (it runs inside it)."""
-    return re.sub(rf"(?<![\w/-]){re.escape(name)}/", "", command) if name else command
 
 
 def dependency_files(plan: dict, name: str) -> dict[str, str]:
@@ -593,14 +599,24 @@ class Builder:
         folder = projects_dir() / d["name"]
         if folder.exists() or d["name"] in load_projects():
             return t["exists"].format(name=d["name"]), [t["plan_c"][2]]
-        d["step"], d["progress"] = "building", "…"
+        d["step"], d["progress"], d["started"], d["steps"] = "building", "…", time.time(), []
         await asyncio.to_thread(self.drafts.save, conversation_id, d)
         self.jobs[conversation_id] = asyncio.create_task(self._run(conversation_id, d, folder))
         return t["building"].format(name=d["name"], path=folder), []
 
     async def _progress(self, conversation_id: str, d: dict, step: str) -> None:
+        """The current step, and every step so far (shown live in the chat)."""
         d["progress"] = step
+        d.setdefault("steps", []).append({"at": time.time(), "step": step})
         await asyncio.to_thread(self.drafts.save, conversation_id, d)
+
+    def status(self, conversation_id: str) -> dict:
+        """The build of this conversation, for the chat's progress card."""
+        d = self.drafts.get(conversation_id)
+        if d is None or d.get("step") != "building" or conversation_id not in self.jobs:
+            return {"building": False}
+        return {"building": True, "name": d["name"], "started": d.get("started", 0),
+                "steps": d.get("steps", [])}  # fmt: skip
 
     async def _run(self, conversation_id: str, d: dict, folder: Path) -> None:
         try:
@@ -609,8 +625,15 @@ class Builder:
             log_event("builder_error", project=d["name"], error=repr(e))
             result = f"Building {d['name']} failed: {e}"
         await asyncio.to_thread(self.drafts.save, conversation_id, d, "closed")
+        meta = None
+        if d["name"] in load_projects() and run_info(d["name"]).get("run_command"):
+            how = instructions(load_projects()[d["name"]], run_info(d["name"]), d["lang"])
+            result += f"\n\n{how}"
+            meta = {"choices": [RUN_TEXT[d["lang"]]["button"]]}
         if self.store is not None:
-            await asyncio.to_thread(self.store.add_message, conversation_id, "assistant", result)
+            await asyncio.to_thread(
+                self.store.add_message, conversation_id, "assistant", result, meta=meta
+            )
         if self.notify is not None:
             await asyncio.to_thread(self.notify, f"Project {d['name']}", result.replace("**", ""))
         self.jobs.pop(conversation_id, None)
@@ -650,7 +673,10 @@ class Builder:
         await asyncio.to_thread(run_git, folder, "commit", "-q", "-m", "First version (Vision)")
         register_project(name, {"path": str(folder), "test_command": plan["test_command"],
                                 "base_branch": "main", "cloud": cloud,
-                                "base_image": plan["base_image"]})  # fmt: skip
+                                "base_image": plan["base_image"],
+                                "run_command": plan["run_command"],
+                                "language": plan["language"],
+                                "packages": plan["packages"]})  # fmt: skip
         log_event("builder_written", project=name, files=len(files), cloud=cloud,
                   tests="off" if result is None else "pass" if result.ok else "fail")  # fmt: skip
         head = f"**{name}** is created in `{folder}` ({len(files)} files, its own git repo)."
@@ -662,17 +688,21 @@ class Builder:
                 worked = f"whole files rewritten from the test output, {rounds} round(s)"
                 self.guides.after_hard_task("build", d["request"], rounds + 1,
                                             tail(first_failure, 900), worked)  # fmt: skip
-            run = f" Run it with `{plan['run_command']}`." if plan["run_command"] else ""
-            return f"{head} Its tests pass in Docker ({result.seconds} s).{run}{how}"
+            return f"{head} Its tests pass in Docker ({result.seconds} s).{how}"
         await progress("tests still fail: a Coder task works on them")
         task = await self.coder.fix(
             FIX_TASK.format(summary=plan["summary"]), name, _quiet, None, cloud
         )
         log_event("builder_fix_task", project=name, status=task["status"])
+        if task["status"] == "ready":
+            return (
+                f"{head} Its tests still failed after {REPAIR_ROUNDS} repairs, so a Coder task "
+                f"fixed them on branch `{task['branch']}`: on the Code page, open that task, "
+                "check the change and click **Merge into main**." + how
+            )
         return (
-            f"{head} Its tests still failed after {REPAIR_ROUNDS} repairs, so a Coder task "
-            f"worked on them (status **{task['status']}**, branch `{task['branch']}`): review "
-            "it on the Code page." + how
+            f"{head} Its tests still fail: a Coder task tried to fix them (status "
+            f"**{task['status']}**, branch `{task['branch']}`). See it on the Code page." + how
         )
 
     def _budget(self, cloud: bool) -> int:

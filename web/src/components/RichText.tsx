@@ -3,25 +3,31 @@ import type { Source } from "../api";
 
 /**
  * Minimal, safe text renderer: clickable URLs, [n] citations linked to their source,
- * "# / ##" headings and "- " bullets. No HTML is ever injected.
+ * "# / ##" headings, "- " bullets, `code` and ``` blocks. No HTML is ever injected.
  */
 export default function RichText({ text, sources = [] }: { text: string; sources?: Source[] }) {
   const byN = new Map(sources.map((s) => [s.n, s]));
-  return (
-    <div className="rich">
-      {text.split("\n").map((line, i) => {
-        if (line.startsWith("## ")) return <h4 key={i}>{inline(line.slice(3), byN)}</h4>;
-        if (line.startsWith("# ")) return <h3 key={i}>{inline(line.slice(2), byN)}</h3>;
-        if (/^\s*[-*•] /.test(line))
-          return <div key={i} className="bullet">• {inline(line.replace(/^\s*[-*•] /, ""), byN)}</div>;
-        if (!line.trim()) return <div key={i} className="gap" />;
-        return <div key={i}>{inline(line, byN)}</div>;
-      })}
-    </div>
-  );
+  const out: ReactNode[] = [];
+  let code: string[] | null = null; // lines inside a ``` block, shown as they are
+  text.split("\n").forEach((line, i) => {
+    if (line.trimStart().startsWith("```")) {
+      if (code) out.push(<pre key={i} className="code"><code>{code.join("\n")}</code></pre>);
+      code = code ? null : [];
+      return;
+    }
+    if (code) return void code.push(line);
+    if (line.startsWith("## ")) out.push(<h4 key={i}>{inline(line.slice(3), byN)}</h4>);
+    else if (line.startsWith("# ")) out.push(<h3 key={i}>{inline(line.slice(2), byN)}</h3>);
+    else if (/^\s*[-*•] /.test(line))
+      out.push(<div key={i} className="bullet">• {inline(line.replace(/^\s*[-*•] /, ""), byN)}</div>);
+    else if (!line.trim()) out.push(<div key={i} className="gap" />);
+    else out.push(<div key={i}>{inline(line, byN)}</div>);
+  });
+  if (code) out.push(<pre key="end" className="code"><code>{(code as string[]).join("\n")}</code></pre>);
+  return <div className="rich">{out}</div>;
 }
 
-const TOKEN = /(https?:\/\/[^\s)\]]+|\[\d+\]|\*\*[^*]+\*\*)/g;
+const TOKEN = /(https?:\/\/[^\s)\]`]+|\[\d+\]|\*\*[^*]+\*\*|`[^`]+`)/g;
 
 function inline(line: string, byN: Map<number, Source>): ReactNode[] {
   return line.split(TOKEN).map((part, i) => {
@@ -39,6 +45,7 @@ function inline(line: string, byN: Map<number, Source>): ReactNode[] {
       );
     }
     if (part.startsWith("**") && part.endsWith("**")) return <b key={i}>{part.slice(2, -2)}</b>;
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
     return <Fragment key={i}>{part}</Fragment>;
   });
 }
@@ -47,7 +54,7 @@ function shorten(url: string): string {
   try {
     const u = new URL(url);
     const path = u.pathname.length > 30 ? u.pathname.slice(0, 30) + "…" : u.pathname;
-    return u.hostname.replace(/^www\./, "") + (path === "/" ? "" : path);
+    return u.host.replace(/^www\./, "") + (path === "/" ? "" : path); // host keeps the port
   } catch {
     return url;
   }

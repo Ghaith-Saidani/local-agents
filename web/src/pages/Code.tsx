@@ -12,6 +12,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   pushed: { label: "Pushed", cls: "st-pushed" },
   pr: { label: "Pull request", cls: "st-pushed" },
   discarded: { label: "Discarded", cls: "st-discarded" },
+  merged: { label: "Merged", cls: "st-pushed" },
 };
 
 export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
@@ -80,12 +81,13 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
     }
   };
 
-  const act = async (what: "push" | "pr" | "discard") => {
+  const act = async (what: "push" | "pr" | "discard" | "merge") => {
     if (!open) return;
     const ask = {
       push: `Push branch "${open.branch}" to GitHub?`,
       pr: `Push "${open.branch}" and open a pull request into ${projects.find((p) => p.name === open.project)?.base ?? "main"}?`,
       discard: "Delete this task's working copy and its branch? This can't be undone.",
+      merge: `Merge "${open.branch}" into ${projects.find((p) => p.name === open.project)?.base ?? "main"} of ${open.project}, on this PC?`,
     }[what];
     if (!confirm(ask)) return;
     setActing(what);
@@ -94,6 +96,7 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
       if (what === "push") await api.pushTask(open.id);
       if (what === "pr") await api.openPr(open.id);
       if (what === "discard") await api.discardTask(open.id);
+      if (what === "merge") await api.mergeTask(open.id);
       await load();
       await show(open.id);
     } catch (err) {
@@ -198,14 +201,23 @@ export default function CodePage({ cloudReady }: { cloudReady: boolean }) {
                 </p>
               )}
               <div className="row">
-                <button className="btn" onClick={() => act("push")} disabled={!canShip || !!acting || open.status === "pushed"}>
-                  {acting === "push" ? "Pushing…" : <><Icon name="upload" /> Push branch</>}
-                </button>
-                <button className="btn primary" onClick={() => act("pr")} disabled={!canShip || !!acting}>
-                  {acting === "pr" ? "Opening…" : <><Icon name="merge" /> Open pull request</>}
-                </button>
+                {open.local ? (
+                  <button className="btn primary" onClick={() => act("merge")} disabled={!canShip || !!acting}
+                    title="This project has no GitHub repo: merge the change into its main branch, on this PC">
+                    {acting === "merge" ? "Merging…" : <><Icon name="merge" /> Merge into main</>}
+                  </button>
+                ) : (
+                  <>
+                    <button className="btn" onClick={() => act("push")} disabled={!canShip || !!acting || open.status === "pushed"}>
+                      {acting === "push" ? "Pushing…" : <><Icon name="upload" /> Push branch</>}
+                    </button>
+                    <button className="btn primary" onClick={() => act("pr")} disabled={!canShip || !!acting}>
+                      {acting === "pr" ? "Opening…" : <><Icon name="merge" /> Open pull request</>}
+                    </button>
+                  </>
+                )}
                 <span className="spacer" />
-                <button className="btn danger" onClick={() => act("discard")} disabled={open.status === "discarded" || !!acting}>
+                <button className="btn danger" onClick={() => act("discard")} disabled={["discarded", "merged"].includes(open.status) || !!acting}>
                   <Icon name="trash" /> Discard
                 </button>
               </div>

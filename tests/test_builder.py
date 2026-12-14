@@ -53,6 +53,9 @@ PLAN = json.dumps(
         "Build me a website for my recipes",
         "je veux créer une petite application de notes",
         "can you make a small game in Python?",
+        "build me a small flask web page that shows how many days until my next birthday",
+        "make me a birthday counter",
+        "crée une page qui compte les jours",
     ],
 )
 def test_new_project_requests(text):
@@ -78,6 +81,13 @@ def test_plan_is_checked_in_code():
     assert plan["base_image"] == "python:3.10-slim" and "pytest" in plan["packages"]
     odd = {**json.loads(PLAN), "base_image": "evil/image:latest"}
     assert b.check_plan(odd)["base_image"] == "python:3.12-slim"  # unknown image: the default
+    nested = {**json.loads(PLAN), "run_command": "cd Desktop\\Projects\\demo && python app.py",
+              "test_command": "cd demo; pytest -q",
+              "files": [{"path": "demo/app.py", "purpose": "app"},
+                        {"path": "demo/test_app.py", "purpose": "tests"}]}  # fmt: skip
+    clean = b.check_plan(nested, "demo")
+    assert [f["path"] for f in clean["files"]] == ["app.py", "test_app.py"]
+    assert (clean["run_command"], clean["test_command"]) == ("python app.py", "pytest -q")
     for bad in (
         {"language": "cobol"},
         {"packages": ["rasa; rm -rf /"]},
@@ -209,7 +219,9 @@ def test_build_writes_tests_repairs_commits_registers(
         reply, _ = await builder.turn(cid, "Build it", True)
         assert reply.startswith("Building **rasa-demo**")
         assert "Still building" in (await builder.turn(cid, "how is it going?", True))[0]
+        assert builder.status(cid)["building"] and builder.status(cid)["name"] == "rasa-demo"
         await builder.jobs[cid]
+        assert builder.status(cid) == {"building": False}
 
     run(go())
     folder = tmp_path / "Projects" / "rasa-demo"
@@ -225,7 +237,13 @@ def test_build_writes_tests_repairs_commits_registers(
     project = load_projects()["rasa-demo"]
     assert project.cloud and project.base_image == "python:3.10-slim"
     assert all(c["allow_cloud"] and c["profile"] == "code" for c in router.calls[2:])
-    last = store.get_messages(cid)[-1]["content"]
+    done = store.get_messages(cid)[-1]
+    assert "pip install -r requirements.txt" in done["content"]  # how to run it, always
+    assert done["meta"]["choices"] == ["Run it for me"]
+    row = builder.drafts._one("SELECT data FROM project_drafts WHERE conversation_id = ?", (cid,))
+    steps = [s["step"] for s in json.loads(row["data"])["steps"]]
+    assert steps[0].startswith("writing bot.py") and "running the tests" in steps[2]
+    last = done["content"]
     assert ("tests pass" in last) != fix_task and notes[0][0] == "Project rasa-demo"
     assert builder.coder.fixed == ([("rasa-demo", True)] if fix_task else [])
 

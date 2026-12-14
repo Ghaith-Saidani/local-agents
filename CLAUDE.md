@@ -77,6 +77,10 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
   before the first commit. Built projects are listed in `memory/projects.json` (out of git);
   `config.yaml` projects stay first. **Ask when unclear:** very short vague requests ("fix it")
   are caught in code: the local model called them clear.
+- **Running built projects** (`core/runner.py`): the project a chat is about is picked in code
+  (named here, else last named in the chat: `pick_project`). "How do I run it?" gets exact steps;
+  "run it for me" runs it in Docker after a card (127.0.0.1 only, 30 min). Projects with no
+  remote get **Merge into main** on the Code page. Builds show their steps live in Chat.
 - **Guides** (Phase 19, `core/guides.py`, `skills/guides/*.md`): the kind of task (fix, feature,
   plan, learn, explain, write) is found by words in code, and the guide is put in the prompt (at
   most 2, 900 characters). The Coder also asks for and checks the guide's JSON fields (`cause`,
@@ -97,6 +101,7 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
 | `core/agent.py`, `core/tools.py`, `core/approvals.py` | Agent loop, tool registry, approval tiers 0–3 |
 | `core/router.py` | Model profiles, local first, free cloud fallbacks, live ranking of cloud models |
 | `core/builder.py` | Phase 18: new projects from Chat (interview, checked plan, build, tests, repairs) |
+| `core/runner.py` | Run a built project in Docker after a card, or say how; "stop it" |
 | `core/guides.py`, `skills/guides/` | Phase 19: written guides (picked in code), SKILL.md import (cleaned), learned guides (approval card) |
 | `core/model_choice.py` | Phase 17: Auto / Local / Cloud per conversation, personal and hard checks, weekly cloud scores |
 | `core/memory.py`, `core/db.py` | SQLite memory + vectors; shared store base class |

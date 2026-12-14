@@ -25,6 +25,7 @@ export interface Message {
     memories_used?: string[];
     screen?: { text: string; title?: string; app?: string } | boolean;
     choices?: string[]; // answer buttons (new-project interview, Phase 18)
+    building?: boolean; // a new project is being built: the chat shows its progress
   };
   created_at: string;
   rating: number | null;
@@ -195,7 +196,7 @@ export interface PcHealth {
   warnings: string[];
 }
 
-export type CodeStatus = "running" | "ready" | "failed" | "untested" | "pushed" | "pr" | "discarded";
+export type CodeStatus = "running" | "ready" | "failed" | "untested" | "pushed" | "pr" | "discarded" | "merged";
 
 export interface CodeTask {
   id: string;
@@ -214,6 +215,14 @@ export interface CodeTask {
   created_at: string;
   updated_at: string;
   diff?: string;
+  local?: boolean; // no remote (a project Vision built): Merge into main instead of Push
+}
+
+export interface BuildStatus {
+  building: boolean;
+  name?: string;
+  started?: number; // seconds since 1970 (the PC's clock)
+  steps?: { at: number; step: string }[];
 }
 
 export interface Project {
@@ -432,7 +441,7 @@ export type ChatEvent =
   | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
   | { type: "approval_decided"; id: string; status: string }
-  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean; listen?: boolean; choices?: string[] }
+  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean; listen?: boolean; choices?: string[]; building?: boolean }
   | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
@@ -514,6 +523,8 @@ export const api = {
   projects: () => req<{ docker: boolean; projects: Project[] }>("GET", "/api/projects"),
   codeTasks: () => req<CodeTask[]>("GET", "/api/code/tasks"),
   codeTask: (id: string) => req<CodeTask>("GET", `/api/code/tasks/${id}`),
+  mergeTask: (id: string) => req<{ message: string }>("POST", `/api/code/tasks/${id}/merge`),
+  buildStatus: (cid: string) => req<BuildStatus>("GET", `/api/conversations/${cid}/build`),
   pushTask: (id: string) => req<{ message: string }>("POST", `/api/code/tasks/${id}/push`),
   openPr: (id: string) => req<{ url: string }>("POST", `/api/code/tasks/${id}/pr`),
   discardTask: (id: string) => req("DELETE", `/api/code/tasks/${id}`),

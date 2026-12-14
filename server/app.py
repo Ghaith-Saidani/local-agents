@@ -390,6 +390,12 @@ async def list_conversations():
     return _store().list_conversations()
 
 
+@app.get("/api/conversations/{cid}/build")
+async def build_status(cid: str):
+    """A new project being built in this conversation: its steps so far (Phase 18)."""
+    return await asyncio.to_thread(state["vision"].builder.status, cid)
+
+
 @app.get("/api/conversations/{cid}/messages")
 async def get_messages(cid: str):
     if not _store().get_conversation(cid):
@@ -645,8 +651,13 @@ async def code_task_detail(tid: str):
     task = _coder().tasks.get(tid)
     if not task:
         raise HTTPException(404, "task not found")
-    diff = "" if task["status"] == "discarded" else await _coder_call(_coder().diff, tid)
-    return {**task, "diff": diff}
+    diff = (
+        "" if task["status"] in ("discarded", "merged") else await _coder_call(_coder().diff, tid)
+    )
+    local = False  # no remote (a project Vision built): "Merge into main" instead of a push
+    if task["status"] in ("ready", "untested"):
+        local = not await _coder_call(lambda: _coder().tasks.workspace(task).has_remote())
+    return {**task, "diff": diff, "local": local}
 
 
 # Clicking Push / Open PR in the dashboard IS the user's approval for that action.
@@ -658,6 +669,12 @@ async def code_push(tid: str):
 @app.post("/api/code/tasks/{tid}/pr")
 async def code_pr(tid: str):
     return {"url": await _coder_call(_coder().open_pr, tid)}
+
+
+@app.post("/api/code/tasks/{tid}/merge")
+async def code_merge(tid: str):
+    """Clicking Merge into main IS the user's approval (projects with no remote only)."""
+    return {"message": await _coder_call(_coder().merge, tid)}
 
 
 @app.delete("/api/code/tasks/{tid}")
