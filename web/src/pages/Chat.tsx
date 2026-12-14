@@ -22,6 +22,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const [newCloud, setNewCloud] = useState(false);
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false); // stream lost, answer still coming
+  const [showList, setShowList] = useState(false); // phone: the conversation list replaces the chat
   const list = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true); // follow new messages only while the user is at the bottom
 
@@ -44,6 +45,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const open = async (c: Conversation | null) => {
     if (busy) return;
     atBottom.current = true;
+    setShowList(false);
     setCurrent(c);
     setLiveEvents([]);
     setError("");
@@ -142,8 +144,11 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const answered = liveEvents.some((e) => e.type === "answer");
 
   return (
-    <div className="chat-layout">
+    <div className={`chat-layout ${showList ? "list-open" : ""}`}>
       <aside className="conv-list">
+        <button className="btn mobile-only" onClick={() => setShowList(false)}>
+          <Icon name="chevronLeft" /> Back to the chat
+        </button>
         <button className="btn primary full" onClick={() => open(null)} disabled={busy}>
           <Icon name="plus" /> New conversation
         </button>
@@ -162,6 +167,9 @@ export default function ChatPage({ user, cloudReady }: Props) {
 
       <section className="chat">
         <header className="chat-header">
+          <button className="btn mobile-only" title="Conversations" onClick={() => setShowList(true)} disabled={busy}>
+            <Icon name="clock" />
+          </button>
           <button className="btn mobile-only" title="New conversation" onClick={() => open(null)} disabled={busy}><Icon name="plus" /></button>
           <h2 className="grow">{current?.title ?? "New conversation"}</h2>
           <label className={`cloud-toggle ${cloudOn ? "on" : ""}`} title={

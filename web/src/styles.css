@@ -371,6 +371,10 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
   h2 { font-size: 19px; }
   .chat-layout { grid-template-columns: 1fr; }
   .conv-list { display: none; }
+  .chat-layout.list-open .conv-list { display: flex; border-right: none; }
+  .chat-layout.list-open .chat { display: none; }
+  .conv { padding: 10px 8px; font-size: 14px; }
+  .conv .icon-btn { opacity: .6; }  /* no hover on a phone: keep delete visible */
   .mobile-only { display: inline-flex; }
   .chat-header, .composer, .messages { padding-left: 10px; padding-right: 10px; }
   .bubble { max-width: 92%; }
