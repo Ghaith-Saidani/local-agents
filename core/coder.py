@@ -27,9 +27,18 @@ from .config import load_config
 from .db import SQLiteStore, new_id, now_str
 from .language import NAMES, reply_language
 from .logger import log_event
-from .projects import WALK_SKIP, CodeWorkspace, GitError, Project, get_project, load_projects
+from .projects import (
+    WALK_SKIP,
+    CodeWorkspace,
+    GitError,
+    Project,
+    get_project,
+    load_projects,
+    run_git,
+)
 from .research import bm25_rank
 from .router import Router, ask
+from .safety import SafetyError
 from .sandbox import RunResult, Sandbox, tail
 
 CODE_SUFFIXES = {
@@ -678,6 +687,28 @@ class Coder:
         url = ws.open_pr(task["summary"] or task["task"][:72], body, task.get("base", ""))
         self.tasks.update(tid, status="pr", pr_url=url)
         return url
+
+    def merge(self, tid: str) -> str:
+        """Merge a finished task into its project's main branch, on this PC: for projects
+        with no remote (like those Vision builds), where Push and Open PR can't work. Your
+        checkout must be on that branch with no uncommitted changes."""
+        task = self._task(tid, allowed=("ready", "untested"))
+        ws = self.tasks.workspace(task)
+        project = ws.project
+        if ws.has_remote():
+            raise SafetyError(f"{project.name} has a remote: push it or open a pull request.")
+        current = run_git(project.path, "branch", "--show-current").strip()
+        if current != project.base_branch:
+            raise SafetyError(
+                f"{project.name} is on branch '{current}', not {project.base_branch}."
+            )
+        if run_git(project.path, "status", "--porcelain", "--untracked-files=no").strip():
+            raise SafetyError(f"{project.name} has uncommitted changes: commit or undo them first.")
+        run_git(project.path, "merge", "--no-ff", "--no-edit", ws.branch)
+        ws.remove()  # the worktree and its branch: the work is now on main
+        self.tasks.update(tid, status="merged")
+        log_event("code_task_merged", id=tid, project=project.name)
+        return f"Merged into {project.base_branch} of {project.name}."
 
     def discard(self, tid: str) -> None:
         task = self._task(tid)

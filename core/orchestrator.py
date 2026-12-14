@@ -50,11 +50,12 @@ from .mcp_client import ConnectorError, Connectors
 from .model_choice import choose, load_scores, personal, project_cloud_ok
 from .operator import Organizer
 from .operator_tools import make_operator_tools
-from .projects import load_projects
+from .projects import load_projects, pick_project
 from .recap import RecapStore
 from .research import Researcher, ResearchResult
 from .reviewer import Reviewer, Reviews, for_chat, parse_request
 from .router import NoModelAvailable, Router, ask
+from .runner import Runner
 from .scheduler import Scheduler
 from .screen import screen_message, wants_memory
 from .skills import MAKE_SKILL, SkillError, Skills, result_text
@@ -343,6 +344,7 @@ class Vision:
             store,
             notify=lambda title, body: self.scheduler.notify(title, body, link="chat"),
         )
+        self.runner = Runner(getattr(self.coder, "sandbox", None))  # run a built project
         self._background: set[asyncio.Task] = set()
         self._warmed = -60.0  # time.monotonic() of the last warm_up
         self.auto_route = self.cfg["research"].get("auto_route", True)
@@ -514,11 +516,13 @@ class Vision:
             )
         if route != "web" and not load_projects():
             return []
-        self._upgrade(route, user_text, ctx)
+        # which project: named here, else the one named last in this chat (decided in code)
+        project = pick_project(user_text, [m["content"] for m in history]) or ""
+        self._upgrade(route, f"{user_text} {project}", ctx)
         tool, args = {
             "web": ("research", {"question": query}),
-            "code_question": ("code_question", {"question": query}),
-            "code_change": ("code_change", {"task": query}),
+            "code_question": ("code_question", {"question": query, "project": project}),
+            "code_change": ("code_change", {"task": query, "project": project}),
         }[route]
         func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
         return await self._auto_call(tool, args, lambda: func(**args, ctx=ctx), ctx)
@@ -768,8 +772,20 @@ class Vision:
         built = None if screen else await self.builder.turn(conversation_id, user_text, cloud_ok)
         if built is not None:
             reply, choices = built
+            building = conversation_id in self.builder.jobs  # the chat shows its progress
             return await self._study_reply(conversation_id, user_text, reply, False, emit,
-                                           choices=choices, personal=is_personal)  # fmt: skip
+                                           choices=choices, personal=is_personal,
+                                           building=building)  # fmt: skip
+        # "how do I run it?" / "run it for me" / "stop it" for a project Vision built
+        if not screen:
+            earlier = [m["content"] for m in self.store.get_messages(conversation_id)][-12:]
+            ran = await self.runner.turn(
+                conversation_id, user_text, earlier,
+                self.approver(emit, conversation_id, agent="runner"), reply_language(user_text),
+            )  # fmt: skip
+            if ran is not None:
+                return await self._study_reply(conversation_id, user_text, ran[0], False, emit,
+                                               choices=ran[1], personal=is_personal)  # fmt: skip
 
         # each look is about what is on screen now: earlier screens would only mislead
         history = [] if screen else self._history(conversation_id)
@@ -922,6 +938,7 @@ class Vision:
         emit: Emit,
         choices: list[str] | None = None,
         personal: bool = False,
+        building: bool = False,
     ) -> dict:
         """A quiz or new-project step: answered in code, no memories, no reflection.
         `listen`: a quiz is still running, so the voice listens for the answer without the
@@ -929,10 +946,11 @@ class Vision:
         self.store.add_message(
             conversation_id, "user", user_text, meta={"personal": True} if personal else None
         )
-        meta = {"study": True, **({"choices": choices} if choices else {})}
+        meta = {"study": True, **({"choices": choices} if choices else {}),
+                **({"building": True} if building else {})}  # fmt: skip
         mid = self.store.add_message(conversation_id, "assistant", reply, meta=meta)
         await emit({"type": "answer", "message_id": mid, "content": reply, "models": [],
-                    "listen": listen, "choices": choices or []})  # fmt: skip
+                    "listen": listen, "choices": choices or [], "building": building})  # fmt: skip
         return {"message_id": mid, "answer": reply, "memories_saved": [],
                 "skill_suggestion": None, "listen": listen}  # fmt: skip
 
