@@ -47,3 +47,23 @@ Measured in the built-in browser on a 20-message conversation:
   bottom, the list follows the steps and the answer (gap stays at 1 px); scrolled up at
   300 px, it stays at 300 px while the answer arrives.
 - `npm run build` (TypeScript check + Vite) passes. No Python changed.
+
+## Follow-up: chat history on the phone
+
+**Problem:** on the phone, there was no way to open an older conversation. Below 760 px the
+conversation list was hidden (`.conv-list { display: none }`), and the chat header only had
+a "+" (new conversation) button.
+
+**What changed:** a clock button in the chat header (phone only) shows the conversation
+list in place of the chat. Tapping a conversation opens it (at its latest message). "Back to
+the chat" returns to the chat without changing anything. On the phone, the delete buttons
+stay visible (there is no hover on a touch screen); deleting still asks first. The PC layout
+is unchanged.
+
+| Chat header | Conversation list |
+|---|---|
+| ![clock button](img/chat-history-phone-button.jpg) | ![list](img/chat-history-phone-list.jpg) |
+
+Checked at the phone preset: the list opens, scrolls, a tap opens the Docker quiz at its
+last message, "Back" returns to the chat; at PC width the new buttons are hidden.
+`npm run build` passes.
