@@ -25,6 +25,8 @@ import numpy as np
 from .agent import Approve, Emit, _no_emit
 from .config import load_config
 from .db import SQLiteStore, new_id, now_str
+from .guides import Guides, coder_kinds, is_test_path
+from .guides import render as render_guides
 from .language import NAMES, reply_language
 from .logger import log_event
 from .projects import WALK_SKIP, CodeWorkspace, GitError, Project, get_project, load_projects
@@ -85,7 +87,7 @@ EDIT_SCHEMA = {
 }
 
 EDIT_PROMPT = """You are Vision's coding specialist, working on the project "{project}".
-
+{guide}
 Task: {task}
 {tests}{previous}
 Relevant code (excerpts):
@@ -94,11 +96,25 @@ Relevant code (excerpts):
 Make the smallest correct change that completes the task, and fix the cause in general:
 it must work for every similar input, not only the example in the task or the test.
 Keep the project's style. Change a test only if the test itself is wrong.
-Return JSON {{"summary": "one line, imperative, like a commit title", "edits": [{{"path":
+Return JSON {{{fields}"summary": "one line, imperative, like a commit title", "edits": [{{"path":
 "file path as shown above", "old": "exact text copied from the excerpt", "new": "replacement"}}]}}
 Rules for "old": copy 1-6 FULL lines exactly from the excerpts (same spaces), unique in the
 file. To add code, put a nearby line in "old" and repeat it in "new" with your addition.
-To create a new file, use "old": "" and the whole file in "new"."""
+To create a new file, use "old": "" and the whole file in "new".{rules}"""
+
+# Phase 19: what a guide asks for, as JSON fields and rules (checked in code)
+CAUSE_FIELD = '"cause": "what fails and why, in one sentence", '
+PLAN_FIELD = '"plan": ["one short step per line, in order"], '
+TEST_FIELDS = (
+    '"test_file": "the test file for the new test", '
+    '"new_test": "the new test function(s), whole, with the imports they need", '
+)
+TEST_RULE = (
+    "\nWrite the test first (test_file, new_test): it must fail on the code as it is now and "
+    "pass after your change. It is added at the end of test_file (created if missing). Put only "
+    "the code change in edits."
+)
+NO_TEST = "the guide asks for a test first: write it in new_test (it must fail now)"
 
 ASK_PROMPT = """You answer questions about the code of the project "{project}".
 Use only the excerpts below. Mention files as path:line. If the excerpts don't contain the
@@ -166,6 +182,51 @@ class Snippet:
     start: int  # 1-based, inclusive
     end: int
     text: str
+
+
+def edit_schema(cause: bool = False, plan: bool = False, test: bool = False) -> dict:
+    """EDIT_SCHEMA with the fields a guide asks for (flat: strings, a list of strings), in the
+    order the model should think: the cause, the test, the plan, then the edits."""
+    props, required = dict(EDIT_SCHEMA["properties"]), list(EDIT_SCHEMA["required"])
+    if plan:
+        props = {"plan": {"type": "array", "items": {"type": "string"}}, **props}
+        required.insert(0, "plan")
+    if test:
+        props = {"test_file": {"type": "string"}, "new_test": {"type": "string"}, **props}
+        required[:0] = ["test_file", "new_test"]
+    if cause:
+        props = {"cause": {"type": "string"}, **props}
+        required.insert(0, "cause")
+    return {**EDIT_SCHEMA, "properties": props, "required": required}
+
+
+def added_tests(plan: dict, edits: list[dict], ws: CodeWorkspace) -> list[dict]:
+    """The test edits of an answer: `new_test` added at the end of `test_file`, and the edits
+    to test files. Adding to an existing test file never needs an exact "old" text: a new test
+    with "old": "" is appended (the local model kept trying to create the file again)."""
+    added: dict[str, list[str]] = {}  # path -> new tests to add at its end
+    changed = []
+    code = str(plan.get("new_test") or "").strip()
+    if code:
+        path = str(plan.get("test_file") or "").strip().replace("\\", "/").removeprefix("./")
+        if not is_test_path(path):
+            raise ValueError(f"test_file '{path[:80]}' is not a test file (tests/... or test_*)")
+        added[path] = [code]
+    for e in edits:
+        path = str(e.get("path", "")).strip().replace("\\", "/")
+        if is_test_path(path) and not e.get("old"):
+            added.setdefault(path, []).append(str(e.get("new", "")).strip())
+        elif is_test_path(path):
+            changed.append(e)
+    out = []
+    for path, tests in added.items():
+        body = "\n\n\n".join(x for x in tests if x)
+        if ws.resolve(path).is_file():
+            current = ws.read(path)
+            out.append({"path": path, "old": current, "new": f"{current.rstrip()}\n\n\n{body}\n"})
+        else:
+            out.append({"path": path, "old": "", "new": body + "\n"})
+    return out + changed
 
 
 # ---------- finding the relevant code ----------
@@ -388,9 +449,11 @@ class Coder:
         tasks: CodeTasks,
         sandbox: Sandbox | None = None,
         index: FileIndex | None = None,
+        guides: Guides | None = None,
     ):
         cfg = load_config()["coder"]
         self.router = router
+        self.guides = guides  # Phase 19: written guides, picked in code per task
         self.index = index or FileIndex()
         self.tasks = tasks
         self.sandbox = sandbox or Sandbox()
@@ -439,9 +502,9 @@ class Coder:
         return found
 
     async def _context(
-        self, ws: CodeWorkspace, query: str, found: list[str], emit: Emit
+        self, ws: CodeWorkspace, query: str, found: list[str], emit: Emit, budget: int = 0
     ) -> list[Snippet]:
-        context = await asyncio.to_thread(select_context, ws, query, self.budget, found)
+        context = await asyncio.to_thread(select_context, ws, query, budget or self.budget, found)
         detail = ", ".join(f"{s.path}:{s.start}-{s.end}" for s in context)
         await emit({"type": "code_step", "step": "context", "detail": detail})
         return context
@@ -552,52 +615,109 @@ class Coder:
             await asyncio.to_thread(self.tasks.update, tid, status="failed", summary=f"Error: {e}")
             raise
 
+    def _guides_for(self, task: str, ws: CodeWorkspace, tests_fail: bool):
+        """The task's kinds and guides, decided in code (Phase 19)."""
+        if self.guides is None:
+            return [], []
+        named = len(mentioned(task, code_files(ws)))
+        kinds = coder_kinds(task, tests_fail, named)
+        return kinds, self.guides.choose(kinds, task)
+
+    async def _apply(self, ws: CodeWorkspace, edits: list[dict], first: list[dict], emit: Emit,
+                     approve: Approve | None) -> list[str]:  # fmt: skip
+        """Apply the edits; with `first` (test first), the new tests alone, run them (they
+        should fail: they test what is not there yet), then the rest."""
+        if not first or len(first) == len(edits):
+            return await asyncio.to_thread(ws.apply_edits, edits)
+        changed = await asyncio.to_thread(ws.apply_edits, first)
+        red = await self.run_tests(ws, emit, approve)
+        if red is not None:
+            detail = ("the new test fails before the change, as it should" if not red.ok
+                      else "the new test already passes: it does not test the change")  # fmt: skip
+            await emit({"type": "code_step", "step": "test first", "detail": detail})
+            log_event("guide_test_first", red=not red.ok)
+        try:
+            rest = await asyncio.to_thread(ws.apply_edits, [e for e in edits if e not in first])
+        except (ValueError, OSError):
+            await asyncio.to_thread(ws.reset)  # all or nothing, as before
+            raise
+        return list(dict.fromkeys(changed + rest))
+
     async def _fix_loop(self, tid, task, ws, emit, approve, allow_cloud) -> dict:
         baseline = await self.run_tests(ws, emit, approve)
         output = baseline.output if baseline and not baseline.ok else ""
         previous, summary, result, attempts = "", "", baseline, 0
         if baseline and baseline.ok:
             output = "(all tests pass before your change)"
+        kinds, guides = await asyncio.to_thread(
+            self._guides_for, task, ws, bool(baseline and not baseline.ok)
+        )
+        if guides:
+            await emit({"type": "guides_used", "items": [g.title for g in guides]})
+        names = {g.name for g in guides}
+        want_cause, want_plan = "debug" in names, "plan" in names
+        # test first: a new feature, or a bug that no test shows yet (reproduce it first)
+        test_first = "test-first" in names or (want_cause and bool(baseline and baseline.ok))
+        guide, rules = render_guides(guides), TEST_RULE if test_first else ""
+        fields = "".join(f for f, on in ((CAUSE_FIELD, want_cause), (TEST_FIELDS, test_first),
+                                         (PLAN_FIELD, want_plan)) if on)  # fmt: skip
+        schema = edit_schema(want_cause, want_plan, test_first)
+        budget = self.budget - len(guide) - len(rules)  # the guide takes the code's room
         found = await self._find(ws, f"{task}\n{output[-800:]}", emit)
+        tried: list[str] = []  # what went wrong, for a guide learned from a hard task
+        cause = ""
 
         for attempts in range(1, self.max_attempts + 1):
             await emit({"type": "code_step", "step": "locate", "detail": f"attempt {attempts}"})
-            context = await self._context(ws, f"{task}\n{output[-2000:]}", found, emit)
+            context = await self._context(ws, f"{task}\n{output[-2000:]}", found, emit, budget)
             tests = ""
             if output:
                 command = ws.project.test_command
                 tests = f"\nCurrent test output ({command}):\n```\n{tail(output, 1800)}\n```\n"
             prompt = EDIT_PROMPT.format(
                 project=ws.project.name,
+                guide=guide,
                 task=task,
                 tests=tests,
                 previous=previous,
                 context=render(context),
+                fields=fields,
+                rules=rules,
             )
             plan: dict = {}
             try:
-                plan = await self._model(prompt, emit, allow_cloud, EDIT_SCHEMA)
+                plan = await self._model(prompt, emit, allow_cloud, schema)
                 summary = str(plan.get("summary") or task).strip().splitlines()[0][:72]
                 edits = [e for e in plan.get("edits") or [] if isinstance(e, dict)]
                 if not edits:
                     raise ValueError("you returned no edits")
-                changed = await asyncio.to_thread(ws.apply_edits, edits)
+                cause = await self._guide_steps(plan, emit) or cause
+                first = added_tests(plan, edits, ws)
+                if test_first and not first and attempts < self.max_attempts:
+                    raise ValueError(NO_TEST)
+                code = [e for e in edits if not is_test_path(str(e.get("path", "")))]
+                edits = first + code
+                changed = await self._apply(ws, edits, first if test_first else [], emit, approve)
             except (ValueError, OSError) as e:
                 log_event("code_edit_rejected", id=tid, error=str(e), plan=plan)
                 previous = f"\nYour previous attempt could not be applied: {e}\n"
+                tried.append(f"rejected: {e}")
                 await emit({"type": "code_step", "step": "edit", "detail": f"rejected: {e}"})
                 continue
-            await emit(
-                {"type": "code_step", "step": "edit", "detail": f"{summary} ({', '.join(changed)})"}
-            )
+            for path in changed if want_plan else []:  # step by step, one file at a time
+                await emit({"type": "code_step", "step": "edit", "detail": f"{summary}: {path}"})
+            if not want_plan:
+                detail = f"{summary} ({', '.join(changed)})"
+                await emit({"type": "code_step", "step": "edit", "detail": detail})
             result = await self.run_tests(ws, emit, approve)
             if result is None or result.ok:
                 break
             output = result.output
-            tried = tail(await asyncio.to_thread(ws.diff), 1200)
+            tried.append(f"{summary}: the tests failed: {tail(output, 300)}")
+            tried_diff = tail(await asyncio.to_thread(ws.diff), 1200)
             previous = (
                 f"\nYour previous attempt ({summary}) made the tests fail, so it was undone; "
-                f"the code below is the original. Do not repeat it:\n```diff\n{tried}\n```\n"
+                f"the code below is the original. Do not repeat it:\n```diff\n{tried_diff}\n```\n"
             )
             if attempts < self.max_attempts:  # keep the last attempt for the user to review
                 # start again from clean code: small models compound their own mistakes
@@ -614,7 +734,8 @@ class Coder:
         if result is None:
             fields["status"] = "untested" if changes else "failed"
         elif result.ok and changes:
-            fields["commit_sha"] = await asyncio.to_thread(ws.commit, summary)
+            message = f"{summary}\n\nCause: {cause}" if cause else summary
+            fields["commit_sha"] = await asyncio.to_thread(ws.commit, message)
             fields["status"] = "ready"
         else:
             fields["status"] = "failed"
@@ -622,7 +743,24 @@ class Coder:
         record = self.tasks.get(tid)
         log_event("code_task", id=tid, status=record["status"], attempts=attempts)
         await emit({"type": "code_done", "task": record})
+        if record["status"] == "ready" and tried and self.guides is not None:
+            # a hard task that passed: Vision may draft a guide from it (you approve it)
+            worked = f"{summary}. {f'Cause: {cause}. ' if cause else ''}{fields['diff_stat']}"
+            self.guides.after_hard_task(kinds[0], task, attempts, "\n".join(tried), worked)
         return record
+
+    @staticmethod
+    async def _guide_steps(plan: dict, emit: Emit) -> str:
+        """Show the cause and the plan a guide asked for; returns the cause."""
+        cause = str(plan.get("cause") or "").strip()[:300]
+        if cause:
+            await emit({"type": "code_step", "step": "cause", "detail": cause})
+        steps = plan.get("plan") if isinstance(plan.get("plan"), list) else []
+        steps = [str(s).strip() for s in steps if str(s).strip()][:8]
+        if steps:
+            detail = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+            await emit({"type": "code_step", "step": "plan", "detail": detail})
+        return cause
 
     async def ask(
         self,

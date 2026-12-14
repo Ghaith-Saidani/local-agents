@@ -185,3 +185,35 @@ def test_long_jobs_do_not_hold_up_reminders(monkeypatch):
         loop.cancel()
 
     asyncio.run(main())
+
+
+def test_guides_api(client, tmp_path, monkeypatch):
+    """Phase 19: list, import (a link is never downloaded before you say yes), save, switch."""
+    from conftest import FakeRouter
+
+    from core.guides import Guides, GuideStore
+
+    guides = Guides(FakeRouter([]), GuideStore(tmp_path))
+    api.state["vision"].guides = guides
+    listed = client.get("/api/guides").json()
+    assert "debug" in [g["name"] for g in listed["guides"]] and "fix" in listed["kinds"]
+
+    def no_download(url):
+        raise AssertionError("downloaded without the user's yes")
+
+    monkeypatch.setattr(guides, "download", no_download)
+    link = "https://github.com/someone/skills/blob/main/tdd/SKILL.md"
+    r = client.post("/api/guides/import", json={"url": link}).json()
+    assert r == {"download": "https://raw.githubusercontent.com/someone/skills/main/tdd/SKILL.md",
+                 "max_kb": 100}  # fmt: skip
+    bad = client.post("/api/guides/import", json={"url": "https://evil.com/x.md"})
+    assert bad.status_code == 400
+    saved = client.post(
+        "/api/guides",
+        json={"title": "TDD", "use_for": "feature", "body": "1. Test first.\n2. Call the tool."},
+    )
+    assert saved.json()["body"] == "1. Test first." and saved.json()["source"] == "imported"
+    name = saved.json()["name"]
+    assert client.patch(f"/api/guides/{name}", json={"enabled": False}).json() == {"ok": True}
+    assert client.delete("/api/guides/debug").status_code == 404  # built-in: switch it off
+    assert client.delete(f"/api/guides/{name}").json() == {"ok": True}

@@ -299,3 +299,9 @@ paths:
   logs_dir: logs
   memory_dir: memory
   models_dir: models             # voice models (not in git; ~720 MB)
+
+guides:                          # Phase 19: written guides (core/guides.py, skills/guides/*.md)
+  enabled: true
+  per_task: 2                    # at most this many guides in one prompt...
+  max_chars: 900                 # ...and this many characters (the local model has 4096 tokens)
+  learn_from_tasks: true         # after a hard task that passed, propose a guide (approval card)
