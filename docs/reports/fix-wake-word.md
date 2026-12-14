@@ -37,7 +37,7 @@ already stops the chat. The beep and Whisper's time still happen on a false hit.
 | `ruff check .` | clean |
 | Real Vosk + Whisper on Piper speech (no mic, `ask` stubbed): "Vision, what time is it?", "Vision, quelle heure est-il ?", "Hey Vision, what's the weather tomorrow?" | asked |
 | Same, two room-talk sentences like 12 Dec, and "La télévision est allumée…", pushed through as if Vosk had fired | dropped (`voice_wake_ignored`, length 48 / 59 / 40) |
-| Live with the mic, tray restarted | to do with you |
+| Live with the mic, tray restarted (14 Dec): "Vision, what time is it?" and plain talk | answered; plain talk ignored (Vosk did not fire, so no `voice_wake_ignored` yet) |
 
 The wake word tests noted in `config.yaml` (7/7) are about Vosk, which this fix doesn't
 change.
