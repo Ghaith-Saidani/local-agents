@@ -6,8 +6,13 @@ that is allowed and working:
 
 - cloud providers are skipped unless the caller allows cloud,
 - providers without an API key are skipped,
-- a rate-limited provider is put on cooldown and skipped until it recovers,
-- any error falls through to the next entry.
+- a rate-limited provider is put on cooldown and skipped until it recovers; a rejected key
+  is skipped for an hour (the Usage page shows both),
+- any error falls through to the next entry, the local model last.
+
+Cloud is used only where the code allows it: a conversation with Cloud switched on, or a job
+on public data only (`public_cloud`: deep reports, news digests, study cards, PR reviews of
+public repos). Personal memories and screen text never go to a cloud model.
 
 Messages use one internal format (OpenAI-like, arguments as dicts):
     {"role": "assistant", "content": "...", "tool_calls": [{"id", "name", "args"}]}
@@ -66,7 +71,13 @@ class ChatResult:
         text = self.content.strip()
         if text.startswith("```"):
             text = text.strip("`").removeprefix("json").strip()
-        return json.loads(text)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:  # a cloud model may wrap the object in a sentence
+            start, end = text.find("{"), text.rfind("}")
+            if start < 0 or end < start:
+                raise
+            return json.loads(text[start : end + 1])
 
 
 class ProviderError(Exception):
@@ -193,16 +204,29 @@ class OllamaProvider:
         )
 
 
+KEY_REJECTED_PAUSE = 3600  # 401/402/403 aren't fixed by retrying: skip that provider an hour
+
+
+def retry_seconds(r: httpx.Response, default: float = 60) -> float:
+    """How long a rate-limited provider asks us to wait (Retry-After, else `default`)."""
+    ra = r.headers.get("retry-after", "")
+    return float(ra) if ra.replace(".", "", 1).isdigit() else default
+
+
 class OpenAICompatibleProvider:
-    """Gemini, Groq and OpenRouter all speak the OpenAI chat-completions format."""
+    """Groq, Gemini and OpenRouter all speak the OpenAI chat-completions format."""
 
     local = False
 
     def __init__(self, name: str, pcfg: dict, cfg: dict):
         self.name = name
         self.base_url = pcfg["base_url"].rstrip("/")
-        self.key = os.getenv(pcfg["api_key_env"], "").strip()
-        self.timeout = cfg["ollama"]["timeout_seconds"]
+        self.key_env = pcfg["api_key_env"]
+        self.key = os.getenv(self.key_env, "").strip()
+        self.key_check = pcfg.get("key_check")  # checks the key where /models is public
+        self.model_options = pcfg.get("model_options") or {}  # extra request fields per model
+        # a busy free model can take minutes: past this, the next model (or the local one) answers
+        self.timeout = pcfg.get("timeout_seconds", 60)
 
     @cached_property
     def http(self) -> httpx.AsyncClient:  # made on first use, like OllamaProvider.client
@@ -214,7 +238,8 @@ class OpenAICompatibleProvider:
     async def chat(
         self, model, messages, tools, json_schema, temperature, max_tokens=None
     ) -> ChatResult:
-        body = {"model": model, "messages": to_openai(messages), "temperature": temperature}
+        body = {"model": model, "messages": to_openai(messages), "temperature": temperature,
+                **self.model_options.get(model, {})}  # fmt: skip
         if max_tokens:
             body["max_tokens"] = max_tokens
         if tools:
@@ -229,11 +254,10 @@ class OpenAICompatibleProvider:
             )
         except httpx.HTTPError as e:
             raise ProviderError(f"{type(e).__name__}: {e}") from e
-        if r.status_code == 429:
-            ra = r.headers.get("retry-after", "")
-            raise ProviderError(
-                "rate limited", retry_after=float(ra) if ra.replace(".", "", 1).isdigit() else 60
-            )
+        if r.status_code == 429:  # per-minute limit or the day's free quota used up
+            raise ProviderError("rate limited", retry_after=retry_seconds(r))
+        if r.status_code in (401, 402, 403):  # 402: the account has no (free) plan active
+            raise ProviderError(f"key rejected (HTTP {r.status_code})", KEY_REJECTED_PAUSE)
         if r.status_code >= 400:
             raise ProviderError(f"HTTP {r.status_code}: {r.text[:300]}")
         data = r.json()
@@ -247,7 +271,7 @@ class OpenAICompatibleProvider:
             except json.JSONDecodeError:
                 args = {}
             calls.append(ToolCall(c.get("id") or _new_id(), c["function"]["name"], args))
-        return ChatResult(
+        res = ChatResult(
             msg.get("content") or "",
             calls,
             self.name,
@@ -255,6 +279,25 @@ class OpenAICompatibleProvider:
             usage.get("prompt_tokens", 0),
             usage.get("completion_tokens", 0),
         )
+        if not res.content.strip() and not calls:  # a reasoning model can spend every token
+            raise ProviderError("empty answer")  # thinking: the next model answers
+        if json_schema:  # Ollama enforces the format, cloud models only "try": check it here
+            try:
+                res.json()
+            except json.JSONDecodeError as e:
+                raise ProviderError(f"answer is not JSON: {res.content[:80]!r}") from e
+        return res
+
+    def models(self) -> set[str]:
+        """The model ids this key may use (free: listing models uses no quota)."""
+        headers = {"Authorization": f"Bearer {self.key}"}
+        r = None
+        for path in filter(None, (self.key_check, "/models")):
+            r = httpx.get(f"{self.base_url}{path}", headers=headers, timeout=20)
+            if r.status_code in (401, 403):
+                raise RuntimeError(f"key rejected (HTTP {r.status_code})")
+            r.raise_for_status()
+        return {m["id"].removeprefix("models/") for m in r.json().get("data", [])}
 
 
 PROVIDER_TYPES = {"ollama": OllamaProvider, "openai": OpenAICompatibleProvider}
@@ -279,10 +322,16 @@ class Router:
         self.profiles: dict[str, list[str]] = cfg["profiles"]
         self.temperature = cfg["agent"]["temperature"]
         self.cooldown: dict[str, float] = {}
+        self.paused_why: dict[str, str] = {}  # why a provider is on cooldown (Models page)
         self.on_usage = on_usage
+        self.public_jobs = (cfg.get("cloud") or {}).get("public_jobs", True)
 
     def cloud_available(self) -> bool:
         return any(not p.local and p.available() for p in self.providers.values())
+
+    def public_cloud(self) -> bool:
+        """May a job on public data only (web pages, public code) use a cloud model?"""
+        return bool(self.public_jobs) and self.cloud_available()
 
     def candidates(self, profile: str, allow_cloud: bool) -> list[tuple[object, str]]:
         out = []
@@ -306,6 +355,7 @@ class Router:
                 "local": p.local,
                 "available": p.available(),
                 "cooldown_seconds": max(0, round(self.cooldown.get(n, 0) - now)),
+                "paused_why": self.paused_why.get(n, ""),
             }
             for n, p in self.providers.items()
         ]
@@ -355,6 +405,7 @@ class Router:
                     )
                     if e.retry_after:
                         self.cooldown[provider.name] = time.time() + e.retry_after
+                        self.paused_why[provider.name] = str(e)[:80]
                         break
                     continue
                 res.seconds = round(time.perf_counter() - start, 2)

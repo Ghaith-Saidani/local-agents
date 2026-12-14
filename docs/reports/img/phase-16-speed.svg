@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 330" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">
+<rect width="680" height="330" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="16" font-weight="600" fill="#111827">Local model vs free cloud models (14 Dec 2026, live)</text>
+<text x="24" y="70" font-weight="600" fill="#111827">Deep report: seconds per written part (section or summary)</text>
+<text x="24" y="100">Local qwen3:4b · 4 parts</text>
+<rect x="210" y="86" width="390" height="22" rx="4" fill="#94a3b8"/><text x="607" y="102">11.8</text>
+<text x="24" y="132">Gemini Flash-Lite · 3 parts</text>
+<rect x="210" y="118" width="43" height="22" rx="4" fill="#f87171"/><text x="260" y="134">1.3</text>
+<text x="24" y="164">Groq Qwen 3.8 27B · 5 parts</text>
+<rect x="210" y="150" width="26" height="22" rx="4" fill="#dc2626"/><text x="243" y="166">0.8</text>
+<text x="24" y="212" font-weight="600" fill="#111827">PR-review eval: seconds for 5 PRs (planted bugs found)</text>
+<text x="24" y="242">Local (Phase 13)</text>
+<rect x="210" y="228" width="390" height="22" rx="4" fill="#94a3b8"/><text x="607" y="244">63 · 5/5</text>
+<text x="24" y="274">Gemini Flash-Lite</text>
+<rect x="210" y="260" width="50" height="22" rx="4" fill="#f87171"/><text x="267" y="276">8 · 5/5</text>
+<text x="24" y="306">Groq gpt-oss-120b</text>
+<rect x="210" y="292" width="37" height="22" rx="4" fill="#dc2626"/><text x="254" y="308">6 · 5/5</text>
+</svg>

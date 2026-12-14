@@ -1,0 +1,17 @@
+  - eval: pagination: True
+  - eval: admin-check: True
+  - eval: search-sql: True
+  - eval: average: True
+  - eval: retry-loop: True
+pagination   FOUND     1.9 s  1 other bug/risk
+    core/labels.py:6 [bug] If the input status is None, LABELS.get will not fail, but status.title() in the default argument will raise an AttributeError. Pass a default string or handle None explicitly.
+    core/paging.py:9 [bug] The slice end index uses `size - 1` instead of `size`, which causes every page to return one item fewer than requested. Fix it by changing `start + size - 1` to `start + size`.
+admin-check  FOUND     0.6 s  0 other bug/risk
+    server/permissions.py:11 [bug] The condition allows non-admin active users to bypass the check because of the 'and user.get("active")' logic. It should require the role to be 'admin'.
+search-sql   FOUND     1.2 s  0 other bug/risk
+    core/notes.py:13 [risk] String formatting is used to insert the search text directly into the SQL query, which causes a SQL injection vulnerability. Fix by using parameterized queries for the search text as well: WHERE title LIKE ? and passing ('%' + text + '%', limit).
+average      FOUND     1.0 s  0 other bug/risk
+    core/stats.py:10 [bug] The function returns total(values) instead of the computed average result, so calling average([2.0, 4.0]) will return 6.0 instead of 3.0. Return result instead.
+retry-loop   FOUND     0.6 s  0 other bug/risk
+    core/upload.py:10 [bug] The condition `attempt == retries` is never true because `attempt` ranges from `0` to `retries - 1`. As a result, the exception is never re-raised after the final attempt, and the function silently returns an empty string.
+Planted bugs found: 5/5; other bug/risk remarks: 1

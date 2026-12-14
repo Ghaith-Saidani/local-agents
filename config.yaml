@@ -21,52 +21,71 @@ models:
   embedding: nomic-embed-text    # memory / document search (always local)
   embed_on_cpu: true             # ~60 ms per query on CPU; keeps the GPU free for chat
 
-# Model providers. Cloud ones are used only if their API key is set in .env.
+# Model providers. Cloud ones are used only if their API key is set in .env (all free tiers,
+# Phase 16; limits as of Dec 2026, check each console). In privacy order (Mistral left out: its
+# API is no longer free, it needs pay-as-you-go since Dec 2026):
+#   groq       - ~1,000 requests/day per model, answers in ~1 s; prompts not used for training
+#   gemini     - Flash / Flash-Lite, small daily quota; Google may use free-tier prompts
+#   openrouter - `:free` models, 50 requests/day; the free models' hosts may log prompts
+# A rate limit or a used-up day pauses that provider (Retry-After); a rejected key, an hour.
+# A cloud answer slower than 60 s (`timeout_seconds` per provider) goes to the next model.
 providers:
   ollama:
     type: ollama
-  gemini:
-    type: openai
-    base_url: https://generativelanguage.googleapis.com/v1beta/openai
-    api_key_env: GEMINI_API_KEY
   groq:
     type: openai
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
+    model_options:               # gpt-oss reasons before it answers: kept short, or the thinking
+      openai/gpt-oss-120b: {reasoning_effort: low}   # can use up the answer's token cap
+  gemini:
+    type: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
   openrouter:
     type: openai
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
+    key_check: /key              # its model list is public: this checks the key itself
+
+# Where cloud models may be used (decided in code, never by the model):
+#   - a conversation with Cloud switched on (personal memories are still not sent),
+#   - public_jobs: jobs on public data only, without asking: deep research reports, news
+#     digests, study cards, PR reviews of public repos. Chat, memory and screen stay local.
+cloud:
+  public_jobs: true
 
 # Profiles: ordered fallback lists of "provider/model".
 # The router tries each in order, skipping cloud ones when cloud is not allowed,
-# when no key is set, or while a provider is rate-limited.
-# Cloud model names change often - check each provider's model list if one fails.
+# when no key is set, or while a provider is rate-limited. The local model is always last.
+# Cloud model names change often: `healthcheck.py` says when one is gone.
 # Speed first, quality where it matters:
 #   fast    - memory reflection, lessons, small JSON jobs (local, private)
 #   general - everyday chat + tools when cloud is OFF (local, private)
-#   reason  - chat + tools when cloud is ON: strongest free models, fastest local fallback
+#   reason  - chat + tools when cloud is ON, research writing: strongest free models first
 #   deep    - hard problems: big free models, then the local model
-#   code    - the Coder when cloud is ON (cloud OFF: `general`; on 4 code-edit tests the local
-#             qwen3:4b-instruct got 3/4 right vs 2/4 for qwen2.5-coder:3b, so it stays local)
+#   code    - the Coder and PR reviews when cloud is ON (cloud OFF: `general`; on 4 code-edit
+#             tests the local qwen3:4b-instruct got 3/4 vs 2/4 for qwen2.5-coder:3b)
 profiles:
   fast:
     - ollama/qwen3:4b-instruct
   general:
     - ollama/qwen3:4b-instruct
   reason:
-    - gemini/gemini-2.5-flash
-    - groq/llama-3.3-70b-versatile
-    - openrouter/meta-llama/llama-3.3-70b-instruct:free
+    - groq/qwen/qwen3.8-27b             # answers at once (no thinking step): 0.4 s on a test
+    - gemini/gemini-flash-lite-latest  # "-latest": Google's names change (2.5 Flash closed to
+                                       # new keys in Dec 2026); Lite: Flash took 48-121 s or 503
+    - openrouter/openrouter/free
     - ollama/qwen3:4b-instruct
   deep:
-    - gemini/gemini-2.5-pro
-    - groq/qwen/qwen3-32b
+    - groq/openai/gpt-oss-120b
+    - gemini/gemini-flash-lite-latest
+    - openrouter/openrouter/free
     - ollama/qwen3:4b-instruct
   code:
-    - groq/qwen/qwen3-32b
-    - gemini/gemini-2.5-flash
-    - openrouter/qwen/qwen-2.5-coder-32b-instruct:free
+    - groq/openai/gpt-oss-120b
+    - gemini/gemini-flash-lite-latest
+    - openrouter/openrouter/free
     - ollama/qwen3:4b-instruct
 
 agent:

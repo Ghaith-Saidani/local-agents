@@ -1,0 +1,61 @@
+  · researcher: ollama/qwen3:4b-instruct (6.07s)
+  · plan: What are the major new features introduced in Python 3.14? | What significant changes or improvements were made to the Python 3.14 release? | How does Python 3.14 improve performance or stability compared to previous versions? | Are there any breaking changes or deprecations in Python 3.14 that developers should be aware of?
+  · section 1/4: What are the major new features introduced in Python 3.14?
+  · search: python 3.14 release notes (5 hits)
+  · read: PEP 745 – Python 3.14 Release Schedule | peps.python.org
+  · read: Python Release Python 3.14.11 | Python.org
+  · read: Python Release Python 3.14.0 | Python.org
+  · read: What’s new in Python 3.14 — Python 3.15.2 documentation
+  · read: cpython/Doc/whatsnew/3.14.rst at main · python/cpython
+  · researcher: gemini/gemini-flash-lite-latest (1.54s)
+  · section 2/4: What significant changes or improvements were made to the Python 3.14 release?
+  · search: python 3.14 new features (5 hits)
+  · skip: Python 3.14: Cool New Features for You to Try – Real Python
+  · skip: Python Release Python 3.14.11 | Python.org
+  · skip: Python Release Python 3.14.0 | Python.org
+  · skip: New features in Python 3.14 | Red Hat Developer
+  · skip: Python Release Python 3.14.3 | Python.org
+  · section 3/4: How does Python 3.14 improve performance or stability compared to previous versions?
+  · search: python 3.14 changes overview (5 hits)
+  · skip: What's New in Python 3.14
+  · skip: Python 3.14: Cool New Features for You to Try – Real Python
+  · read: Python 3.14: What’s New and Should You Upgrade?
+  · read: What's New in Python 3.14: Key Changes Explained - Arc
+  · researcher: gemini/gemini-flash-lite-latest (0.87s)
+  · section 4/4: Are there any breaking changes or deprecations in Python 3.14 that developers should be aware of?
+  · search: python 3.14 documentation updates (5 hits)
+  · skip: Python 3.14 documentation — DevDocs
+  · skip: Python Documentation contents — Python 3.14.7 documentation
+  · skip: Python 3.14.11 documentation
+  · skip: Download — Python 3.14.11 documentation
+  · skip: Python documentation by version | Python.org
+  · researcher: gemini/gemini-flash-lite-latest (1.47s)
+
+# What Changed in Python 3.14?
+
+## Key findings
+
+* Python 3.14 introduces template string literals (t-strings) for custom string processing and deferred evaluation of annotations [2, 3].
+* It brings support for multiple subinterpreters in the standard library via PEP 734 [1, 2, 3] and adds official support for the free-threaded Python variant [2, 3].
+* The performance penalty on single-threaded code for the free-threaded build has been reduced to approximately 5 to 10 percent [4].
+* `except` and `except*` expressions can now omit brackets under PEP 758, and the REPL now includes syntax highlighting [1, 2, 3].
+
+## What are the major new features introduced in Python 3.14?
+
+Python 3.14 introduces several major new features and changes compared to Python 3.13 [2, 3]. Key additions include template string literals (t-strings) via PEP 750 for custom string processing using f-string syntax, and the deferred evaluation of annotations under PEP 649 [2, 3]. Additionally, PEP 734 brings support for multiple subinterpreters in the standard library [1, 2, 3].
+
+Other notable enhancements include official support for free-threaded Python (PEP 779) and the new `compression.zstd` module (PEP 784) for Zstandard compression [2, 3]. Furthermore, `except` and `except*` expressions can now omit brackets under PEP 758, and the REPL now features syntax highlighting [1, 2, 3].
+
+## How does Python 3.14 improve performance or stability compared to previous versions?
+
+Python 3.14 improves performance and parallelism through several notable updates. The free-threaded build (PEP 779/703) has moved from experimental to officially supported as an optional, opt-in variant [4, 5]. The performance penalty on single-threaded code for this build has been reduced to roughly 5 to 10 percent, depending on the platform and compiler [4]. 
+
+Additionally, the multiple-interpreters module (`concurrent.interpreters`, PEP 734) is available as stable and enabled by default in the standard library to help with concurrency and code structure [4, 5]. Other performance-related options, such as the tail-call interpreter and JIT, remain experimental build options [5].
+
+Sources:
+[4] Python 3.14: What’s New and Should You Upgrade? — https://pythonresources.com/guides/python-3-14-whats-new/
+[5] What's New in Python 3.14: Key Changes Explained - Arc — https://arc.dev/employer-blog/whats-new-in-python-3-14-key-changes/
+
+(saved to library: c11436c8583c, 34.2s)
+
+real	0m36.575s

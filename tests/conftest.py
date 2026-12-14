@@ -41,6 +41,14 @@ def log_folder(tmp_path_factory, monkeypatch):
     return folder
 
 
+@pytest.fixture(autouse=True)
+def no_api_keys(monkeypatch):
+    """Tests never reach a cloud model or a search API, whatever keys are in your .env."""
+    for key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY",
+                "TAVILY_API_KEY"):  # fmt: skip
+        monkeypatch.delenv(key, raising=False)
+
+
 @pytest.fixture
 def store(tmp_path):
     s = MemoryStore(base_dir=tmp_path, embed_fn=fake_embed, dedupe_distance=0.05)
@@ -55,8 +63,13 @@ class FakeRouter:
         self.script = list(script)
         self.calls = []
 
+    cloud = False  # a test sets it to True for "a cloud key is set"
+
     def cloud_available(self):
-        return False
+        return self.cloud
+
+    def public_cloud(self):
+        return self.cloud
 
     async def chat(self, messages, **kw):
         self.calls.append({"messages": list(messages), **kw})

@@ -3,9 +3,9 @@ import { api, type ProviderStatus, type UsageRow } from "../api";
 
 const HINT: Record<string, string> = {
   ollama: "Local models on your PC - free and private.",
-  gemini: "Free tier - key from aistudio.google.com (GEMINI_API_KEY).",
-  groq: "Free tier, very fast - key from console.groq.com (GROQ_API_KEY).",
-  openrouter: "Free “:free” models - key from openrouter.ai (OPENROUTER_API_KEY).",
+  groq: "Free tier, very fast; prompts not used for training - key from console.groq.com (GROQ_API_KEY).",
+  gemini: "Free tier (Flash-Lite); Google may use free-tier prompts - key from aistudio.google.com (GEMINI_API_KEY).",
+  openrouter: "Free “:free” models, 50 a day - key from openrouter.ai (OPENROUTER_API_KEY).",
 };
 
 export default function UsagePage() {
@@ -23,8 +23,10 @@ export default function UsagePage() {
     <div className="page">
       <h2>Models</h2>
       <p className="muted">
-        Vision picks the model per task: fast local models by default, free cloud models only in conversations where
-        you allow cloud. Personal memories never leave this PC.
+        Vision picks the model per task: the local model by default; free cloud models in conversations where you
+        switch Cloud on, and for jobs on public data only (deep reports, news digests, study cards, reviews of public
+        repos). Personal memories and screen text never leave this PC. If a cloud model fails, the next one answers,
+        the local model last.
       </p>
 
       <div className="provider-grid">
@@ -34,8 +36,9 @@ export default function UsagePage() {
               <b>{p.name}</b>
               <span className="spacer" />
               <span className={`dot ${p.available ? (p.cooldown_seconds ? "warn" : "ok") : "off"}`} />
-              {p.local ? "local" : p.available ? (p.cooldown_seconds ? `rate-limited ${p.cooldown_seconds}s` : "ready") : "no key"}
+              {p.local ? "local" : p.available ? (p.cooldown_seconds ? `paused ${Math.ceil(p.cooldown_seconds / 60)} min` : "ready") : "no key"}
             </div>
+            {p.cooldown_seconds > 0 && p.paused_why && <p className="small warn-text">{p.paused_why}</p>}
             <p className="muted small">{HINT[p.name] ?? ""}</p>
           </div>
         ))}

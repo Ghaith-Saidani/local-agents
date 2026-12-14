@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">
+<rect width="720" height="380" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="16" font-weight="600" fill="#111827">Phase 16: who may answer, decided in code</text>
+
+<!-- left: kinds of work -->
+<text x="24" y="66" font-weight="600" fill="#111827">The work</text>
+<rect x="24" y="78" width="210" height="58" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="36" y="100" fill="#111827" font-weight="600">Chat, memory, screen</text>
+<text x="36" y="120">personal: stays on this PC</text>
+
+<rect x="24" y="148" width="210" height="58" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="36" y="170" fill="#111827" font-weight="600">Chat with Cloud switched on</text>
+<text x="36" y="190">your choice, per conversation</text>
+
+<rect x="24" y="218" width="210" height="76" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+<text x="36" y="240" fill="#111827" font-weight="600">Public-data jobs (new)</text>
+<text x="36" y="260">deep reports · news digests ·</text>
+<text x="36" y="278">study cards · public PR reviews</text>
+
+<!-- middle: cloud chain -->
+<text x="290" y="66" font-weight="600" fill="#111827">Free cloud models, in order</text>
+<g font-size="12">
+<rect x="290" y="148" width="250" height="26" rx="6" fill="#fee2e2"/><text x="300" y="166">1 · Groq (Qwen 3.8, gpt-oss)</text>
+<rect x="290" y="180" width="250" height="26" rx="6" fill="#fee2e2"/><text x="300" y="198">2 · Gemini Flash-Lite</text>
+<rect x="290" y="212" width="250" height="26" rx="6" fill="#fee2e2"/><text x="300" y="230">3 · OpenRouter free models</text>
+</g>
+<text x="290" y="296" font-size="12">no key · 401/402 · quota · busy · &gt;60 s → next one</text>
+
+<!-- right: local -->
+<rect x="590" y="78" width="110" height="216" rx="8" fill="#dcfce7" stroke="#16a34a"/>
+<text x="645" y="170" text-anchor="middle" fill="#111827" font-weight="600">Local</text>
+<text x="645" y="190" text-anchor="middle" font-size="12">qwen3:4b</text>
+<text x="645" y="206" text-anchor="middle" font-size="12">-instruct</text>
+<text x="645" y="226" text-anchor="middle" font-size="12">always last</text>
+
+<!-- arrows -->
+<g stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)">
+<path d="M234 107 H584"/>
+<path d="M234 177 H284"/>
+<path d="M234 256 H284"/>
+<path d="M540 209 H584"/>
+</g>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6b7280"/></marker></defs>
+
+<!-- search -->
+<rect x="24" y="314" width="676" height="50" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="36" y="335" fill="#111827" font-weight="600">Web search</text>
+<text x="36" y="353">free engines first (Yahoo, DuckDuckGo, Google, Bing, Brave) → Tavily only if all find nothing (1,000 a month; only the search words leave)</text>
+</svg>

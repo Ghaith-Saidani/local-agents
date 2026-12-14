@@ -10,6 +10,7 @@ Phase 11 (screen helper: Ctrl+Alt+S, OCR on the CPU, local-only answers) is done
 Phase 13 (PR reviewer) is done.
 Phase 14 (speed + trim, no new features) is done.
 Phase 15 (code questions: files found by meaning, answer shown directly) is done.
+Phase 16 (free APIs: Groq, Gemini, OpenRouter models; Tavily search fallback) is done.
 Second audit (`docs/reports/audit-2.md`): the API answers only this PC and the Tailscale
 name, screen text stays out of the logs, long jobs no longer hold up reminders.
 
@@ -57,6 +58,10 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
 - **Code questions** (Phase 15): files are found by meaning (`FileIndex` in `core/coder.py`,
   local embeddings of each file's docstring + names), not by a model pick; French questions
   are put into English for that search; the Coder's answer is shown as it is.
+- **Free APIs** (Phase 16): cloud models only where code allows it (`Router.public_cloud()`:
+  the Cloud switch, or public-data jobs); a cloud answer asked as JSON is checked (models only
+  "try"); free model names change often, so `healthcheck.py` checks each key with a real call.
+  Tavily runs only when every free search engine finds nothing (1,000 a month).
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
   `.env`, never in `config.yaml` or git.
 
