@@ -41,8 +41,8 @@ Measured in the built-in browser on a 20-message conversation:
 - PC: `.messages` 653 px high with 1943 px of content; the wheel moves it (1289 → 789 px);
   the message box stays at the bottom of the window.
 - Phone preset: `.messages` 623 px high with 2323 px of content, message box above the
-  bottom bar; the wheel moves it (scrollbar visible). Real touch scrolling was not tested
-  (the browser tool sends mouse events), but it uses the same scrolling list.
+  bottom bar; the wheel moves it (scrollbar visible).
+- **On the real phone (14 December):** touch scrolling works in long chats.
 - With a fake streamed answer (the page's `fetch` replaced, nothing sent to Vision): at the
   bottom, the list follows the steps and the answer (gap stays at 1 px); scrolled up at
   300 px, it stays at 300 px while the answer arrives.
@@ -67,3 +67,6 @@ is unchanged.
 Checked at the phone preset: the list opens, scrolls, a tap opens the Docker quiz at its
 last message, "Back" returns to the chat; at PC width the new buttons are hidden.
 `npm run build` passes.
+
+**On the real phone (14 December):** the user opened older conversations from the clock
+button: it works.
