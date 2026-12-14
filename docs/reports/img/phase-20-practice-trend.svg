@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#9ca3af">
+<rect width="640" height="240" rx="10" fill="#15151b"/>
+<text x="20" y="26" font-size="15" font-weight="600" fill="#e5e7eb">Coding practice score (out of 100)</text>
+<rect x="20" y="36" width="10" height="10" fill="#ff4d4d"/><text x="34" y="45">all</text>
+<rect x="110" y="36" width="10" height="10" fill="#60a5fa"/><text x="124" y="45">bug</text>
+<rect x="200" y="36" width="10" height="10" fill="#34d399"/><text x="214" y="45">feature</text>
+<rect x="290" y="36" width="10" height="10" fill="#fbbf24"/><text x="304" y="45">speed</text>
+<line x1="48" x2="616" y1="200" y2="200" stroke="#33333d"/><text x="42" y="204" text-anchor="end">0</text>
+<line x1="48" x2="616" y1="128" y2="128" stroke="#33333d"/><text x="42" y="132" text-anchor="end">50</text>
+<line x1="48" x2="616" y1="56" y2="56" stroke="#33333d"/><text x="42" y="60" text-anchor="end">100</text>
+<polyline points="48,81 616,81" fill="none" stroke="#60a5fa" stroke-width="1.5"/>
+<circle cx="48" cy="81" r="2.5" fill="#60a5fa"/>
+<circle cx="616" cy="81" r="2.5" fill="#60a5fa"/>
+<polyline points="48,131 616,127" fill="none" stroke="#34d399" stroke-width="1.5"/>
+<circle cx="48" cy="131" r="2.5" fill="#34d399"/>
+<circle cx="616" cy="127" r="2.5" fill="#34d399"/>
+<polyline points="48,65 616,66" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+<circle cx="48" cy="65" r="2.5" fill="#fbbf24"/>
+<circle cx="616" cy="66" r="2.5" fill="#fbbf24"/>
+<polyline points="48,93 616,92" fill="none" stroke="#ff4d4d" stroke-width="2.5"/>
+<circle cx="48" cy="93" r="3.5" fill="#ff4d4d"/>
+<circle cx="616" cy="92" r="3.5" fill="#ff4d4d"/>
+<text x="48" y="84" text-anchor="middle" fill="#ffffff">74.6</text><text x="48" y="218" text-anchor="middle">12-14</text>
+<text x="616" y="83" text-anchor="middle" fill="#ffffff">75.3</text><text x="616" y="218" text-anchor="middle">12-14</text>
+</svg>

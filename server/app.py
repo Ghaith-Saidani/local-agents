@@ -37,6 +37,7 @@ from core.logger import log_event
 from core.mcp_server import MCPGate, build_server, server_token
 from core.memory import Kind, MemoryStore
 from core.model_choice import load_scores
+from core.nightly import NIGHT_JOB
 from core.operator import pc_health
 from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
@@ -92,6 +93,7 @@ async def lifespan(app: FastAPI):
     state["reliability"].mark_start(pid=os.getpid())
     for job in (EVAL_JOB, RECAP_JOB):  # Sunday 19:00 eval, 20:00 recap (core/recap.py)
         sched.ensure_job(*job)
+    sched.ensure_job(*NIGHT_JOB)  # Phase 20: a learning night at 01:00 (core/nightly.py)
     # the weekly eval waits while you talk to the tray's voice assistant
     state["vision"].voice_state = lambda: (
         app.state.voice.status()["state"] if getattr(app.state, "voice", None) else "off"
@@ -913,6 +915,53 @@ async def recap(rid: str):
     if data is None:
         raise HTTPException(404, "recap not found")
     return data
+
+
+# ---------- learning nights (core/nightly.py) ----------
+_night: dict = {"running": False}
+
+
+@app.get("/api/nightly")
+async def nightly():
+    """The "Last night" card, the practice trend chart and the checks you were asked about."""
+    from core import nightly as n
+
+    store = state["vision"].nights
+    points, last = n.trend(store), n.card(store)
+    return {"last": last, "trend": points, "chart": n.trend_svg(points),
+            "in_use": n.in_use(store, last["id"] if last else ""),
+            "checks": list(store.checks().values()), "running": _night["running"]}  # fmt: skip
+
+
+@app.post("/api/nightly/run")
+async def nightly_run():
+    """Run a learning night now (it still pauses while you use Vision; at most 3 hours)."""
+    from datetime import datetime, timedelta
+
+    from core.nightly import run_night
+
+    if _night["running"]:
+        raise HTTPException(409, "a learning night is already running")
+
+    async def run() -> None:
+        _night["running"] = True
+        try:
+            await run_night(state["vision"], datetime.now() + timedelta(hours=3))
+        finally:
+            _night["running"] = False
+
+    _spawn(_one_at_a_time(run()))
+    return {"ok": True}
+
+
+@app.post("/api/nightly/fixes/{fid}/undo")
+async def nightly_undo(fid: str):
+    from core.nightly import undo
+
+    try:
+        return await asyncio.to_thread(undo, state["vision"], fid)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 DECIDED = {"keep": "kept", "delete": "deleted", "done": "done", "dismiss": "dismissed"}

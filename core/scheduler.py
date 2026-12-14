@@ -14,6 +14,7 @@ and does one thing:
     prompt    send a message to Vision (as if you typed it) and notify the answer
     backup    nightly backup + old logs cleanup (core/reliability.py)
     health    quick health checks; notifies only about failures
+    nightly   a learning night, 01:00-06:30 (core/nightly.py)
 
 If the PC was off at the scheduled time, the job runs once when Vision starts, then
 continues on its normal schedule (missed runs are not repeated).
@@ -27,7 +28,7 @@ from datetime import datetime, timedelta
 
 from .db import TIME_FMT, SQLiteStore, new_id, now_str
 
-JOB_KINDS = ("briefing", "eval", "recap", "reminder", "prompt", "backup", "health")
+JOB_KINDS = ("briefing", "eval", "recap", "reminder", "prompt", "backup", "health", "nightly")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 SCHEMA = """

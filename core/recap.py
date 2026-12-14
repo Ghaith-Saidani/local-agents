@@ -551,7 +551,9 @@ def run_eval(vision: Vision, model: str | None = None) -> dict:
 
     model = model or load_config()["models"]["default"]
     tools = [t.schema() for t in get_tools(BRAIN_REGISTRY_TOOLS) + vision.brain_tools()]
-    report = Evaluator(tools).run(model)
+    # lessons are added as in Vision's answers (Phase 20: a lesson kept at night must count)
+    lessons = lambda text: vision._memory_block(text, include_personal=False)[0]  # noqa: E731
+    report = Evaluator(tools, notes=lessons).run(model)
     run = vision.recaps.save_eval(report)
     log_event("eval_run", model=model, score=run["score"], total=run["total"])
     return run

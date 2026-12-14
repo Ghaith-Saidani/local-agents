@@ -54,6 +54,7 @@ from .library import Library
 from .logger import log_event
 from .mcp_client import ConnectorError, Connectors
 from .model_choice import choose, load_scores, personal, project_cloud_ok
+from .nightly import NightStore
 from .operator import Organizer
 from .operator_tools import make_operator_tools
 from .projects import load_projects, pick_project
@@ -329,6 +330,8 @@ class Vision:
         self.scheduler = scheduler or Scheduler(store.base_dir)
         self.organizer = Organizer(store.base_dir)
         self.recaps = RecapStore(store.base_dir)  # eval trend, weekly recaps (core/recap.py)
+        self.nights = NightStore(store.base_dir)  # learning nights (core/nightly.py)
+        self.last_active = 0.0  # time.time() of your last message: a learning night waits
         self.voice_state = lambda: "off"  # set by the server when the tray's voice runs
         self.watcher = Watcher(store.base_dir)  # GitHub alerts (polled by the server)
         self.operator_tools = make_operator_tools(self)
@@ -763,6 +766,7 @@ class Vision:
         conv = self.store.get_conversation(conversation_id)
         if conv is None:
             raise ValueError(f"unknown conversation {conversation_id}")
+        self.last_active = time.time()  # chat, voice and screen questions all come here
         # Phase 17: local or cloud, decided in code (core/model_choice.py)
         mode, cloud_ready = conv["model_mode"], self.router.cloud_available()
         was_personal = not screen and any(

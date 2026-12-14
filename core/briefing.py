@@ -3,7 +3,7 @@
 The briefing is assembled in code (fast and predictable) from:
     weather for your cities · new articles on the topics you follow · PC health ·
     coding tasks waiting for you · GitHub alerts held during quiet hours ·
-    study cards due · what is scheduled today
+    study cards due · what is scheduled today · last night's learning (core/nightly.py)
 It is saved in the Library (kind "briefing") and announced with a notification.
 """
 
@@ -19,6 +19,7 @@ from .agent import Emit, _no_emit
 from .config import weather_cities
 from .db import TIME_FMT
 from .logger import log_event
+from .nightly import briefing_section as nightly_section
 from .operator import health_text, pc_health, weather, weather_text
 from .research import ResearchResult
 from .study import briefing_lines
@@ -103,6 +104,7 @@ async def build_briefing(vision: Vision, emit: Emit = _no_emit) -> ResearchResul
         ("Coding", coding_section(vision)),
         ("GitHub", vision.watcher.briefing_section()),
         ("Study", briefing_lines(vision.study)),
+        ("Last night", nightly_section(vision.nights)),
         ("Today", schedule_section(vision)),
     ]
     sections = [(title, text) for title, text in sections if text]  # no study topic: no section
@@ -149,7 +151,11 @@ async def run_job(vision: Vision, job: dict, emit: Emit = _no_emit) -> None:
     sched = vision.scheduler
     postponed = False
     try:
-        if job["kind"] in ("eval", "recap"):  # weekly (core/recap.py)
+        if job["kind"] == "nightly":  # learning night (core/nightly.py)
+            from .nightly import run_night_job
+
+            await run_night_job(vision, job)
+        elif job["kind"] in ("eval", "recap"):  # weekly (core/recap.py)
             from .recap import run_weekly_job
 
             postponed = not await run_weekly_job(vision, job)
