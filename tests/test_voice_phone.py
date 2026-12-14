@@ -9,7 +9,15 @@ import pytest
 
 from core import phone
 from core.approvals import ApprovalManager
-from core.voice import CHUNK, Utterance, decode, speak_parts, speakable, strip_wake_word
+from core.voice import (
+    CHUNK,
+    Utterance,
+    after_wake_word,
+    decode,
+    speak_parts,
+    speakable,
+    strip_wake_word,
+)
 
 
 def test_speakable_removes_links_citations_and_markdown():
@@ -257,3 +265,58 @@ def test_a_clear_language_is_written_once():
 def test_emojis_are_not_read_aloud():
     answer = "Hello, Ghaith! 😊 Great job 👍🏽✅\n- Rain 🌧️ tomorrow, 5 °C ❤️"
     assert speakable(answer, short=False) == "Hello, Ghaith! Great job. Rain tomorrow, 5 °C."
+
+
+def test_whisper_must_hear_the_wake_word_after_a_wake_trigger():
+    assert after_wake_word("Vision, what time is it?") == "what time is it?"
+    assert after_wake_word("Visions quelle heure est-il ?") == "quelle heure est-il ?"
+    assert after_wake_word("Vizion. What's on today") == "What's on today"
+    assert after_wake_word("Hey Vision, what time is it?") == "what time is it?"
+    assert after_wake_word("Vision") == ""  # the word alone: Vision answers "Yes?"
+    assert after_wake_word("Let's go, it's gonna be cold I'm out of breath") is None
+    assert after_wake_word("You know the room? It seemed like a pick up game") is None
+    assert after_wake_word("Television is on") is None
+    assert after_wake_word("C'est une division par zéro") is None
+    assert after_wake_word("") is None
+
+
+class SaidText:
+    def __init__(self, text, lang="en"):
+        self.text, self.lang = text, lang
+
+    def transcribe(self, audio):
+        return self.text, self.lang
+
+
+def voice_with(text, monkeypatch):
+    from core import voice
+
+    events, asked = [], []
+    monkeypatch.setattr(voice, "log_event", lambda kind, **data: events.append((kind, data)))
+    speaker = SimpleNamespace(said=[])
+    speaker.say = lambda text, lang, stop=None: speaker.said.append(text)
+    va = voice.VoiceAssistant(
+        lambda q: asked.append(q) or "It is noon.", transcriber=SaidText(text), speaker=speaker
+    )
+    return va, asked, events, speaker
+
+
+def test_room_talk_after_a_wake_trigger_is_dropped_quietly(monkeypatch):
+    talk = "Let's go, it's gonna be cold I'm out of breath"
+    va, asked, events, speaker = voice_with(talk, monkeypatch)
+    assert va._handle(np.zeros(CHUNK, np.int16), woke=True) is False
+    assert asked == [] and speaker.said == []
+    assert events == [("voice_wake_ignored", {"length": len(talk)})]  # never the text
+
+
+def test_a_real_wake_call_is_asked(monkeypatch):
+    va, asked, _, speaker = voice_with("Vision, what time is it?", monkeypatch)
+    assert va._handle(np.zeros(CHUNK, np.int16), woke=True) is True
+    assert asked == ["what time is it?"] and speaker.said == ["It is noon."]
+
+
+def test_hotkey_and_quiz_answers_need_no_wake_word(monkeypatch):
+    va, asked, events, _ = voice_with("what time is it?", monkeypatch)
+    assert va._handle(np.zeros(CHUNK, np.int16)) is True  # hotkey / follow-up: woke=False
+    assert asked == ["what time is it?"]
+    assert not [e for e in events if e[0] == "voice_wake_ignored"]

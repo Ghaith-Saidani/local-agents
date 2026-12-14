@@ -41,6 +41,9 @@ RATE = 16_000  # Hz, mono int16: what Vosk and Whisper expect
 CHUNK = 1_600  # 0.1 s
 SURE_LANGUAGE = 0.95  # below this, speech is written in both English and French
 WAKE = re.compile(r"^\W*(vision|visions)\b[\s,.!?:]*", re.IGNORECASE)
+# after a wake-word trigger, Whisper must also hear "Vision" (or a close spelling) within the
+# first words: the 1.5 s pre-roll can start with the end of what was said just before
+HEARD_WAKE = re.compile(r"^\W*(?:[\w']+\W+){0,2}?vi[sz]ions?\b[\s,.!?:]*", re.IGNORECASE)
 
 
 def models_dir() -> Path:
@@ -102,6 +105,13 @@ def speak_parts(text: str, min_length: int = 20) -> list[str]:
 
 def strip_wake_word(text: str) -> str:
     return WAKE.sub("", text, count=1).strip()
+
+
+def after_wake_word(text: str) -> str | None:
+    """The question after "Vision" when Whisper heard the wake word, else None (room talk
+    that the Vosk models mistook for "Vision")."""
+    found = HEARD_WAKE.match(text)
+    return text[found.end() :].strip() if found else None
 
 
 # ---------- speech to text ----------
@@ -515,7 +525,7 @@ class VoiceAssistant:
         utt = self._record(mic, noise, preroll, woke)
         if follow_up and not utt.heard:
             return False
-        return self._handle(utt.audio())
+        return self._handle(utt.audio(), woke)
 
     # ---------- screen helper ----------
     def see(self, whole: bool) -> Future:
@@ -569,11 +579,15 @@ class VoiceAssistant:
         self._speak(answer, question, lang or "en", self.screen_cfg.get("speak", "short"))
         return answer
 
-    def _handle(self, audio: np.ndarray) -> bool:
-        """Transcribe, ask, speak; False when no words were heard."""
+    def _handle(self, audio: np.ndarray, woke: bool = False) -> bool:
+        """Transcribe, ask, speak; False when no words were heard. After a wake-word
+        trigger, speech without "Vision" is dropped quietly (only its length is logged)."""
         self._set("thinking")
         text, lang = self.transcriber.transcribe(audio)
-        question = strip_wake_word(text)
+        question = after_wake_word(text) if woke else strip_wake_word(text)
+        if question is None:
+            log_event("voice_wake_ignored", length=len(text))
+            return False
         if len(question) < 2:
             self._set("speaking", text="")
             self.speaker.say("Oui ?" if lang == "fr" else "Yes?", lang)
