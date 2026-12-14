@@ -196,6 +196,23 @@ def load_projects() -> dict[str, Project]:
     return out
 
 
+def named_in(text: str, project: str) -> bool:
+    """Does the text name this project (as a word: "proj" is not in "project")?"""
+    return re.search(rf"(?<![\w-]){re.escape(project)}(?![\w-])", text, re.IGNORECASE) is not None
+
+
+def pick_project(text: str, earlier: list[str] = ()) -> str | None:
+    """The project a message is about, decided in code: one it names, else the one named
+    most recently in the conversation ("how do I test it?" after building one), else None
+    (the default project)."""
+    names = list(load_projects())
+    for t in (text, *reversed(earlier)):
+        found = [n for n in names if named_in(t, n)]
+        if found:
+            return found[0]
+    return None
+
+
 def get_project(name: str | None = None) -> Project:
     projects = load_projects()
     if not projects:
@@ -360,6 +377,11 @@ class CodeWorkspace:
         run_git(self.path, "add", "-A")
         run_git(self.path, "commit", "-q", "-m", message)
         return run_git(self.path, "rev-parse", "--short", "HEAD").strip()
+
+    def has_remote(self) -> bool:
+        """A project with no GitHub (or other) remote can't be pushed: its tasks are merged
+        into its main branch on this PC instead."""
+        return bool(run_git(self.project.path, "remote").strip())
 
     def push(self) -> str:
         run_git(self.path, "push", "-u", "origin", self.branch, timeout=180)

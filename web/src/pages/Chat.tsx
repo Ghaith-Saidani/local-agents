@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, streamChat, type ChatEvent, type Conversation, type Message, type ModelMode } from "../api";
+import { api, streamChat, type BuildStatus, type ChatEvent, type Conversation, type Message, type ModelMode } from "../api";
 import Mic, { speak } from "../components/Mic";
 import RichText, { sourcesFromText } from "../components/RichText";
 import Steps from "../components/Steps";
@@ -87,7 +87,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
               ...m,
               {
                 id: e.message_id, conversation_id: cid ?? "", role: "assistant", content: e.content,
-                meta: { models: e.models, choices: e.choices }, created_at: "", rating: null, correction: null,
+                meta: { models: e.models, choices: e.choices, building: e.building }, created_at: "", rating: null, correction: null,
               },
             ]);
           }
@@ -198,7 +198,8 @@ export default function ChatPage({ user, cloudReady }: Props) {
           )}
           {messages.map((m, i) => (
             <MessageView key={m.id} m={m} steps={stepsByMessage[m.id]} busy={busy}
-              last={i === messages.length - 1} onSuggestion={(idea) => send({ text: idea })} />
+              last={i === messages.length - 1} onSuggestion={(idea) => send({ text: idea })}
+              onBuilt={async () => setMessages(await api.messages(m.conversation_id))} />
           ))}
           {busy && !answered && (
             <div className="msg assistant">
@@ -262,12 +263,13 @@ async function waitForAnswer(cid: string, before: number): Promise<boolean> {
   }
 }
 
-function MessageView({ m, steps, busy, last, onSuggestion }: {
+function MessageView({ m, steps, busy, last, onSuggestion, onBuilt }: {
   m: Message;
   steps?: ChatEvent[];
   busy: boolean;
   last: boolean; // answer buttons work only on the latest message
   onSuggestion: (text: string) => void;
+  onBuilt: () => void; // a build shown here ended: load its result message
 }) {
   const suggestion = steps?.find((e) => e.type === "skill_suggestion");
   const [rating, setRating] = useState<number | null>(m.rating);
@@ -308,6 +310,7 @@ function MessageView({ m, steps, busy, last, onSuggestion }: {
         <div className="content">
           <RichText text={m.content} sources={sourcesFromText(m.content)} />
         </div>
+        {last && m.meta.building && <BuildProgress cid={m.conversation_id} onDone={onBuilt} />}
         {last && m.meta.choices && m.meta.choices.length > 0 && (
           <div className="choices">
             {m.meta.choices.map((c) => (
@@ -352,6 +355,57 @@ function MessageView({ m, steps, busy, last, onSuggestion }: {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A new project being built (Phase 18): its steps live, until the result arrives. */
+function BuildProgress({ cid, onDone }: { cid: string; onDone: () => void }) {
+  const [status, setStatus] = useState<BuildStatus | null>(null);
+  const [now, setNow] = useState(Date.now() / 1000);
+  const done = useRef(onDone); // a new function each render: keep the polling going
+  done.current = onDone;
+
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      try {
+        const s = await api.buildStatus(cid);
+        if (stop) return;
+        setStatus(s);
+        setNow(Date.now() / 1000);
+        if (!s.building) {
+          done.current();
+          return;
+        }
+      } catch {
+        /* offline for a moment: try again */
+      }
+      if (!stop) setTimeout(tick, 2000);
+    };
+    tick();
+    return () => {
+      stop = true;
+    };
+  }, [cid]);
+
+  if (!status?.building) return null;
+  const steps = status.steps ?? [];
+  const elapsed = Math.max(0, Math.round(now - (status.started ?? now)));
+  return (
+    <div className="build-progress">
+      <div className="build-head">
+        <span className="spinner" /> Building <b>{status.name}</b>
+        <span className="muted small"> · {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}</span>
+      </div>
+      <ol>
+        {steps.map((s, i) => (
+          <li key={i} className={i === steps.length - 1 ? "current" : "done"}>
+            {i === steps.length - 1 ? <span className="spinner small" /> : <Icon name="check" />} {s.step}
+          </li>
+        ))}
+        {steps.length === 0 && <li className="current"><span className="spinner small" /> starting…</li>}
+      </ol>
     </div>
   );
 }

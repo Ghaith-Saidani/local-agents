@@ -429,3 +429,21 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 
 /* answer buttons under a reply (new-project interview) */
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* a new project being built: its steps, live */
+.build-progress { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border-hi); border-radius: 10px; }
+.build-head { display: flex; align-items: center; gap: 8px; }
+.build-progress ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: .9em; }
+.build-progress li { display: flex; align-items: center; gap: 8px; }
+.build-progress li.done { opacity: .65; }
+.spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  display: inline-block; animation: spin .8s linear infinite; flex: none; }
+.spinner.small { width: 10px; height: 10px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* code in chat answers: run steps, commands */
+.rich pre.code { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .35);
+  border: 1px solid var(--border-hi); overflow-x: auto; font-size: .85em; white-space: pre; }
+.rich code { font-family: ui-monospace, Consolas, monospace; }
+.rich div > code, .rich h3 > code, .rich h4 > code { padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, .3); font-size: .9em; }
+
