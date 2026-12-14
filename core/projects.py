@@ -17,19 +17,28 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from .config import PROJECT_ROOT, load_config, project_path
+from .logger import log_event
 from .safety import SafetyError
 
 GIT_TIMEOUT = 120
 MAX_SEARCH_LINES = 60
+# a copy that matches nowhere is placed by likeness (fix/line-number-edits): how close it must
+# be to the lines it replaces, and how much better than any other place
+MIN_LIKENESS, MARGIN = 0.8, 0.1
 # Folders never read as code (also when git can't list the files).
 WALK_SKIP = {"node_modules", "dist", "build", ".venv", "venv", "__pycache__", "vendor"}
 
 
 class GitError(Exception):
     pass
+
+
+class CopyNotFound(ValueError):
+    """The text to replace is nowhere in the file, even compared loosely."""
 
 
 def run_cmd(cwd: Path, cmd: list[str], timeout: int = GIT_TIMEOUT) -> str:
@@ -80,6 +89,10 @@ def replace_once(text: str | None, old: str, new: str, path: str) -> str:
     body = text.replace("\r\n", "\n")
     old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")
     count = body.count(old)
+    at = body.find(old) + len(old)
+    cut = not old.endswith("\n") and body[at : at + 1] not in ("", "\n")
+    if count == 1 and "\n" in old.strip("\n") and cut:
+        count = 0  # several lines copied, the last one cut short: not the same lines
     if count == 1:
         at = body.index(old)
         indent = body[body.rfind("\n", 0, at) + 1 : at]
@@ -140,7 +153,7 @@ def replace_lines(body: str, old: str, new: str, path: str, exact_count: int) ->
     if len(hits) != 1:
         n = max(exact_count, len(hits))
         where = "was not found" if n == 0 else f"appears {n} times"
-        raise ValueError(f"the text to replace {where} in {path}; copy a few full lines exactly")
+        raise CopyNotFound(f"the text to replace {where} in {path}; copy a few full lines exactly")
     start, end = hits[0]
     new_lines = new.strip("\n").split("\n")
     have, target = _indent_of(new_lines[0]), _indent_of(lines[start])
@@ -150,6 +163,66 @@ def replace_lines(body: str, old: str, new: str, path: str, exact_count: int) ->
         else []
     )
     return "\n".join(lines[:start] + shifted + lines[end:])
+
+
+def _likeness(a: list[str], b: list[str]) -> float:
+    """How alike two runs of lines are (0..1), ignoring indentation and blank lines."""
+    a, b = [_loose(x) for x in a if x.strip()], [_loose(x) for x in b if x.strip()]
+    return SequenceMatcher(None, "\n".join(a), "\n".join(b)).ratio()
+
+
+def _rewritten_until(lines: list[str], new: list[str], start: int, end: int, seen) -> int:
+    """Where the model's rewrite really ends: a copy cut short, with `new` rewriting the
+    lines after it too (seen live: "rename average to mean" copied 4 lines and rewrote 11).
+    Extended only to a shown line equal to the last line of `new`, when the longer stretch
+    is more like `new`."""
+    last = next((_loose(x) for x in reversed(new) if x.strip()), None)
+    for k in range(end, len(lines)):
+        if not seen[k]:
+            break
+        if _loose(lines[k]) == last:
+            longer = _likeness(new, lines[start : k + 1])
+            if longer >= MIN_LIKENESS and longer > _likeness(new, lines[start:end]):
+                return k + 1
+            break
+    return end
+
+
+def replace_near(text: str, old: str, new: str, path: str, shown: set[str]) -> str:
+    """Replace the lines the model meant when its copy `old` matches nowhere (the local model
+    copies loosely: 284 edits were rejected for that in the Phase 20 nights). Checked in code:
+    only lines the model was shown, as it saw them (a stale copy is refused), at least
+    MIN_LIKENESS alike, and clearly the best place (MARGIN over any other). `new` keeps the
+    indentation the model gave `old`, shifted to where the lines really are."""
+    crlf = "\r\n" in text
+    lines = text.replace("\r\n", "\n").split("\n")
+    want = old.replace("\r\n", "\n").strip("\n").split("\n")
+    seen = [x.rstrip() in shown for x in lines]
+    places = [
+        (_likeness(want, lines[s : s + n]), s, s + n)
+        for n in {max(1, len(want) + d) for d in (-1, 0, 1)}
+        for s in range(len(lines) - n + 1)
+        if all(seen[s : s + n]) and lines[s].strip() and lines[s + n - 1].strip()
+    ]
+    if not places:
+        raise CopyNotFound(f"the text to replace was not found in {path}; copy a few full lines")
+    best, start, end = max(places)
+    rival = max((x[0] for x in places if x[2] <= start or x[1] >= end), default=0.0)
+    if best < MIN_LIKENESS or best - rival < MARGIN:
+        raise CopyNotFound(
+            f"the text to replace was not found in {path}; copy a few full lines exactly"
+        )
+    new_lines = new.replace("\r\n", "\n").strip("\n").split("\n") if new.strip() else []
+    end = _rewritten_until(lines, new_lines, start, end, seen)
+    frame = next(x for x in want if x.strip())
+    delta = len(_indent_of(lines[start])) - len(_indent_of(frame))
+    shifted = [
+        " " * max(0, len(_indent_of(x)) + delta) + x.lstrip() if x.strip() else ""
+        for x in new_lines
+    ]
+    log_event("code_edit_near", path=path, likeness=round(best, 2), lines=f"{start + 1}-{end}")
+    body = "\n".join(lines[:start] + shifted + lines[end:])
+    return body.replace("\n", "\r\n") if crlf else body
 
 
 def slugify(text: str, limit: int = 40) -> str:
@@ -240,6 +313,7 @@ class CodeWorkspace:
         self.project = project
         self.branch = branch
         self.path = path.resolve()
+        self.shown: dict[str, set[str]] = {}  # path -> the lines the model was shown
 
     # ---------- lifecycle ----------
     @classmethod
@@ -328,8 +402,16 @@ class CodeWorkspace:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content, encoding="utf-8", newline="")
 
+    def show(self, snippets) -> None:
+        """Remember the code shown to the model (objects with path and text): a copy that
+        matches nowhere is looked for only there (`replace_near`)."""
+        self.shown = {}
+        for s in snippets:
+            self.shown.setdefault(s.path, set()).update(x.rstrip() for x in s.text.split("\n"))
+
     def apply_edits(self, edits: list[dict]) -> list[str]:
-        """Apply search/replace edits all together, or none of them if one fails.
+        """Apply search/replace edits all together, or none of them if one fails. A copy
+        that matches nowhere is placed by likeness among the lines shown (`replace_near`).
         Returns the changed paths."""
         changed: dict[str, str] = {}
         for e in edits:
@@ -339,11 +421,15 @@ class CodeWorkspace:
                 current = self.read(path)
             try:
                 changed[path] = replace_once(current, e.get("old", ""), e.get("new", ""), path)
-            except ValueError:
+            except CopyNotFound:
                 fixed = unescape_edit(e)
-                if fixed == e:
-                    raise
-                changed[path] = replace_once(current, fixed["old"], fixed["new"], path)
+                try:
+                    changed[path] = replace_once(current, fixed["old"], fixed["new"], path)
+                except CopyNotFound:
+                    if not self.shown.get(path):
+                        raise
+                    shown = self.shown[path]
+                    changed[path] = replace_near(current, e["old"], e["new"], path, shown)
         for path, text in changed.items():
             check_syntax(path, text)  # a broken file would only waste a test run
         for path, text in changed.items():

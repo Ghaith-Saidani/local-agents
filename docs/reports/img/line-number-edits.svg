@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 484" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">
+<rect width="860" height="484" rx="12" fill="#ffffff"/>
+<text x="20" y="28" font-size="16" font-weight="600" fill="#111827">The Coder's edits on the 21 practice tasks (local qwen3:4b-instruct, 3 tries)</text>
+<text x="20" y="46" fill="#6b7280">Same tasks and model, temperature 0; average of the runs of each version (main 2, numbered 3, kept 1).</text>
+<rect x="20" y="58" width="12" height="12" rx="2" fill="#9ca3af"/><text x="38" y="68">main: copy the exact text</text>
+<rect x="243" y="58" width="12" height="12" rx="2" fill="#dc2626"/><text x="261" y="68">tried: numbered lines (dropped)</text>
+<rect x="508" y="58" width="12" height="12" rx="2" fill="#16a34a"/><text x="526" y="68">kept: loose copy placed in code</text>
+<text x="20" y="126" font-weight="600" fill="#111827">Edits rejected</text>
+<rect x="250" y="96" width="297" height="18" rx="3" fill="#9ca3af"/>
+<text x="555" y="109" fill="#9ca3af" font-weight="600">38%</text>
+<rect x="250" y="118" width="395" height="18" rx="3" fill="#dc2626"/>
+<text x="653" y="131" fill="#dc2626" font-weight="600">50%</text>
+<rect x="250" y="140" width="131" height="18" rx="3" fill="#16a34a"/>
+<text x="389" y="153" fill="#16a34a" font-weight="600">17%</text>
+<text x="20" y="218" font-weight="600" fill="#111827">Tasks never applied (of 21)</text>
+<rect x="250" y="188" width="67" height="18" rx="3" fill="#9ca3af"/>
+<text x="325" y="201" fill="#9ca3af" font-weight="600">3</text>
+<rect x="250" y="210" width="97" height="18" rx="3" fill="#dc2626"/>
+<text x="355" y="223" fill="#dc2626" font-weight="600">4.3</text>
+<rect x="250" y="232" width="22" height="18" rx="3" fill="#16a34a"/>
+<text x="280" y="245" fill="#16a34a" font-weight="600">1</text>
+<text x="20" y="310" font-weight="600" fill="#111827">Practice score (of 100)</text>
+<rect x="250" y="280" width="289" height="18" rx="3" fill="#9ca3af"/>
+<text x="547" y="293" fill="#9ca3af" font-weight="600">61.5</text>
+<rect x="250" y="302" width="219" height="18" rx="3" fill="#dc2626"/>
+<text x="477" y="315" fill="#dc2626" font-weight="600">46.6</text>
+<rect x="250" y="324" width="319" height="18" rx="3" fill="#16a34a"/>
+<text x="577" y="337" fill="#16a34a" font-weight="600">67.8</text>
+<text x="20" y="402" font-weight="600" fill="#111827">Hidden tests passed (of 61)</text>
+<rect x="250" y="372" width="431" height="18" rx="3" fill="#9ca3af"/>
+<text x="689" y="385" fill="#9ca3af" font-weight="600">56</text>
+<rect x="250" y="394" width="347" height="18" rx="3" fill="#dc2626"/>
+<text x="605" y="407" fill="#dc2626" font-weight="600">45</text>
+<rect x="250" y="416" width="462" height="18" rx="3" fill="#16a34a"/>
+<text x="720" y="429" fill="#16a34a" font-weight="600">60</text>
+</svg>

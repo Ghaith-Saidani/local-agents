@@ -1,0 +1,209 @@
+{
+ "summary": {
+  "main: copy the exact text": {
+   "Edits rejected": 37.9,
+   "Tasks never applied (of 21)": 3.0,
+   "Practice score (of 100)": 61.5,
+   "Hidden tests passed (of 61)": 56.0
+  },
+  "tried: numbered lines (dropped)": {
+   "Edits rejected": 50.5,
+   "Tasks never applied (of 21)": 4.3,
+   "Practice score (of 100)": 46.6,
+   "Hidden tests passed (of 61)": 45.0
+  },
+  "kept: loose copy placed in code": {
+   "Edits rejected": 16.7,
+   "Tasks never applied (of 21)": 1.0,
+   "Practice score (of 100)": 67.8,
+   "Hidden tests passed (of 61)": 60.0
+  }
+ },
+ "runs": {
+  "before-1": {
+   "label": "before",
+   "tasks": 21,
+   "model_calls": 29,
+   "rejected": 11,
+   "rejection_rate": 0.379,
+   "tasks_never_applied": 3,
+   "score": 61.4,
+   "by_kind": {
+    "bug": 59.4,
+    "feature": 44.3,
+    "speed": 80.6
+   },
+   "tests_passed": 56,
+   "rename": {
+    "rejected": 3,
+    "attempts": 3,
+    "applied": false,
+    "errors": [
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0",
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0",
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0"
+    ],
+    "seconds": 41.8,
+    "old_name_left_in": [
+     "stats.py",
+     "report.py",
+     "tests/test_stats.py"
+    ],
+    "tests_pass": true,
+    "renamed": false
+   }
+  },
+  "before-2": {
+   "label": "before-2",
+   "tasks": 21,
+   "model_calls": 29,
+   "rejected": 11,
+   "rejection_rate": 0.379,
+   "tasks_never_applied": 3,
+   "score": 61.5,
+   "by_kind": {
+    "bug": 59.4,
+    "feature": 44.3,
+    "speed": 80.8
+   },
+   "tests_passed": 56,
+   "rename": {
+    "rejected": 3,
+    "attempts": 3,
+    "applied": false,
+    "errors": [
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0",
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0",
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0"
+    ],
+    "seconds": 48.2,
+    "old_name_left_in": [
+     "stats.py",
+     "report.py",
+     "tests/test_stats.py"
+    ],
+    "tests_pass": true,
+    "renamed": false
+   }
+  },
+  "after-1": {
+   "label": "after",
+   "tasks": 21,
+   "model_calls": 33,
+   "rejected": 16,
+   "rejection_rate": 0.485,
+   "tasks_never_applied": 4,
+   "score": 42.8,
+   "by_kind": {
+    "bug": 27.0,
+    "feature": 34.3,
+    "speed": 67.2
+   },
+   "tests_passed": 41,
+   "rename": {
+    "rejected": 1,
+    "attempts": 2,
+    "applied": true,
+    "errors": [
+     "`new` is the same as lines 8-8: write the text you want instead"
+    ],
+    "seconds": 38.6,
+    "old_name_left_in": [
+     "tests/test_stats.py"
+    ],
+    "tests_pass": false,
+    "renamed": false
+   }
+  },
+  "after-2": {
+   "label": "after-2",
+   "tasks": 21,
+   "model_calls": 34,
+   "rejected": 17,
+   "rejection_rate": 0.5,
+   "tasks_never_applied": 4,
+   "score": 47.2,
+   "by_kind": {
+    "bug": 40.4,
+    "feature": 34.3,
+    "speed": 67.0
+   },
+   "tests_passed": 46,
+   "rename": {
+    "rejected": 1,
+    "attempts": 2,
+    "applied": true,
+    "errors": [
+     "`new` is the same as lines 8-8: write the text you want instead"
+    ],
+    "seconds": 37.4,
+    "old_name_left_in": [
+     "tests/test_stats.py"
+    ],
+    "tests_pass": false,
+    "renamed": false
+   }
+  },
+  "after-b": {
+   "label": "after-b",
+   "tasks": 21,
+   "model_calls": 34,
+   "rejected": 18,
+   "rejection_rate": 0.529,
+   "tasks_never_applied": 5,
+   "score": 49.7,
+   "by_kind": {
+    "bug": 38.5,
+    "feature": 48.0,
+    "speed": 62.5
+   },
+   "tests_passed": 48,
+   "rename": {
+    "rejected": 0,
+    "attempts": 1,
+    "applied": true,
+    "errors": [],
+    "seconds": 16.8,
+    "old_name_left_in": [
+     "report.py",
+     "tests/test_stats.py"
+    ],
+    "tests_pass": false,
+    "renamed": false
+   }
+  },
+  "after-near": {
+   "label": "after-near",
+   "tasks": 21,
+   "model_calls": 24,
+   "rejected": 4,
+   "rejection_rate": 0.167,
+   "tasks_never_applied": 1,
+   "score": 67.8,
+   "by_kind": {
+    "bug": 78.4,
+    "feature": 44.3,
+    "speed": 80.8
+   },
+   "tests_passed": 60,
+   "rename": {
+    "rejected": 3,
+    "attempts": 3,
+    "applied": false,
+    "errors": [
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0",
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0",
+     "syntax error in stats.py line 14: invalid syntax: return max((abs(n - mid) for n in numbers), default=0.0).0"
+    ],
+    "seconds": 44.9,
+    "old_name_left_in": [
+     "stats.py",
+     "report.py",
+     "tests/test_stats.py"
+    ],
+    "tests_pass": true,
+    "renamed": false
+   }
+  }
+ }
+}

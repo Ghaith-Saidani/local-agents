@@ -11,7 +11,7 @@ from conftest import FakeRouter, fake_embed, say
 
 from core.coder import Coder, CodeTasks, FileIndex, select_context
 from core.config import load_config
-from core.projects import CodeWorkspace, Project, replace_once
+from core.projects import CodeWorkspace, CopyNotFound, Project, replace_near, replace_once
 from core.safety import SafetyError
 from core.sandbox import RunResult
 
@@ -112,6 +112,71 @@ def test_replace_tolerates_lost_triple_quotes_and_blank_lines():
     old = 'def f():\n    "Doc."\n    return 1\ndef g():'  # as the local model copied it
     out = replace_once(text, old, 'def f():\n    """Doc."""\n    return 0\n\n\ndef g():', "a.py")
     assert out == 'def f():\n    """Doc."""\n    return 0\n\n\ndef g():\n    return 2\n'
+
+
+FILE = (
+    "def char_frequency(text):\n    out = {}\n    for c in text:\n        if c not in out:\n"
+    "            out[c] = text.count(c)\n    return out\n"
+)
+
+
+def test_a_loose_copy_is_placed_by_likeness():
+    seen = set(FILE.splitlines())
+    # copied with a wrong name and lost indentation (as the local model does)
+    old = "for ch in text:\n    if ch not in out:\n        out[ch] = text.count(ch)"
+    new = "for c in text:\n    out[c] = out.get(c, 0) + 1"
+    out = replace_near(FILE, old, new, "a.py", seen)
+    assert out == (
+        "def char_frequency(text):\n    out = {}\n    for c in text:\n"
+        "        out[c] = out.get(c, 0) + 1\n    return out\n"
+    )
+    assert replace_near(FILE.replace("\n", "\r\n"), old, new, "a.py", seen).count("\r\n") == 5
+
+
+@pytest.mark.parametrize(
+    ("old", "seen"),
+    [
+        ("import sys\nprint(sys.argv)", set(FILE.splitlines())),  # nothing alike
+        ("for c in text:\n    if c not in out:", {"def char_frequency(text):"}),  # not shown
+        ("x = 1", {"x = 1", "y = 1"}),  # two places as good as each other
+    ],
+)
+def test_a_loose_copy_is_refused_when_unsure(old, seen):
+    text = "x = 1\ny = 1\nx = 1\n" if old == "x = 1" else FILE
+    with pytest.raises(CopyNotFound):
+        replace_near(text, old.replace("1", "2") if old == "x = 1" else old, "z = 3", "a.py", seen)
+
+
+def test_a_copy_cut_short_is_not_an_exact_match_and_a_longer_rewrite_is_kept_whole():
+    text = (
+        "def average(xs):\n    if not xs:\n        return 0.0\n    return sum(xs) / len(xs)\n"
+        "\n\ndef spread(xs):\n    mid = average(xs)\n    return max(xs) - mid\n"
+    )
+    old = "def average(xs):\n    if not xs:\n        return 0"  # its last line cut short
+    new = (
+        "def mean(xs):\n    if not xs:\n        return 0.0\n    return sum(xs) / len(xs)\n"
+        "\n\ndef spread(xs):\n    mid = mean(xs)\n    return max(xs) - mid"
+    )
+    with pytest.raises(CopyNotFound):  # before: matched inside "return 0.0", leaving ".0"
+        replace_once(text, old, new, "s.py")
+    assert replace_near(text, old, new, "s.py", set(text.split("\n"))) == new + "\n"
+    # a copy that ends with its line break is a whole-line match
+    assert replace_once("a = 1\nb = 2\n", "a = 1\nb = 2\n", "a = 3\n", "s.py") == "a = 3\n"
+
+
+def test_apply_edits_places_a_loose_copy_only_in_shown_code(repo):
+    ws = CodeWorkspace.create(repo, "t", "near12")
+    edit = {"path": "app/stats.py", "old": "return sum(values)/len(values)",  # spaces lost
+            "new": "if not values:\n    return 0\nreturn sum(values) / len(values)"}  # fmt: skip
+    with pytest.raises(CopyNotFound):  # nothing shown yet: refused, as before
+        ws.apply_edits([edit])
+    text = ws.read("app/stats.py")
+    ws.show([SimpleNamespace(path="app/stats.py", text=text)])
+    ws.apply_edits([edit])
+    assert ws.read("app/stats.py") == (
+        "def average(values):\n    if not values:\n        return 0\n"
+        "    return sum(values) / len(values)\n"
+    )
 
 
 def test_edits_are_all_or_nothing_and_repair_double_escaping(repo, tmp_path):
