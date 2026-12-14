@@ -482,6 +482,7 @@ class Researcher:
         self, question: str, emit: Emit = _no_emit, allow_cloud: bool = False
     ) -> ResearchResult:
         start = time.perf_counter()
+        allow_cloud = allow_cloud or self.router.public_cloud()  # web pages only: public data
         plan = await self._json(
             DEEP_PROMPT.format(date=time.strftime("%Y-%m-%d"), question=question, n=self.n_sub),
             DEEP_SCHEMA,
@@ -570,7 +571,7 @@ class Researcher:
             "Give 3-6 bullet points, newest first, one or two sentences each, each ending with "
             "its [n] citation. Then one line starting with 'Why it matters:'.\n\n"
             f"{rules_for(topic)}",
-            False,
+            self.router.public_cloud(),  # public news articles only
             emit,
         )
         title = f"{topic} — news {time.strftime('%Y-%m-%d')}"

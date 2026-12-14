@@ -1,0 +1,17 @@
+  - eval: pagination: True
+  - eval: admin-check: True
+  - eval: search-sql: True
+  - eval: average: True
+  - eval: retry-loop: True
+pagination   FOUND     1.4 s  0 other bug/risk
+    core/paging.py:9 [bug] The slice uses size-1, dropping the last item of each page; it should be items[start:start+size] to return the correct number of items.
+admin-check  FOUND     0.9 s  0 other bug/risk
+    server/permissions.py:11 [bug] The condition `if user.get("role") != "admin" and user.get("active"):` returns for non‑admin active users, allowing them to delete; it should raise for non‑admin or inactive users, e.g., `if user.get("role") != "admin" or not user.get("active"):`.
+    server/permissions.py:13 [bug] `Forbidden` is not imported, causing a NameError at runtime; import it from the appropriate module.
+search-sql   FOUND     1.0 s  0 other bug/risk
+    core/notes.py:13 [risk] Uses an f‑string to embed `text` directly into the SQL query, allowing SQL injection; use parameterized queries instead.
+average      FOUND     0.8 s  0 other bug/risk
+    core/stats.py:10 [bug] The function returns total(values) instead of the computed mean; change to return result
+retry-loop   FOUND     0.8 s  0 other bug/risk
+    core/upload.py:10 [bug] The condition `if attempt == retries:` is never true because `attempt` ranges from 0 to `retries-1`; it should be `if attempt == retries - 1:` to raise after the last attempt.
+Planted bugs found: 5/5; other bug/risk remarks: 0

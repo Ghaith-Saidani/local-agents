@@ -54,6 +54,7 @@ export interface ProviderStatus {
   local: boolean;
   available: boolean;
   cooldown_seconds: number;
+  paused_why: string;
 }
 
 export interface Health {

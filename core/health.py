@@ -217,6 +217,54 @@ def web_search():
     return f"{len(hits)} results in {time.perf_counter() - t:.1f}s"
 
 
+# ---------- free APIs (Phase 16): a missing key is fine, a rejected one is not ----------
+
+
+def cloud_provider(name: str) -> Callable[[], str]:
+    """Check one cloud model provider: its key is accepted, the models in config exist, and
+    one of them answers (a listed model can still be closed to this account: 402, 404)."""
+
+    def run() -> str:
+        from .router import Router
+
+        p = Router().providers[name]
+        if not p.available():
+            return f"no key ({p.key_env}): skipped, Vision stays local"
+        have = p.models()
+        want = list(dict.fromkeys(e.split("/", 1)[1] for prof in load_config()["profiles"].values()
+                                  for e in prof if e.startswith(name + "/")))  # fmt: skip
+        gone = [m for m in want if m not in have]
+        if gone:
+            raise RuntimeError(f"model(s) no longer offered: {gone} - update config.yaml")
+        return asyncio.run(answers(p, want))
+
+    return run
+
+
+async def answers(p, models: list[str]) -> str:
+    """The first of `models` that answers is enough (a busy model answers 503)."""
+    from .router import ProviderError
+
+    errors = []
+    for model in models:
+        try:
+            msgs = [{"role": "user", "content": "Reply with: ok"}]
+            await asyncio.wait_for(p.chat(model, msgs, None, None, 0, 300), 60)  # room to think
+            return f"key accepted, {model} answers ({len(models)} model(s) in use)"
+        except (ProviderError, TimeoutError) as e:
+            errors.append(f"{model}: {str(e)[:80] or 'timeout'}")
+    raise RuntimeError("no model answers - " + " | ".join(errors))
+
+
+def search_api():
+    from .web import Tavily
+
+    t = Tavily()
+    if not t.key:
+        return "no key (TAVILY_API_KEY): skipped, the free search engines only"
+    return t.usage()
+
+
 def web_safety():
     from .web import BlockedURL, check_url
 
@@ -406,6 +454,12 @@ CHECKS: list[tuple[str, Callable[[], str], bool]] = [
     ("Agent end-to-end (tool calling)", agent_end_to_end, False),
     ("Web search", web_search, False),
     ("Web safety (no local addresses)", web_safety, False),
+    ("Search API (Tavily)", search_api, False),
+    *[
+        (f"Cloud models: {n}", cloud_provider(n), False)
+        for n, p in load_config()["providers"].items()
+        if p["type"] != "ollama"
+    ],
     ("Coder projects (git)", coder_projects, True),
     ("Docker running", docker_running, True),
     ("Docker sandbox", docker_sandbox, False),
