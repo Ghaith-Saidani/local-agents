@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type ProviderStatus, type UsageRow } from "../api";
+import { api, type ProviderStatus, type RankRow, type UsageRow } from "../api";
 
 const HINT: Record<string, string> = {
   ollama: "Local models on your PC - free and private.",
@@ -11,9 +11,10 @@ const HINT: Record<string, string> = {
 export default function UsagePage() {
   const [rows, setRows] = useState<UsageRow[]>([]);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [ranking, setRanking] = useState<Record<string, RankRow[]>>({});
 
   useEffect(() => {
-    const load = () => api.usage().then((u) => { setRows(u.models); setProviders(u.providers); }).catch(() => {});
+    const load = () => api.usage().then((u) => { setRows(u.models); setProviders(u.providers); setRanking(u.ranking); }).catch(() => {});
     load();
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
@@ -23,10 +24,11 @@ export default function UsagePage() {
     <div className="page">
       <h2>Models</h2>
       <p className="muted">
-        Vision picks the model per task: the local model by default; free cloud models in conversations where you
-        switch Cloud on, and for jobs on public data only (deep reports, news digests, study cards, reviews of public
-        repos). Personal memories and screen text never leave this PC. If a cloud model fails, the next one answers,
-        the local model last.
+        Vision picks the model per message. In a chat set to Auto (the default), personal or easy messages stay on
+        the local model, and hard general ones go to the best free cloud model below. Local and Cloud in the chat
+        header force one side. Jobs on public data (deep reports, news digests, study cards, reviews of public repos)
+        may also use the cloud. Personal memories and screen text never leave this PC. If a cloud model fails, the
+        next one answers, the local model last.
       </p>
 
       <div className="provider-grid">
@@ -43,6 +45,26 @@ export default function UsagePage() {
           </div>
         ))}
       </div>
+
+      <h3>Best cloud model now</h3>
+      <p className="muted small">
+        In Auto, a message that is not personal and is hard goes to the first of these. The order changes by itself:
+        a model whose free quota is nearly used or that failed recently goes last, then the best weekly eval score,
+        then the fastest. The local model is always the last fallback.
+      </p>
+      {Object.entries(ranking).map(([kind, list]) => (
+        <p key={kind} className="small">
+          <b>{kind === "chat" ? "Chat and research" : "Code and reviews"}:</b>{" "}
+          {list.length === 0 ? <span className="muted">no cloud key</span> : list.map((r, i) => (
+            <span key={r.model}>
+              {i > 0 && " → "}
+              <code>{r.model}</code>
+              <span className="muted"> ({r.score ? `scored ${r.score}` : "not scored yet"}
+                {r.left !== null ? ` · ${r.left} left today` : ""})</span>
+            </span>
+          ))}
+        </p>
+      ))}
 
       <h3>Usage</h3>
       {rows.length === 0 ? (

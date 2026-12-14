@@ -41,6 +41,94 @@ DONT_KNOW = (
 )  # fmt: skip
 
 
+KINDS = ("route", "language", "honest", "tool", "code")
+# a cloud model only ever writes answers: routing and the file search stay local
+ANSWER_KINDS = ("language", "honest", "tool")
+
+
+SCORING_REQUESTS = 37  # the answer checks (language 13, honest 9, tool 15)
+REVIEW_REQUESTS = 15  # the 5-PR review eval: about 3 files each
+QUOTA_RESERVE = 20  # requests always kept for your own use that day
+
+
+class RouterClient:
+    """Lets the Evaluator (written for Ollama) ask a cloud model through a router that uses
+    only that model (`Router.only`), in an event loop of its own."""
+
+    def __init__(self, router):
+        import asyncio
+
+        self.router, self.loop = router, asyncio.new_event_loop()
+
+    def chat(self, model, messages, options=None, keep_alive=None, tools=None, format=None):
+        from types import SimpleNamespace as NS
+
+        res = self.loop.run_until_complete(self.router.chat(
+            messages, tools=tools, allow_cloud=True, json_schema=format, temperature=0,
+            max_tokens=(options or {}).get("num_predict")))  # fmt: skip
+        calls = [NS(function=NS(name=c.name, arguments=c.args)) for c in res.tool_calls]
+        return NS(message=NS(content=res.content, tool_calls=calls))
+
+    def close(self):
+        self.loop.close()
+
+
+def cloud_entries(router) -> list[tuple[str, set[str]]]:
+    """The cloud "provider/model" entries of every profile whose key is set."""
+    seen = {}
+    for profile, entries in router.profiles.items():
+        for e in entries:
+            p = router.providers.get(e.split("/", 1)[0])
+            if p and not p.local and p.available():
+                seen.setdefault(e, set()).add(profile)
+    return list(seen.items())
+
+
+def score_cloud_models(vision, tools: list[dict]) -> list[dict]:
+    """Phase 17, on Sundays after the local eval: score each cloud model on the eval's answer
+    checks (and code models on the 5-PR review eval); the router prefers the best scores."""
+    import copy
+
+    from .model_choice import save_score
+    from .reviewer import run_eval as review_eval
+
+    out = []
+    for entry, profiles in cloud_entries(vision.router):
+        row = {"model": entry}
+        need = SCORING_REQUESTS + (REVIEW_REQUESTS if "code" in profiles else 0)
+        left = vision.router.quota_left(entry)
+        if left is not None and left < need + QUOTA_RESERVE:
+            row["skipped"] = f"only {left} free requests left today (needs {need})"
+            log_event("cloud_model_scored", **row)
+            out.append(row)
+            continue
+        router = vision.router.only(entry)
+        client = RouterClient(router)
+        try:
+            report = Evaluator(tools, client).run(entry, kinds=ANSWER_KINDS)
+            refused = [
+                r for v in report["results"].values() for r in v if "NoModelAvailable" in r["got"]
+            ]
+            if refused:  # a refused call is not a wrong answer: keep last week's score
+                raise RuntimeError(f"{len(refused)} calls refused (rate limits); score not saved")
+            save_score(entry, "chat", report["score"], report["total"])
+            row["chat"] = f"{report['score']}/{report['total']}"
+            if "code" in profiles:
+                reviewer = copy.copy(vision.reviewer)
+                reviewer.router, reviewer.pause = router, 0
+                rev = client.loop.run_until_complete(review_eval(reviewer, cloud=True))
+                # an extra remark that is not a planted bug counts against the score
+                row["code"] = f"{rev['found']}/{rev['total']} + {rev['other']} extra remarks"
+                save_score(entry, "code", rev["found"], rev["total"] + rev["other"], row["code"])
+        except Exception as e:  # a model that fails today keeps last week's score
+            row["error"] = str(e)[:200]
+        finally:
+            client.close()
+        log_event("cloud_model_scored", **row)
+        out.append(row)
+    return out
+
+
 def _prompts():
     from .orchestrator import PERSONA, ROUTE_SCHEMA, route_template
 
@@ -164,10 +252,10 @@ class Evaluator:
         return {"input": text, "expected": expected, "got": got, "ok": got == expected,
                 "answer": answer[:300], "seconds": sec}  # fmt: skip
 
-    def run(self, model: str, on_item=None) -> dict:
+    def run(self, model: str, on_item=None, kinds: tuple[str, ...] = KINDS) -> dict:
         cases = json.loads(EVAL_SET.read_text(encoding="utf-8"))
         results = {}
-        for kind in ("route", "language", "honest", "tool", "code"):
+        for kind in kinds:
             results[kind] = []
             for item in cases[kind]:
                 try:

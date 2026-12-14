@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, streamChat, type ChatEvent, type Conversation, type Message } from "../api";
+import { api, streamChat, type ChatEvent, type Conversation, type Message, type ModelMode } from "../api";
 import Mic, { speak } from "../components/Mic";
 import RichText, { sourcesFromText } from "../components/RichText";
 import Steps from "../components/Steps";
@@ -19,7 +19,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
   const [busy, setBusy] = useState(false);
   const [liveEvents, setLiveEvents] = useState<ChatEvent[]>([]);
   const [stepsByMessage, setStepsByMessage] = useState<Record<string, ChatEvent[]>>({});
-  const [newCloud, setNewCloud] = useState(false);
+  const [newMode, setNewMode] = useState<ModelMode>("auto");
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false); // stream lost, answer still coming
   const [showList, setShowList] = useState(false); // phone: the conversation list replaces the chat
@@ -71,7 +71,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
     let answerId: string | null = null; // steps (incl. memories saved after it) belong to this answer
     try {
       await streamChat(
-        { message: text, conversation_id: current?.id, allow_cloud: current ? undefined : newCloud },
+        { message: text, conversation_id: current?.id, model_mode: current ? undefined : newMode },
         (e) => {
           if (e.type === "conversation") {
             cid = e.id;
@@ -123,12 +123,12 @@ export default function ChatPage({ user, cloudReady }: Props) {
     }
   };
 
-  const toggleCloud = async () => {
+  const changeMode = async (model_mode: ModelMode) => {
     if (!current) {
-      setNewCloud((v) => !v);
+      setNewMode(model_mode);
       return;
     }
-    const c = await api.patchConversation(current.id, { allow_cloud: !current.allow_cloud });
+    const c = await api.patchConversation(current.id, { model_mode });
     setCurrent(c);
     setConvs((cs) => cs.map((x) => (x.id === c.id ? c : x)));
   };
@@ -140,7 +140,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
     loadConvs();
   };
 
-  const cloudOn = current ? current.allow_cloud : newCloud;
+  const mode: ModelMode = current ? current.model_mode : newMode;
   const answered = liveEvents.some((e) => e.type === "answer");
 
   return (
@@ -155,7 +155,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
         {convs.map((c) => (
           <div key={c.id} className={`conv ${current?.id === c.id ? "active" : ""}`} onClick={() => open(c)}>
             <span className="conv-title">
-              {c.allow_cloud && <span title="Cloud allowed"><Icon name="cloud" /> </span>}
+              {c.model_mode === "cloud" && <span title="Cloud allowed"><Icon name="cloud" /> </span>}
               {c.title}
             </span>
             <button className="icon-btn" title="Delete" onClick={(e) => { e.stopPropagation(); remove(c); }}>
@@ -172,14 +172,19 @@ export default function ChatPage({ user, cloudReady }: Props) {
           </button>
           <button className="btn mobile-only" title="New conversation" onClick={() => open(null)} disabled={busy}><Icon name="plus" /></button>
           <h2 className="grow">{current?.title ?? "New conversation"}</h2>
-          <label className={`cloud-toggle ${cloudOn ? "on" : ""}`} title={
+          <label className={`cloud-toggle ${mode !== "local" ? "on" : ""}`} title={
             cloudReady
-              ? "When on, Vision may use free cloud models for this conversation. Your personal memories are never sent."
+              ? "Auto: personal or easy messages stay on this PC; others go to the best free cloud model. " +
+                "Local: always this PC. Cloud: free cloud models allowed. Personal memories are never sent."
               : "Add API keys to .env to enable free cloud models."
           }>
-            <input type="checkbox" checked={cloudOn} onChange={toggleCloud} disabled={busy} />
-            <Icon name="cloud" /> Cloud {cloudOn ? "allowed" : "off"}
-            {cloudOn && !cloudReady && <span className="muted"> (no keys - local only)</span>}
+            <Icon name="cloud" />
+            <select value={mode} onChange={(e) => changeMode(e.target.value as ModelMode)} disabled={busy}>
+              <option value="auto">Auto</option>
+              <option value="local">Local</option>
+              <option value="cloud">Cloud</option>
+            </select>
+            {mode !== "local" && !cloudReady && <span className="muted"> (no keys - local only)</span>}
           </label>
         </header>
 

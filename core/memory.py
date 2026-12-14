@@ -89,6 +89,12 @@ class MemoryStore(SQLiteStore):
             dedupe_distance if dedupe_distance is not None else cfg["memory"]["dedupe_distance"]
         )
         self.embed = embed_fn or _ollama_embedder()
+        self.default_mode = (cfg.get("cloud") or {}).get("default_mode", "auto")
+        columns = {r["name"] for r in self._all("PRAGMA table_info(conversations)")}
+        if "model_mode" not in columns:  # Phase 17: auto / local / cloud per conversation
+            self._exec("ALTER TABLE conversations ADD COLUMN model_mode TEXT")
+            self._exec("UPDATE conversations SET model_mode = "
+                       "CASE WHEN allow_cloud=1 THEN 'cloud' ELSE 'local' END")  # fmt: skip
         # in-RAM vector index: memory id -> (kind, unit vector)
         self._vectors: dict[str, tuple[str, np.ndarray]] = {}
         self._recent: dict[str, np.ndarray] = {}  # text -> vector, the last 8 (see vector)
@@ -121,33 +127,49 @@ class MemoryStore(SQLiteStore):
         return [(items[i][0], float(dist[i])) for i in np.argsort(dist)[:k]]
 
     # ---------- conversations & messages ----------
-    def create_conversation(self, title: str, allow_cloud: bool = False) -> dict:
+    def create_conversation(
+        self, title: str, allow_cloud: bool = False, model_mode: str | None = None
+    ) -> dict:
+        """`model_mode`: auto / local / cloud (default: config's cloud.default_mode);
+        allow_cloud=True is the older way to say "cloud"."""
         cid, now = new_id(), now_str()
+        mode = "cloud" if allow_cloud else model_mode or self.default_mode
         self._exec(
-            "INSERT INTO conversations VALUES (?,?,?,?,?)",
-            (cid, title.strip()[:80] or "New conversation", int(allow_cloud), now, now),
+            "INSERT INTO conversations (id, title, allow_cloud, created_at, updated_at, "
+            "model_mode) VALUES (?,?,?,?,?,?)",
+            (cid, title.strip()[:80] or "New conversation", int(mode == "cloud"), now, now, mode),
         )
         return self.get_conversation(cid)
 
+    @staticmethod
+    def _conv(c: dict) -> dict:
+        c["model_mode"] = c.get("model_mode") or ("cloud" if c["allow_cloud"] else "local")
+        c["allow_cloud"] = c["model_mode"] == "cloud"
+        return c
+
     def get_conversation(self, cid: str) -> dict | None:
         c = self._one("SELECT * FROM conversations WHERE id=?", (cid,))
-        if c:
-            c["allow_cloud"] = bool(c["allow_cloud"])
-        return c
+        return self._conv(c) if c else None
 
     def list_conversations(self) -> list[dict]:
         rows = self._all("SELECT * FROM conversations ORDER BY updated_at DESC, rowid DESC")
-        for r in rows:
-            r["allow_cloud"] = bool(r["allow_cloud"])
-        return rows
+        return [self._conv(r) for r in rows]
 
     def update_conversation(
-        self, cid: str, *, title: str | None = None, allow_cloud: bool | None = None
+        self,
+        cid: str,
+        *,
+        title: str | None = None,
+        allow_cloud: bool | None = None,
+        model_mode: str | None = None,
     ) -> dict | None:
         if title is not None:
             self._exec("UPDATE conversations SET title=? WHERE id=?", (title[:80], cid))
-        if allow_cloud is not None:
-            self._exec("UPDATE conversations SET allow_cloud=? WHERE id=?", (int(allow_cloud), cid))
+        if allow_cloud is not None and model_mode is None:
+            model_mode = "cloud" if allow_cloud else "local"
+        if model_mode is not None:
+            self._exec("UPDATE conversations SET model_mode=?, allow_cloud=? WHERE id=?",
+                       (model_mode, int(model_mode == "cloud"), cid))  # fmt: skip
         return self.get_conversation(cid)
 
     def delete_conversation(self, cid: str) -> None:
@@ -435,6 +457,21 @@ class MemoryStore(SQLiteStore):
             for mid in json.loads(r["meta"] or "{}").get("memories_used", []):
                 last[mid] = r["created_at"]
         return last
+
+    def model_stats(self) -> dict:
+        """Per "provider/model": calls today, failing (only failures in the last 15 min) and
+        the average seconds of today's good calls. The router ranks cloud models with it."""
+        rows = self._all(
+            "SELECT provider || '/' || model AS name, "
+            "SUM(created_at >= date('now','localtime')) AS today, "
+            "SUM(ok=0 AND created_at >= datetime('now','localtime','-15 minutes')) AS fails, "
+            "SUM(ok=1 AND created_at >= datetime('now','localtime','-15 minutes')) AS oks, "
+            "AVG(CASE WHEN ok=1 AND created_at >= date('now','localtime') THEN seconds END) "
+            "AS avg_seconds FROM usage "
+            "WHERE created_at >= datetime('now','localtime','-1 day') GROUP BY name"
+        )
+        return {r["name"]: {"today": r["today"] or 0, "failing": bool(r["fails"]) and not r["oks"],
+                            "avg_seconds": r["avg_seconds"]} for r in rows}  # fmt: skip
 
     def usage_summary(self) -> list[dict]:
         return self._all(

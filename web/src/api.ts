@@ -3,10 +3,14 @@
 export type Kind = "profile" | "episode" | "lesson" | "skill";
 export const KINDS: Kind[] = ["profile", "episode", "lesson", "skill"];
 
+/** Phase 17: who may answer in a conversation (decided in code for "auto"). */
+export type ModelMode = "auto" | "local" | "cloud";
+
 export interface Conversation {
   id: string;
   title: string;
   allow_cloud: boolean;
+  model_mode: ModelMode;
   created_at: string;
   updated_at: string;
 }
@@ -55,6 +59,13 @@ export interface ProviderStatus {
   available: boolean;
   cooldown_seconds: number;
   paused_why: string;
+}
+
+/** Phase 17: the cloud models in the order Vision would try them now. */
+export interface RankRow {
+  model: string;
+  score: string | null; // weekly eval, e.g. "35/37"
+  left: number | null; // free requests left today
 }
 
 export interface Health {
@@ -387,6 +398,7 @@ export type ResearchEvent =
 export type ChatEvent =
   | { type: "conversation"; id: string }
   | { type: "memories_used"; items: Pick<Memory, "id" | "kind" | "content">[] }
+  | { type: "model_choice"; cloud: boolean; mode: ModelMode; why: string }
   | { type: "thinking"; agent: string; step: number }
   | { type: "model"; agent: string; provider: string; model: string; seconds: number }
   | { type: "tool_call"; agent: string; id: string; tool: string; args: Record<string, unknown> }
@@ -428,11 +440,13 @@ export const api = {
   warm: () => req<{ ok: boolean }>("POST", "/api/warm"),
   mcp: () => req<McpStatus>("GET", "/api/mcp"),
   mcpConnect: (name: string) => req<Connector>("POST", `/api/mcp/${name}/connect`),
-  usage: () => req<{ models: UsageRow[]; providers: ProviderStatus[] }>("GET", "/api/usage"),
+  usage: () =>
+    req<{ models: UsageRow[]; providers: ProviderStatus[]; ranking: Record<"chat" | "code", RankRow[]> }>(
+      "GET", "/api/usage"),
 
   conversations: () => req<Conversation[]>("GET", "/api/conversations"),
   messages: (cid: string) => req<Message[]>("GET", `/api/conversations/${cid}/messages`),
-  patchConversation: (cid: string, patch: Partial<Pick<Conversation, "title" | "allow_cloud">>) =>
+  patchConversation: (cid: string, patch: Partial<Pick<Conversation, "title" | "allow_cloud" | "model_mode">>) =>
     req<Conversation>("PATCH", `/api/conversations/${cid}`, patch),
   deleteConversation: (cid: string) => req("DELETE", `/api/conversations/${cid}`),
 
@@ -634,7 +648,7 @@ export function streamStudy(
 
 /** Send a chat message and receive the run's events as they happen. */
 export function streamChat(
-  body: { message: string; conversation_id?: string; allow_cloud?: boolean },
+  body: { message: string; conversation_id?: string; model_mode?: ModelMode },
   onEvent: (e: ChatEvent) => void,
 ): Promise<void> {
   return streamEvents("/api/chat", body, onEvent);

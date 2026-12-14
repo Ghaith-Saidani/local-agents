@@ -46,6 +46,7 @@ from .language import NAMES, reply_language
 from .library import Library
 from .logger import log_event
 from .mcp_client import ConnectorError, Connectors
+from .model_choice import choose, load_scores, personal, project_cloud_ok
 from .operator import Organizer
 from .operator_tools import make_operator_tools
 from .projects import load_projects
@@ -307,7 +308,9 @@ class Vision:
     ):
         self.cfg = load_config()
         self.store = store
-        self.router = router or Router(on_usage=store.record_usage)
+        self.router = router or Router(
+            on_usage=store.record_usage, stats=store.model_stats, scores=load_scores
+        )
         self.approvals = approvals
         self.library = library or Library(store.base_dir)
         self.researcher = researcher or Researcher(self.router)
@@ -459,6 +462,7 @@ class Vision:
             return []
         if not screen and code_route(user_text, load_projects()) == "web":
             log_event("route", route="web", by="code")
+            self._upgrade("web", user_text, ctx)
             func = next(t.func for t in self.research_tools if t.name == "research")
             args = {"question": user_text}
             return await self._auto_call("research", args, lambda: func(**args, ctx=ctx), ctx)
@@ -497,6 +501,7 @@ class Vision:
             )
         if route != "web" and not load_projects():
             return []
+        self._upgrade(route, user_text, ctx)
         tool, args = {
             "web": ("research", {"question": query}),
             "code_question": ("code_question", {"question": query}),
@@ -504,6 +509,17 @@ class Vision:
         }[route]
         func = next(t.func for t in self.research_tools + self.code_tools if t.name == tool)
         return await self._auto_call(tool, args, lambda: func(**args, ctx=ctx), ctx)
+
+    @staticmethod
+    def _upgrade(route: str, user_text: str, ctx: RunContext) -> None:
+        """Auto mode (Phase 17): a message that is not personal and needs the web or the Coder
+        is hard: it may use a free cloud model, and the project's code only if the project is
+        marked `cloud: true` (a public repository)."""
+        if not ctx.flags.get("may_upgrade") or ctx.allow_cloud:
+            return
+        if route != "web" and not project_cloud_ok(user_text):
+            return
+        ctx.allow_cloud, ctx.flags["upgraded"] = True, "web" if route == "web" else "project's code"
 
     async def _review_route(self, user_text: str, ctx: RunContext) -> list:
         """ "review PR 12" (decided in code): draft a review; the brain reports it."""
@@ -718,7 +734,19 @@ class Vision:
         conv = self.store.get_conversation(conversation_id)
         if conv is None:
             raise ValueError(f"unknown conversation {conversation_id}")
-        allow_cloud = conv["allow_cloud"] and self.router.cloud_available() and not screen
+        # Phase 17: local or cloud, decided in code (core/model_choice.py)
+        mode, cloud_ready = conv["model_mode"], self.router.cloud_available()
+        was_personal = not screen and any(
+            (m.get("meta") or {}).get("personal")
+            for m in self.store.get_messages(conversation_id)
+            if m["role"] == "user"
+        )
+        is_personal = not screen and personal(user_text)
+        allow_cloud, why = choose(mode, user_text, cloud_ready=cloud_ready, screen=bool(screen),
+                                  was_personal=was_personal)  # fmt: skip
+        # a web or code route found later may still send an Auto message to the cloud
+        may_upgrade = (mode == "auto" and cloud_ready and not (allow_cloud or screen)
+                       and not (was_personal or is_personal))  # fmt: skip
         studied = None if screen else await study_turn(self, conversation_id, user_text)
         if studied is not None:
             return await self._study_reply(conversation_id, user_text, *studied, emit)
@@ -726,9 +754,9 @@ class Vision:
         # each look is about what is on screen now: earlier screens would only mislead
         history = [] if screen else self._history(conversation_id)
         # the screen text is kept only here, with the question (deleted with the conversation)
-        self.store.add_message(
-            conversation_id, "user", user_text, meta={"screen": screen} if screen else None
-        )
+        meta = {"screen": screen} if screen else {"personal": True} if is_personal else None
+        self.store.add_message(conversation_id, "user", user_text, meta=meta)
+        await emit({"type": "model_choice", "cloud": allow_cloud, "mode": mode, "why": why})
         block, used = await asyncio.to_thread(self._memory_block, user_text, not allow_cloud)
         await emit(
             {
@@ -758,6 +786,7 @@ class Vision:
             conversation_id=conversation_id,
             allow_cloud=allow_cloud,
         )
+        ctx.flags["may_upgrade"] = may_upgrade
         content = user_text
         if screen:
             ctx.flags["untrusted"] = True  # written by others: writes need approval
@@ -790,6 +819,12 @@ class Vision:
             messages += routed or await self._route(
                 user_text, history, ctx, screen["text"] if screen else ""
             )
+            if ctx.allow_cloud and not allow_cloud:  # Auto: a web or code route, not personal
+                allow_cloud, brain = True, self._brain(True)
+                block, _ = await asyncio.to_thread(self._memory_block, user_text, False)
+                messages[len(history)] = run_notes(block, user_text)
+                why = f"needs the {ctx.flags['upgraded']}, not personal"
+                await emit({"type": "model_choice", "cloud": True, "mode": mode, "why": why})
             answer = ctx.flags.get("final_answer") or await brain.run(messages, ctx)
         except NoModelAvailable as e:
             answer = f"No model is available right now ({e}). Is Ollama running?"

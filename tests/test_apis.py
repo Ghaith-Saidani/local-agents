@@ -256,3 +256,13 @@ def test_models_page_says_why_a_provider_is_paused():
     assert asyncio.run(r.chat([], allow_cloud=True)).content == "local answer"
     status = {s["name"]: s for s in r.status()}["cloud"]
     assert status["paused_why"] == "key rejected (HTTP 402)" and status["cooldown_seconds"] > 3500
+
+
+def test_requests_left_read_from_the_answer(monkeypatch):
+    def handler(req):
+        body = {"choices": [{"message": {"content": "ok"}}]}
+        return httpx.Response(200, json=body, headers={"x-ratelimit-remaining-requests": "41"})
+
+    p = provider(monkeypatch, handler)
+    chat(p)
+    assert p.left["m"][0] == 41

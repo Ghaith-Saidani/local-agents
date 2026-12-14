@@ -11,6 +11,7 @@ Phase 13 (PR reviewer) is done.
 Phase 14 (speed + trim, no new features) is done.
 Phase 15 (code questions: files found by meaning, answer shown directly) is done.
 Phase 16 (free APIs: Groq, Gemini, OpenRouter models; Tavily search fallback) is done.
+Phase 17 (model choice: Auto mode, best cloud model ranked live) is done.
 Second audit (`docs/reports/audit-2.md`): the API answers only this PC and the Tailscale
 name, screen text stays out of the logs, long jobs no longer hold up reminders.
 
@@ -62,6 +63,11 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
   the Cloud switch, or public-data jobs); a cloud answer asked as JSON is checked (models only
   "try"); free model names change often, so `healthcheck.py` checks each key with a real call.
   Tavily runs only when every free search engine finds nothing (1,000 a month).
+- **Model choice** (Phase 17, `core/model_choice.py`): conversations are auto / local / cloud.
+  Auto sends a message to the cloud only when it is not personal (decided by words: memory
+  distance did not separate personal from general questions) and hard; a conversation with a
+  personal message stays local. `Router.rank` orders cloud models by quota left, recent
+  failures, weekly eval score (`memory/model_scores.json`, Sundays), speed, then config.
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
   `.env`, never in `config.yaml` or git.
 
@@ -71,7 +77,8 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
 |---|---|
 | `core/orchestrator.py` | The brain: memory, routing, tools, reflection, lessons |
 | `core/agent.py`, `core/tools.py`, `core/approvals.py` | Agent loop, tool registry, approval tiers 0–3 |
-| `core/router.py` | Model profiles, local first, free cloud fallbacks |
+| `core/router.py` | Model profiles, local first, free cloud fallbacks, live ranking of cloud models |
+| `core/model_choice.py` | Phase 17: Auto / Local / Cloud per conversation, personal and hard checks, weekly cloud scores |
 | `core/memory.py`, `core/db.py` | SQLite memory + vectors; shared store base class |
 | `core/research.py`, `core/web.py`, `core/library.py` | Web research, safe fetching, library + news watches |
 | `core/coder.py`, `core/projects.py`, `core/sandbox.py` | Coder: worktrees, edit/test loop, Docker sandbox |
