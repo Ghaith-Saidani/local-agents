@@ -92,6 +92,12 @@ function StepLine({ e, live, isLast }: { e: ChatEvent; live: boolean; isLast: bo
       ) : (
         <span className="muted"><Icon name="memory" /> No relevant memories</span>
       );
+    case "model_choice":
+      return (
+        <span className={e.cloud ? "" : "muted"}>
+          <Icon name={e.cloud ? "cloud" : "chip"} /> {e.cloud ? "Free cloud model" : "Local model"} · {e.why}
+        </span>
+      );
     case "thinking":
       return live && isLast ? <span className="pulse"><Icon name="think" /> {e.agent} is thinking (step {e.step})…</span> : null;
     case "model":

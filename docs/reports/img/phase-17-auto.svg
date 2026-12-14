@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 450" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">
+<rect width="760" height="450" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="16" font-weight="600" fill="#111827">Phase 17: Auto mode, one message at a time (all decided in code)</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+
+<!-- questions -->
+<g>
+<rect x="24" y="56" width="330" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="76" fill="#111827" font-weight="600">1 · Screen text, no cloud key, or Local mode?</text>
+<text x="38" y="92" font-size="12">the Screen chat is always local</text>
+
+<rect x="24" y="116" width="330" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="136" fill="#111827" font-weight="600">2 · Is the message personal?</text>
+<text x="38" y="152" font-size="12">"my / mes", "where do I…", "I am", "remind me"…</text>
+
+<rect x="24" y="176" width="330" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="196" fill="#111827" font-weight="600">3 · Was this conversation ever personal?</text>
+<text x="38" y="212" font-size="12">once personal, a conversation stays local</text>
+
+<rect x="24" y="236" width="330" height="44" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="256" fill="#111827" font-weight="600">4 · Is it hard?</text>
+<text x="38" y="272" font-size="12">explain / compare / write / debug… or 280+ characters</text>
+
+<rect x="24" y="296" width="330" height="60" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="38" y="316" fill="#111827" font-weight="600">5 · Easy, but routed to the web or the Coder?</text>
+<text x="38" y="332" font-size="12">then it is hard after all (project code only if the</text>
+<text x="38" y="347" font-size="12">project is marked cloud: true, a public repo)</text>
+</g>
+
+<g stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#a)">
+<path d="M189 100 v14"/><path d="M189 160 v14"/><path d="M189 220 v14"/><path d="M189 280 v14"/>
+<path d="M354 78 H470"/><path d="M354 138 H470"/><path d="M354 198 H470"/>
+<path d="M354 258 H748 V411 H738"/>
+<path d="M354 326 H470"/>
+<path d="M189 356 v26"/>
+</g>
+<g font-size="12" fill="#64748b">
+<text x="362" y="72">yes</text><text x="362" y="132">yes</text><text x="362" y="192">yes</text>
+<text x="362" y="252">yes</text><text x="362" y="320">yes</text>
+<text x="196" y="112">no</text><text x="196" y="172">no</text><text x="196" y="232">no</text><text x="196" y="292">no</text><text x="196" y="372">no</text>
+</g>
+
+<!-- outcomes -->
+<rect x="472" y="56" width="264" height="168" rx="8" fill="#f1f5f9" stroke="#64748b"/>
+<text x="488" y="80" fill="#111827" font-weight="600">Local model (qwen3:4b, this PC)</text>
+<text x="488" y="102">uses your memories, nothing leaves</text>
+<text x="488" y="120">the PC</text>
+<text x="488" y="148" font-size="12">the reason is shown in the answer's</text>
+<text x="488" y="166" font-size="12">steps, e.g. "personal: stays local"</text>
+
+<rect x="472" y="296" width="264" height="60" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+<text x="488" y="320" fill="#111827" font-weight="600">upgrade before the tool runs</text>
+<text x="488" y="338" font-size="12">research / code search use the cloud</text>
+<path d="M604 356 V384" stroke="#dc2626" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+
+<rect x="24" y="384" width="330" height="50" rx="8" fill="#f1f5f9" stroke="#64748b"/>
+<text x="38" y="406" fill="#111827" font-weight="600">Local model</text>
+<text x="38" y="424" font-size="12">"easy: the local model is enough"</text>
+
+<rect x="420" y="386" width="316" height="50" rx="8" fill="#fee2e2" stroke="#dc2626"/>
+<text x="434" y="408" fill="#111827" font-weight="600">Best free cloud model now</text>
+<text x="434" y="426" font-size="12">no personal memories sent · local stays the fallback</text>
+</svg>

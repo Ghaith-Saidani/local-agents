@@ -49,6 +49,14 @@ def no_api_keys(monkeypatch):
         monkeypatch.delenv(key, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def model_scores_file(tmp_path_factory, monkeypatch):
+    """The weekly cloud-model scores (Phase 17) go to a temporary file in tests."""
+    f = tmp_path_factory.mktemp("scores") / "model_scores.json"
+    monkeypatch.setattr("core.model_choice.scores_file", lambda: f)
+    return f
+
+
 @pytest.fixture
 def store(tmp_path):
     s = MemoryStore(base_dir=tmp_path, embed_fn=fake_embed, dedupe_distance=0.05)

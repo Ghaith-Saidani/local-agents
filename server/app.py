@@ -34,6 +34,7 @@ from core.library import Library
 from core.logger import log_event
 from core.mcp_server import MCPGate, build_server, server_token
 from core.memory import Kind, MemoryStore
+from core.model_choice import load_scores
 from core.operator import pc_health
 from core.operator_tools import parse_schedule
 from core.orchestrator import Vision
@@ -59,7 +60,7 @@ async def lifespan(app: FastAPI):
     cfg = load_config()
     store = MemoryStore()
     store.expire_stale_approvals()
-    router = Router(on_usage=store.record_usage)
+    router = Router(on_usage=store.record_usage, stats=store.model_stats, scores=load_scores)
     approvals = ApprovalManager(store, cfg["safety"]["approval_timeout_seconds"])
     library = Library()
     state["training"] = TrainingData()
@@ -188,7 +189,8 @@ def _spawn(coro) -> asyncio.Task:
 class ChatIn(BaseModel):
     message: str = Field(min_length=1)
     conversation_id: str | None = None
-    allow_cloud: bool = False  # only used when creating a conversation
+    allow_cloud: bool = False  # only used when creating a conversation (older: = "cloud")
+    model_mode: Literal["auto", "local", "cloud"] | None = None  # Phase 17; None: config default
 
 
 class ScreenIn(BaseModel):
@@ -203,6 +205,7 @@ class ScreenIn(BaseModel):
 class ConversationPatch(BaseModel):
     title: str | None = None
     allow_cloud: bool | None = None
+    model_mode: Literal["auto", "local", "cloud"] | None = None
 
 
 class FeedbackIn(BaseModel):
@@ -355,7 +358,9 @@ async def warm():
 
 @app.get("/api/usage")
 async def usage():
-    return {"models": _store().usage_summary(), "providers": state["router"].status()}
+    router = state["router"]
+    return {"models": _store().usage_summary(), "providers": router.status(),
+            "ranking": router.ranking()}  # fmt: skip
 
 
 # ---------- conversations ----------
@@ -373,7 +378,9 @@ async def get_messages(cid: str):
 
 @app.patch("/api/conversations/{cid}")
 async def patch_conversation(cid: str, body: ConversationPatch):
-    c = _store().update_conversation(cid, title=body.title, allow_cloud=body.allow_cloud)
+    c = _store().update_conversation(
+        cid, title=body.title, allow_cloud=body.allow_cloud, model_mode=body.model_mode
+    )
     if not c:
         raise HTTPException(404, "conversation not found")
     return c
@@ -398,7 +405,9 @@ async def chat(body: ChatIn):
             raise HTTPException(404, "conversation not found")
         cid = body.conversation_id
     else:
-        cid = store.create_conversation(body.message, allow_cloud=body.allow_cloud)["id"]
+        cid = store.create_conversation(
+            body.message, allow_cloud=body.allow_cloud, model_mode=body.model_mode
+        )["id"]
 
     return _stream_run(
         lambda emit: state["vision"].handle(cid, body.message, emit),
@@ -410,7 +419,7 @@ def screen_conversation(store: MemoryStore) -> str:
     """Today's "Screen" conversation: local only (cloud models are never offered)."""
     title = f"Screen · {time.strftime('%Y-%m-%d')}"
     found = next((c for c in store.list_conversations() if c["title"] == title), None)
-    return (found or store.create_conversation(title, allow_cloud=False))["id"]
+    return (found or store.create_conversation(title, model_mode="local"))["id"]
 
 
 @app.post("/api/screen")

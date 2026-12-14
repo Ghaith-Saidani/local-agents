@@ -36,17 +36,21 @@ providers:
     type: openai
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
+    daily_requests: 100          # free limit per model (Groq's x-ratelimit headers, Dec 2026);
+    per_model: true              # a model at 90% of its day goes after the others (Phase 17)
     model_options:               # gpt-oss reasons before it answers: kept short, or the thinking
       openai/gpt-oss-120b: {reasoning_effort: low}   # can use up the answer's token cap
   gemini:
     type: openai
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     api_key_env: GEMINI_API_KEY
+    daily_requests: 250          # check aistudio.google.com/rate-limit: Google changes it
   openrouter:
     type: openai
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
     key_check: /key              # its model list is public: this checks the key itself
+    daily_requests: 50           # free models, all together (1,000 after a $10 top-up)
 
 # Where cloud models may be used (decided in code, never by the model):
 #   - a conversation with Cloud switched on (personal memories are still not sent),
@@ -54,6 +58,13 @@ providers:
 #     digests, study cards, PR reviews of public repos. Chat, memory and screen stay local.
 cloud:
   public_jobs: true
+  # Phase 17: each conversation is auto / local / cloud (switch in the chat header).
+  #   auto: a message goes to a free cloud model only when it is not personal and hard, decided
+  #   in code (core/model_choice.py); personal = "my / mon / ma / mes", "where do I...", "I am",
+  #   "remember / note que", "remind me", screen text. A conversation that had a personal
+  #   message stays local. Which cloud model: Router.rank (quota left, recent failures, weekly
+  #   eval score, speed, then the order below).
+  default_mode: auto             # for new conversations
 
 # Profiles: ordered fallback lists of "provider/model".
 # The router tries each in order, skipping cloud ones when cloud is not allowed,
@@ -134,6 +145,7 @@ coder:
       test_command: python -m pytest -q
       format_command: python -m ruff format --quiet .   # applied in the sandbox before tests
       base_branch: main
+      cloud: true                # a public repo: its code may go to a free cloud model in Auto
   worktrees_dir: workspace/coder # each task works in its own copy here, never in your checkout
   branch_prefix: vision/
   max_attempts: 3                # edit -> test rounds before giving up

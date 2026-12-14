@@ -40,7 +40,7 @@ Limits as of December 2026, read from each console when the key is in:
 
 | Service | Used for | Free limit | What leaves this PC | Your key |
 |---|---|---|---|---|
-| **Groq** | first cloud choice | ~1,000 requests a day per model | the prompt; not used for training | ✅ works (after a sign-in problem on its site) |
+| **Groq** | first cloud choice | 100 requests a day per model, 8,000 tokens a minute (corrected in Phase 17) | the prompt; not used for training | ✅ works (after a sign-in problem on its site) |
 | **Gemini** | second | small daily quota (Flash-Lite) | the prompt; Google may use free-tier prompts | ✅ works |
 | **OpenRouter** | last cloud choice | 50 requests a day on `:free` models | the prompt; the free model's host may log it | ✅ works |
 | **Tavily** | search, only when the free engines find nothing | 1,000 searches a month | only the search words | ✅ works |

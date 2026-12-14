@@ -21,6 +21,8 @@ Messages use one internal format (OpenAI-like, arguments as dicts):
 
 from __future__ import annotations
 
+import asyncio
+import copy
 import json
 import os
 import time
@@ -227,6 +229,7 @@ class OpenAICompatibleProvider:
         self.model_options = pcfg.get("model_options") or {}  # extra request fields per model
         # a busy free model can take minutes: past this, the next model (or the local one) answers
         self.timeout = pcfg.get("timeout_seconds", 60)
+        self.left: dict[str, tuple[int, float]] = {}  # model -> (requests left, when): its count
 
     @cached_property
     def http(self) -> httpx.AsyncClient:  # made on first use, like OllamaProvider.client
@@ -254,6 +257,9 @@ class OpenAICompatibleProvider:
             )
         except httpx.HTTPError as e:
             raise ProviderError(f"{type(e).__name__}: {e}") from e
+        left = r.headers.get("x-ratelimit-remaining-requests", "")
+        if left.isdigit():  # Groq: requests left today for this model (counts every app's use)
+            self.left[model] = (int(left), time.time())
         if r.status_code == 429:  # per-minute limit or the day's free quota used up
             raise ProviderError("rate limited", retry_after=retry_seconds(r))
         if r.status_code in (401, 402, 403):  # 402: the account has no (free) plan active
@@ -313,12 +319,27 @@ async def ask(router, prompt: str, schema: dict | None = None, **kw) -> ChatResu
 # ---------- router ----------
 
 
+QUOTA_NEARLY_USED = 0.9  # of a free daily limit: that model goes after the others
+STATS_SECONDS = 30  # usage stats are read again after this
+
+
 class Router:
-    def __init__(self, on_usage: Callable[..., None] | None = None):
+    def __init__(
+        self,
+        on_usage: Callable[..., None] | None = None,
+        stats: Callable[[], dict] | None = None,
+        scores: Callable[[], dict] | None = None,
+    ):
         cfg = load_config()
+        self.pcfg = cfg["providers"]
         self.providers = {
             name: PROVIDER_TYPES[p["type"]](name, p, cfg) for name, p in cfg["providers"].items()
         }
+        # Phase 17: the cloud models of a profile are ranked live (see `rank`); `stats` reads
+        # each model's recent calls (core/memory.py), `scores` its weekly eval results
+        self.stats_fn, self.scores_fn = stats, scores
+        self.patience = 0.0  # seconds a request may wait for a paused model (scoring only)
+        self._stats: tuple[float, dict] = (0.0, {})
         self.profiles: dict[str, list[str]] = cfg["profiles"]
         self.temperature = cfg["agent"]["temperature"]
         self.cooldown: dict[str, float] = {}
@@ -333,6 +354,83 @@ class Router:
         """May a job on public data only (web pages, public code) use a cloud model?"""
         return bool(self.public_jobs) and self.cloud_available()
 
+    def only(self, entry: str) -> Router:
+        """A router that uses this one "provider/model" for every profile (weekly scoring),
+        with its own HTTP clients: it runs in another event loop."""
+        r = copy.copy(self)
+        r.providers = {n: type(p)(n, self.pcfg.get(n, {}), load_config())
+                       for n, p in self.providers.items()}  # fmt: skip
+        r.profiles = {k: [entry] for k in self.profiles}
+        r.cooldown, r.paused_why, r.on_usage = {}, {}, None
+        # free tiers also limit tokens per minute: a score must measure answers, so a request
+        # waits out a short pause instead of counting as a failure
+        r.patience = 120.0
+        return r
+
+    def quota_left(self, entry: str) -> int | None:
+        """Free requests left today for a "provider/model" (None: no daily limit set): the
+        provider's own count when it sent one in the last hour, else Vision's usage log."""
+        pname, model = entry.split("/", 1)
+        pc = self.pcfg.get(pname, {})
+        told = getattr(self.providers.get(pname), "left", {}).get(model)
+        if told and time.time() - told[1] < 3600:
+            return told[0]
+        if not pc.get("daily_requests"):
+            return None
+        stats = self.usage_stats()
+        if pc.get("per_model"):
+            used = stats.get(entry, {}).get("today", 0)
+        else:
+            used = sum(st["today"] for n, st in stats.items() if n.startswith(pname + "/"))
+        return pc["daily_requests"] - used
+
+    def usage_stats(self) -> dict:
+        """{"provider/model": {today, failing, avg_seconds}} from the usage log, cached."""
+        if not self.stats_fn:
+            return {}
+        at, stats = self._stats
+        if time.time() - at > STATS_SECONDS:
+            try:
+                stats = self.stats_fn()
+            except Exception as e:  # ranking is a bonus: never break a request
+                log_event("stats_error", error=str(e))
+            self._stats = (time.time(), stats)
+        return stats
+
+    def rank(self, profile: str, cands: list[tuple[object, str]]) -> list[tuple[object, str]]:
+        """Best free cloud model first (Phase 17), all decided in code:
+        1. a model whose free daily quota is nearly used goes last (saves quotas),
+        2. then one that failed recently (busy, slow, wrong answers),
+        3. then the best weekly eval score for this kind of work (a model not scored yet
+           counts as the lowest measured score: never ahead of a model that proved itself),
+        4. then the fastest (average of recent calls, in whole seconds),
+        5. then the order in config.yaml. The local model stays after every cloud one."""
+        cloud = [c for c in cands if not c[0].local]
+        if len(cloud) < 2:
+            return cands
+        stats, scores = self.usage_stats(), (self.scores_fn() if self.scores_fn else {})
+        kind = "code" if profile == "code" else "chat"
+        names = [f"{p.name}/{m}" for p, m in cloud]
+        quality = [scores.get(n, {}).get(kind) for n in names]
+        known = [q for q in quality if q is not None]
+        quality = [known and (q if q is not None else min(known)) for q in quality]
+
+        def key(i: int) -> tuple:
+            (p, _), n = cloud[i], names[i]
+            st, limit, left = (
+                stats.get(n, {}),
+                self.pcfg.get(p.name, {}).get("daily_requests"),
+                self.quota_left(n),
+            )
+            nearly_used = (
+                bool(limit) and left is not None and left <= (1 - QUOTA_NEARLY_USED) * limit
+            )
+            q = -round(quality[i] * 10) if quality[i] else 0
+            return (nearly_used, bool(st.get("failing")), q, round(st.get("avg_seconds") or 0), i)
+
+        order = sorted(range(len(cloud)), key=key)
+        return [cloud[i] for i in order] + [c for c in cands if c[0].local]
+
     def candidates(self, profile: str, allow_cloud: bool) -> list[tuple[object, str]]:
         out = []
         for entry in self.profiles.get(profile) or self.profiles["general"]:
@@ -345,6 +443,22 @@ class Router:
             if self.cooldown.get(pname, 0) > time.time():
                 continue
             out.append((p, model))
+        return self.rank(profile, out)
+
+    def ranking(self) -> dict:
+        """The cloud models in the order they would be tried now, for chat and for code, with
+        each one's weekly score and free requests left today (the Models page)."""
+        scores = self.scores_fn() if self.scores_fn else {}
+        out = {}
+        for kind, profile in (("chat", "reason"), ("code", "code")):
+            rows = []
+            for p, m in self.candidates(profile, True):
+                if p.local:
+                    continue
+                name = f"{p.name}/{m}"
+                rows.append({"model": name, "score": scores.get(name, {}).get(f"{kind}_detail"),
+                             "left": self.quota_left(name)})  # fmt: skip
+            out[kind] = rows
         return out
 
     def status(self) -> list[dict]:
@@ -379,6 +493,21 @@ class Router:
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> ChatResult:
+        for _ in range(3):  # a scoring router (patience) waits out short rate limits
+            try:
+                return await self._chat(messages, tools, profile, allow_cloud, json_schema,
+                                        temperature, max_tokens)  # fmt: skip
+            except NoModelAvailable:
+                names = {e.split("/", 1)[0] for e in self.profiles.get(profile) or []}
+                wait = min((self.cooldown.get(n, 0) - time.time() for n in names), default=0)
+                if not (self.patience and 0 < wait <= self.patience):
+                    raise
+                await asyncio.sleep(wait + 1)
+        return await self._chat(messages, tools, profile, allow_cloud, json_schema, temperature,
+                                max_tokens)  # fmt: skip
+
+    async def _chat(self, messages, tools, profile, allow_cloud, json_schema, temperature,
+                    max_tokens) -> ChatResult:  # fmt: skip
         cands = self.candidates(profile, allow_cloud)
         if not cands:
             raise NoModelAvailable(f"no model available for profile '{profile}'")

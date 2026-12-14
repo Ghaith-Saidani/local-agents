@@ -557,6 +557,18 @@ def run_eval(vision: Vision, model: str | None = None) -> dict:
     return run
 
 
+def score_cloud(vision: Vision) -> list[dict]:
+    """Score each cloud model with a key (Phase 17; ~40 requests per model, free quotas)."""
+    from .evals import score_cloud_models
+    from .orchestrator import BRAIN_REGISTRY_TOOLS
+    from .tools import get_tools
+
+    if not vision.router.cloud_available():
+        return []
+    tools = [t.schema() for t in get_tools(BRAIN_REGISTRY_TOOLS) + vision.brain_tools()]
+    return score_cloud_models(vision, tools)
+
+
 # ---------- the Sunday jobs ----------
 def busy_reason(vision: Vision) -> str:
     """Why the eval should wait ('' when it can run now)."""
@@ -598,6 +610,7 @@ async def run_weekly_job(vision: Vision, job: dict, now: datetime | None = None)
             return True
     if job["kind"] == "eval":
         await asyncio.to_thread(run_eval, vision)
+        await asyncio.to_thread(score_cloud, vision)
     else:
         await publish_recap(vision, now)
     return True
