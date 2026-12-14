@@ -376,7 +376,7 @@ def client(store, study):
     api.state.update(
         store=store, vision=SimpleNamespace(study=study, card_maker=SimpleNamespace(running=set()))
     )
-    yield TestClient(api.app)
+    yield TestClient(api.app, base_url="http://127.0.0.1:8765")
     api.state.clear()
     api.state.update(saved)
 

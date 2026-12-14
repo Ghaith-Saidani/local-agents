@@ -28,5 +28,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Lint (ruff)
         run: ruff check .
+      - name: Format (ruff)
+        run: ruff format --check .
       - name: Tests (pytest)
         run: pytest -q

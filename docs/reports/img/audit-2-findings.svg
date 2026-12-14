@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="760" height="470" rx="10" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="600" fill="#111827">Second audit: what was found, and what each fix stops</text>
+  <text x="30" y="58" font-size="13" fill="#6b7280">8 findings, all fixed on audit/hardening. Bugs got a test that fails on the old code.</text>
+
+  <g font-size="13" fill="#374151">
+    <!-- header -->
+    <text x="30" y="92" font-size="12" fill="#6b7280">Severity</text>
+    <text x="120" y="92" font-size="12" fill="#6b7280">Finding</text>
+    <text x="470" y="92" font-size="12" fill="#6b7280">Before → after</text>
+    <line x1="30" y1="100" x2="730" y2="100" stroke="#e5e7eb"/>
+
+    <rect x="30" y="112" width="70" height="20" rx="4" fill="#e11d48"/>
+    <text x="65" y="126" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">HIGH</text>
+    <text x="120" y="126">Any website could read memories / press Approve</text>
+    <text x="470" y="126">any Host → only this PC + Tailscale</text>
+
+    <rect x="30" y="150" width="70" height="20" rx="4" fill="#f97316"/>
+    <text x="65" y="164" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">MEDIUM</text>
+    <text x="120" y="164">Screen text copied into logs/ (30 days)</text>
+    <text x="470" y="164">~200 characters → none</text>
+
+    <rect x="30" y="188" width="70" height="20" rx="4" fill="#f97316"/>
+    <text x="65" y="202" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">MEDIUM</text>
+    <text x="120" y="202">Long jobs held up reminders and GitHub checks</text>
+    <text x="470" y="202">wait for the eval → on time</text>
+
+    <rect x="30" y="226" width="70" height="20" rx="4" fill="#f97316"/>
+    <text x="65" y="240" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">MEDIUM</text>
+    <text x="120" y="240">Two threads writing a log line at once</text>
+    <text x="470" y="240">39 broken lines → 0</text>
+
+    <rect x="30" y="264" width="70" height="20" rx="4" fill="#f97316"/>
+    <text x="65" y="278" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">MEDIUM</text>
+    <text x="120" y="278">Tests wrote made-up events into your logs/</text>
+    <text x="470" y="278">~21,000 fake lines → 0</text>
+
+    <rect x="30" y="302" width="70" height="20" rx="4" fill="#9ca3af"/>
+    <text x="65" y="316" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">LOW</text>
+    <text x="120" y="316">README stopped at Phase 7</text>
+    <text x="470" y="316">Phases 8–15 + fixes listed</text>
+
+    <rect x="30" y="340" width="70" height="20" rx="4" fill="#9ca3af"/>
+    <text x="65" y="354" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">LOW</text>
+    <text x="120" y="354">VISION.md: model "66% on the GPU"</text>
+    <text x="470" y="354">says 100% (since Phase 14)</text>
+
+    <rect x="30" y="378" width="70" height="20" rx="4" fill="#9ca3af"/>
+    <text x="65" y="392" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">LOW</text>
+    <text x="120" y="392">CI did not check formatting</text>
+    <text x="470" y="392">ruff format --check added</text>
+  </g>
+
+  <line x1="30" y1="418" x2="730" y2="418" stroke="#e5e7eb"/>
+  <text x="30" y="445" font-size="12" fill="#6b7280">Checks after the fixes: 308 tests pass (305 + 3 new) · ruff check and format clean · dashboard build OK · health check 26/26</text>
+</svg>

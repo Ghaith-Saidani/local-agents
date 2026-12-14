@@ -271,7 +271,7 @@ def test_recap_api_and_suggestion_buttons(vision):
     api.state.clear()
     api.state.update(store=store, library=vision.library, vision=vision)
     try:
-        client = TestClient(api.app)
+        client = TestClient(api.app, base_url="http://127.0.0.1:8765")
         rid = client.post("/api/recap").json()["id"]
         data = client.get(f"/api/recap/{rid}").json()
         key = data["suggestions"][0]["key"]

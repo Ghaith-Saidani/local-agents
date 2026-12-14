@@ -36,7 +36,8 @@ class RunContext:
     allow_cloud: bool = False  # may this run use cloud models?
     depth: int = 0  # delegation depth (orchestrator = 0)
     # Shared by the whole run, including delegated agents (dataclasses.replace keeps the
-    # same dict). "untrusted" is set once web content has entered the run.
+    # same dict). "untrusted" is set once web content has entered the run; "screen" for a
+    # question about screen text (not logged).
     flags: dict = field(default_factory=dict)
 
 
@@ -108,7 +109,9 @@ class Agent:
         history = [{"role": "user", "content": task}] if isinstance(task, str) else task
         messages = [{"role": "system", "content": self.instructions}, *history]
         schemas = [t.schema() for t in self.tools.values()]
-        log_event("agent_start", agent=self.name, task=history[-1]["content"][:500])
+        # screen text stays out of the logs: it lives only in its conversation (audit 2)
+        task = "(screen question)" if ctx.flags.get("screen") else history[-1]["content"][:500]
+        log_event("agent_start", agent=self.name, task=task)
 
         for step in range(1, self.max_steps + 1):
             await ctx.emit({"type": "thinking", "agent": self.name, "step": step})

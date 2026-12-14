@@ -424,7 +424,8 @@ def test_api_post_puts_a_card_in_approvals_and_never_posts_itself(store, reviews
     api.state.clear()
     approvals = ApprovalManager(store, timeout=1)
     api.state.update(store=store, approvals=approvals, vision=SimpleNamespace(reviewer=reviewer))
-    client = TestClient(api.app)  # no `with`: the real startup (models, MCP) is not run
+    # no `with`: the real startup (models, MCP) is not run
+    client = TestClient(api.app, base_url="http://127.0.0.1:8765")
     try:
         assert client.get("/api/reviews").json()[0]["id"] == r["id"]
         assert client.get("/api/reviews/nope").status_code == 404

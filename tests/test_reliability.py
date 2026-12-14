@@ -250,7 +250,7 @@ def test_reliability_api(tmp_path, monkeypatch, store):
         vision=SimpleNamespace(scheduler=sched),
     )  # fmt: skip
     try:
-        client = TestClient(api.app)
+        client = TestClient(api.app, base_url="http://127.0.0.1:8765")
         body = client.get("/api/reliability").json()
         assert body["watchdog"] is True and body["backups"][0]["date"] == "2026-12-07"
         assert body["week"]["starts"] == 0 and body["health"] is None

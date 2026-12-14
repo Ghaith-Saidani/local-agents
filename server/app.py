@@ -15,10 +15,11 @@ import os
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
+from urllib.parse import urlsplit
 
 import ollama
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -126,8 +127,46 @@ async def lifespan(app: FastAPI):
     # fmt: on
 
 
+LOCAL_NAMES = {"127.0.0.1", "localhost", "::1"}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def allowed_host(host: str) -> bool:
+    """This PC's own names and your Tailscale name only (`host` may carry a port)."""
+    name = urlsplit(f"//{host}").hostname or ""
+    return name in LOCAL_NAMES or name.endswith(".ts.net") or name == urlsplit(phone_url()).hostname
+
+
+class LocalOnly:
+    """ASGI middleware against other websites open in your browser (audit 2). A page could
+    point its own domain at 127.0.0.1 (DNS rebinding) and then read your memories or press
+    Approve: so the Host must be this PC or your Tailscale name. And a page from another
+    site may not send changes (POST, PATCH, DELETE) here: its Origin must be allowed too.
+    The phone's push buttons send no Origin, so they still work."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = dict(scope["headers"])
+            host = headers.get(b"host", b"").decode("latin-1")
+            origin = headers.get(b"origin", b"").decode("latin-1")
+            foreign = (
+                scope["method"] not in SAFE_METHODS
+                and origin
+                and not allowed_host(urlsplit(origin).netloc)
+            )
+            if not allowed_host(host) or foreign:
+                log_event("api_refused", host=host[:100], origin=origin[:100], path=scope["path"])
+                refused = JSONResponse({"error": "Vision answers only this PC."}, status_code=403)
+                return await refused(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 app = FastAPI(title="Vision", lifespan=lifespan)
 app.add_middleware(MCPGate, get_mcp_app=lambda: state.get("mcp_app"))
+app.add_middleware(LocalOnly)  # added last = runs first, for /mcp too
 
 
 def _store() -> MemoryStore:
@@ -969,19 +1008,34 @@ async def _run_job(job: dict) -> None:
         _running_jobs.discard(job["id"])
 
 
+_long_lock = asyncio.Lock()  # long scheduled work (jobs, watches): one at a time
+
+
+async def _one_at_a_time(work) -> None:
+    async with _long_lock:
+        await work
+
+
 async def _scheduler_loop() -> None:
-    """Every minute: run due scheduled jobs, then due topic watches, one at a time.
-    Nothing runs while paused (tray or dashboard)."""
+    """Every minute: due reminders at once, then the other due jobs and topic watches in
+    the background, one at a time (the Sunday eval or the briefing take minutes: before
+    audit 2 they held up reminders and GitHub checks). Nothing runs while paused."""
     every = load_config()["news"]["check_every_seconds"]
     while True:
         try:
             for job in await asyncio.to_thread(_scheduler().due_jobs):
-                if job["id"] not in _running_jobs:
+                if job["id"] in _running_jobs:
+                    continue
+                _running_jobs.add(job["id"])  # claimed now: the next minute won't start it
+                if job["kind"] == "reminder":
                     await _run_job(job)
+                else:
+                    _spawn(_one_at_a_time(_run_job(job)))
             if not _scheduler().paused:
                 for w in await asyncio.to_thread(_library().due_watches):
                     if w["id"] not in _running_watches:
-                        await _run_watch(w)
+                        _running_watches.add(w["id"])
+                        _spawn(_one_at_a_time(_run_watch(w)))
                 if _watcher().due():
                     _auto_review(await asyncio.to_thread(_watcher().poll))
         except Exception as e:  # the scheduler must never die

@@ -761,6 +761,7 @@ class Vision:
         content = user_text
         if screen:
             ctx.flags["untrusted"] = True  # written by others: writes need approval
+            ctx.flags["screen"] = True  # its text is never written to the logs
             content = screen_message(user_text, screen.get("title", ""), screen["text"])
         messages = [*history, run_notes(block, user_text, bool(screen)),
                     {"role": "user", "content": content}]  # fmt: skip
