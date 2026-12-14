@@ -135,7 +135,8 @@ agents" button and a hotkey.
 ### 2.8 Running on a 4 GB GPU
 - One LLM loaded at a time on the GPU. Whisper runs on the CPU so it doesn't
   compete for GPU memory.
-- Lower the context window so `qwen3:4b` fits 100% on the GPU (currently 66%).
+- `qwen3:4b-instruct` runs 100% on the GPU since Phase 14 (`ollama.num_gpu: 99`,
+  4096-token context; it was 66% before).
 - Heavy jobs (indexing, fine-tuning data prep) are queued and run when the PC
   is idle or plugged in.
 

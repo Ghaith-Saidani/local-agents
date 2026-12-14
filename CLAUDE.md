@@ -10,6 +10,8 @@ Phase 11 (screen helper: Ctrl+Alt+S, OCR on the CPU, local-only answers) is done
 Phase 13 (PR reviewer) is done.
 Phase 14 (speed + trim, no new features) is done.
 Phase 15 (code questions: files found by meaning, answer shown directly) is done.
+Second audit (`docs/reports/audit-2.md`): the API answers only this PC and the Tailscale
+name, screen text stays out of the logs, long jobs no longer hold up reminders.
 
 ## Working rules (from the user)
 
@@ -95,6 +97,9 @@ cd web; npm run build                            # rebuild the dashboard
 
 - Vision usually runs in the background (tray app, `pythonw.exe`, port 8765). Restart it
   after Python changes: stop the process listening on 8765, then start the tray again.
+- Tests log to a temporary folder (`log_folder` in `tests/conftest.py`), never into `logs/`.
+  API tests use `TestClient(api.app, base_url="http://127.0.0.1:8765")`: the server refuses
+  any other Host (`LocalOnly` in `server/app.py`, against DNS rebinding).
 - Tests also run on Linux in the Coder's sandbox; Windows-only packages need a
   `sys_platform == "win32"` marker in `requirements.txt`.
 - Line length 100; `ruff` config in `pyproject.toml`.

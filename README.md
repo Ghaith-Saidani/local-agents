@@ -7,7 +7,10 @@ See [docs/VISION.md](docs/VISION.md) for the full vision and roadmap.
 
 **Status:** Phase 0 (foundation) ✅ · Phase 1 (brain + memory + dashboard) ✅ ·
 Phase 2 (web researcher + news) ✅ · Phase 3 (coder) ✅ · Phase 4 (operator + scheduler) ✅ ·
-Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅ · Phase 7 (MCP) ✅
+Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅ · Phase 7 (MCP) ✅ ·
+Phase 8 (reliability) ✅ · Phase 9 (weekly recap) ✅ · Phase 10 (CI + GitHub watcher) ✅ ·
+Phase 11 (screen helper) ✅ · Phase 12 (study / quiz) ✅ · Phase 13 (PR reviewer) ✅ ·
+Phase 14 (speed + trim) ✅ · Phase 15 (code questions) ✅
 
 **Phase reports:** [Phase 0: foundation](docs/reports/phase-0-foundation.md) ·
 [Phase 1: brain, memory and dashboard](docs/reports/phase-1-brain-memory-dashboard.md) ·
@@ -18,7 +21,19 @@ Phase 5 (phone + voice) ✅ · Phase 6 (self-improvement) ✅ · Phase 7 (MCP) �
 [Phase 6: self-improvement](docs/reports/phase-6-self-improvement.md) ·
 [Phase 7: MCP](docs/reports/phase-7-mcp.md) ·
 [Visual update: bold red](docs/reports/visuals-bold-red.md) ·
-[Code audit](docs/reports/audit-2026-12-08.md)
+[Code audit](docs/reports/audit-2026-12-08.md) ·
+[Phase 8: reliability](docs/reports/phase-8-reliability.md) ·
+[Phase 9: weekly recap](docs/reports/phase-9-weekly-recap.md) ·
+[Phase 10: CI + GitHub watcher](docs/reports/phase-10-github-watcher.md) ·
+[Phase 11: screen helper](docs/reports/phase-11-screen-helper.md) ·
+[Phase 12: study / quiz](docs/reports/phase-12-study.md) ·
+[Phase 13: PR reviewer](docs/reports/phase-13-pr-reviewer.md) ·
+[Phase 14: speed + trim](docs/reports/phase-14-speed-and-trim.md) ·
+[Phase 15: code questions](docs/reports/phase-15-code-questions.md) ·
+[Fix: eval misses](docs/reports/fix-eval-misses.md) ·
+[Fix: full spoken answers](docs/reports/fix-full-spoken-answers.md) ·
+[Fix: wake word](docs/reports/fix-wake-word.md) ·
+[Second audit](docs/reports/audit-2.md)
 
 ## Install (Windows)
 Needs **Python 3.12**, **Node.js 20+**, **Git** and **[Ollama](https://ollama.com)**; a GPU

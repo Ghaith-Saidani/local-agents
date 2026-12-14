@@ -101,7 +101,7 @@ def route(name="none"):
     return say(json.dumps({"route": name, "query": "q"}))
 
 
-def test_screen_question_is_local_untrusted_and_leaves_no_memory(store):
+def test_screen_question_is_local_untrusted_and_leaves_no_memory(store, log_folder):
     router = FakeRouter([route("code_change"), say("You divide by zero: check the list.")])
     router.cloud_available = lambda: True
     vision = Vision(store, router=router)
@@ -118,6 +118,9 @@ def test_screen_question_is_local_untrusted_and_leaves_no_memory(store):
     user, answer = store.get_messages(cid)
     assert user["content"] == "what's wrong?" and user["meta"]["screen"]["text"] == TRACE
     assert answer["meta"]["screen"] is True
+    # audit 2: the screen text is kept only in the conversation, never in the logs
+    logs = "".join(f.read_text(encoding="utf-8") for f in log_folder.glob("*.jsonl"))
+    assert "(screen question)" in logs and "ZeroDivisionError" not in logs
 
 
 def test_screen_remember_this_runs_reflection(store):
@@ -158,7 +161,7 @@ def test_api_screen_answers_in_todays_local_screen_conversation(store):
     saved = dict(api.state)
     api.state.update(store=store, vision=SimpleNamespace(handle=handle))
     try:
-        client = TestClient(api.app)
+        client = TestClient(api.app, base_url="http://127.0.0.1:8765")
         body = {"question": "what's wrong?", "text": TRACE, "title": "Terminal"}
         for _ in range(2):
             assert '"ok"' in client.post("/api/screen", json=body).text

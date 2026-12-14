@@ -22,7 +22,8 @@ def client(store, tmp_path):
         approvals=ApprovalManager(store, timeout=1),
         vision=SimpleNamespace(scheduler=scheduler),
     )
-    yield TestClient(api.app)  # no `with`: the real startup (models, MCP) is not run
+    # no `with`: the real startup (models, MCP) is not run
+    yield TestClient(api.app, base_url="http://127.0.0.1:8765")
     api.state.clear()
     api.state.update(saved)
     library.close()
@@ -128,3 +129,59 @@ def test_github_alerts_and_buttons(client, tmp_path, monkeypatch):
     assert r.json() == {"ok": True, "status": "ignored"}
     assert client.post("/api/github/check").json()["error"]  # gh failing is reported, not raised
     w.close()
+
+
+def test_other_websites_are_refused(client, monkeypatch):
+    """Audit 2: a page that points its own domain at 127.0.0.1 (DNS rebinding) can't read or
+    approve anything, and a page from another site can't send changes."""
+    monkeypatch.setenv("PHONE_URL", "https://my-pc.tail1234.ts.net")
+    assert client.get("/api/approvals").status_code == 200
+    rebound = client.get("/api/approvals", headers={"host": "evil.example:8765"})
+    assert rebound.status_code == 403
+    for host in ("localhost:8765", "my-pc.tail1234.ts.net", "[::1]:8765"):
+        assert client.get("/api/approvals", headers={"host": host}).status_code == 200
+    foreign = client.post("/api/approvals/abc", json={"approved": True},
+                          headers={"origin": "https://evil.example"})  # fmt: skip
+    assert foreign.status_code == 403
+    # the dashboard itself, and the phone's push buttons (no Origin), still get through
+    own = client.post("/api/approvals/abc", json={"approved": True},
+                      headers={"origin": "http://127.0.0.1:8765"})  # fmt: skip
+    assert own.status_code == 409  # not pending: it reached the route
+    assert client.post("/api/approvals/abc", json={"approved": True}).status_code == 409
+
+
+def test_long_jobs_do_not_hold_up_reminders(monkeypatch):
+    """Audit 2: the Sunday eval (or the briefing) ran inside the scheduler loop, so a
+    reminder due meanwhile waited until it was over. Now long jobs run in the background."""
+    import asyncio
+
+    release, ran = asyncio.Event(), []
+    jobs = [{"id": "e", "kind": "eval"}, {"id": "w", "kind": "prompt"},
+            {"id": "r", "kind": "reminder"}]  # fmt: skip
+
+    async def fake_run_job(vision, job):
+        ran.append(job["id"])
+        if job["kind"] != "reminder":
+            await release.wait()
+
+    sched = SimpleNamespace(due_jobs=lambda: [j for j in jobs if j["id"] not in ran],
+                            paused=False)  # fmt: skip
+    monkeypatch.setattr(api, "run_job", fake_run_job)
+    monkeypatch.setattr(api, "_scheduler", lambda: sched)
+    monkeypatch.setattr(api, "_library", lambda: SimpleNamespace(due_watches=list))
+    monkeypatch.setattr(api, "_watcher", lambda: SimpleNamespace(due=lambda: False))
+    monkeypatch.setitem(api.state, "vision", None)
+
+    async def main():
+        loop = asyncio.create_task(api._scheduler_loop())
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+        assert sorted(ran) == ["e", "r"]  # the reminder ran while the eval was still going
+        assert "w" in api._running_jobs  # waits its turn, claimed so it isn't started twice
+        release.set()
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+        assert ran[-1] == "w" and not api._running_jobs
+        loop.cancel()
+
+    asyncio.run(main())

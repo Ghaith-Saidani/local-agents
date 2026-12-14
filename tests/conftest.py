@@ -32,6 +32,15 @@ def offline_embeddings(monkeypatch):
     monkeypatch.setattr("core.memory._ollama_embedder", lambda: fake_embed)
 
 
+@pytest.fixture(autouse=True)
+def log_folder(tmp_path_factory, monkeypatch):
+    """Tests log to a temporary folder, never into your real logs/ (audit 2: they had
+    written ~21,000 made-up events there)."""
+    folder = tmp_path_factory.mktemp("logs")
+    monkeypatch.setattr("core.logger._logs_dir", lambda: folder)
+    return folder
+
+
 @pytest.fixture
 def store(tmp_path):
     s = MemoryStore(base_dir=tmp_path, embed_fn=fake_embed, dedupe_distance=0.05)
