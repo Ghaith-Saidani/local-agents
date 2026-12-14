@@ -70,8 +70,11 @@ def test_modes_screen_keys_and_sticky_personal():
 
 
 def test_project_code_goes_to_the_cloud_only_when_marked(monkeypatch):
-    cfg = {"coder": {"projects": {"pub": {"cloud": True}, "priv": {}}}}
-    monkeypatch.setattr(mc, "load_config", lambda: cfg)
+    import core.projects as projects
+
+    cfg = {"coder": {"projects": {"pub": {"path": ".", "cloud": True}}}, "paths": {}}
+    monkeypatch.setattr(projects, "load_config", lambda: cfg)
+    projects.register_project("priv", {"path": "."})  # built by Vision, private
     assert mc.project_cloud_ok("where is X in pub?")
     assert not mc.project_cloud_ok("where is X in priv?")
     assert not mc.project_cloud_ok("where is X?")  # two projects, none named

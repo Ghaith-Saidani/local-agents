@@ -40,6 +40,7 @@ import tools as _builtin_tools  # noqa: F401  (registers built-in tools)
 
 from . import memory as mem
 from .agent import Agent, Approve, Emit, RunContext, _no_emit, delegate_tool
+from .builder import Builder, Drafts
 from .coder import Coder, CodeTasks
 from .config import load_config
 from .language import NAMES, reply_language
@@ -335,6 +336,13 @@ class Vision:
             notify=lambda title, body: self.scheduler.notify(title, body, link="study"),
         )
         self.quiz = Quiz(self.study)
+        self.builder = Builder(  # Phase 18: new projects from Chat (core/builder.py)
+            self.router,
+            self.coder,
+            Drafts(store.base_dir),
+            store,
+            notify=lambda title, body: self.scheduler.notify(title, body, link="chat"),
+        )
         self._background: set[asyncio.Task] = set()
         self._warmed = -60.0  # time.monotonic() of the last warm_up
         self.auto_route = self.cfg["research"].get("auto_route", True)
@@ -410,7 +418,11 @@ class Vision:
             pass). Works in a separate copy on its own branch, runs the tests, and commits
             on that branch only if they pass. Give the complete task."""
             approve = self.approver(ctx.emit, ctx.conversation_id)
-            t = await coder.fix(task, project or None, ctx.emit, approve, ctx.allow_cloud)
+            t = await coder.fix(task, project or None, ctx.emit, approve, ctx.allow_cloud,
+                                clarify=True)  # fmt: skip
+            if t["status"] == "needs_info":  # a vague request: ask instead of guessing
+                ctx.flags["final_answer"] = t["question"]
+                return t["question"]
             return (
                 f"Coding task {t['id']} finished with status '{t['status']}' after "
                 f"{t['attempts']} attempt(s) on branch {t['branch']}.\n"
@@ -448,8 +460,9 @@ class Vision:
     async def run_code(
         self, task: str, project: str | None, emit: Emit = _no_emit, allow_cloud: bool = False
     ) -> dict:
-        """Direct coding task (Code page / CLI)."""
-        return await self.coder.fix(task, project, emit, self.approver(emit), allow_cloud)
+        """Direct coding task (Code page / CLI); a vague one gets a question back."""
+        return await self.coder.fix(task, project, emit, self.approver(emit), allow_cloud,
+                                    clarify=True)  # fmt: skip
 
     async def _route(
         self, user_text: str, history: list[dict], ctx: RunContext, screen: str = ""
@@ -750,6 +763,13 @@ class Vision:
         studied = None if screen else await study_turn(self, conversation_id, user_text)
         if studied is not None:
             return await self._study_reply(conversation_id, user_text, *studied, emit)
+        # Phase 18: a new project, interview first (decided in code, like "quiz me")
+        cloud_ok = allow_cloud or (may_upgrade and not is_personal)
+        built = None if screen else await self.builder.turn(conversation_id, user_text, cloud_ok)
+        if built is not None:
+            reply, choices = built
+            return await self._study_reply(conversation_id, user_text, reply, False, emit,
+                                           choices=choices, personal=is_personal)  # fmt: skip
 
         # each look is about what is on screen now: earlier screens would only mislead
         history = [] if screen else self._history(conversation_id)
@@ -894,14 +914,25 @@ class Vision:
         }
 
     async def _study_reply(
-        self, conversation_id: str, user_text: str, reply: str, listen: bool, emit: Emit
+        self,
+        conversation_id: str,
+        user_text: str,
+        reply: str,
+        listen: bool,
+        emit: Emit,
+        choices: list[str] | None = None,
+        personal: bool = False,
     ) -> dict:
-        """A quiz step: answered in code, no memories, no reflection. `listen`: a quiz is
-        still running, so the voice listens for the answer without the wake word."""
-        self.store.add_message(conversation_id, "user", user_text)
-        mid = self.store.add_message(conversation_id, "assistant", reply, meta={"study": True})
+        """A quiz or new-project step: answered in code, no memories, no reflection.
+        `listen`: a quiz is still running, so the voice listens for the answer without the
+        wake word. `choices`: answer buttons shown under the reply."""
+        self.store.add_message(
+            conversation_id, "user", user_text, meta={"personal": True} if personal else None
+        )
+        meta = {"study": True, **({"choices": choices} if choices else {})}
+        mid = self.store.add_message(conversation_id, "assistant", reply, meta=meta)
         await emit({"type": "answer", "message_id": mid, "content": reply, "models": [],
-                    "listen": listen})  # fmt: skip
+                    "listen": listen, "choices": choices or []})  # fmt: skip
         return {"message_id": mid, "answer": reply, "memories_saved": [],
                 "skill_suggestion": None, "listen": listen}  # fmt: skip
 

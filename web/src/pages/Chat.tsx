@@ -87,7 +87,7 @@ export default function ChatPage({ user, cloudReady }: Props) {
               ...m,
               {
                 id: e.message_id, conversation_id: cid ?? "", role: "assistant", content: e.content,
-                meta: { models: e.models }, created_at: "", rating: null, correction: null,
+                meta: { models: e.models, choices: e.choices }, created_at: "", rating: null, correction: null,
               },
             ]);
           }
@@ -196,9 +196,9 @@ export default function ChatPage({ user, cloudReady }: Props) {
               <p className="muted">Everything runs on your PC. I remember what matters and learn from your ratings.</p>
             </div>
           )}
-          {messages.map((m) => (
+          {messages.map((m, i) => (
             <MessageView key={m.id} m={m} steps={stepsByMessage[m.id]} busy={busy}
-              onSuggestion={(idea) => send({ text: idea })} />
+              last={i === messages.length - 1} onSuggestion={(idea) => send({ text: idea })} />
           ))}
           {busy && !answered && (
             <div className="msg assistant">
@@ -262,11 +262,12 @@ async function waitForAnswer(cid: string, before: number): Promise<boolean> {
   }
 }
 
-function MessageView({ m, steps, busy, onSuggestion }: {
+function MessageView({ m, steps, busy, last, onSuggestion }: {
   m: Message;
   steps?: ChatEvent[];
   busy: boolean;
-  onSuggestion: (idea: string) => void;
+  last: boolean; // answer buttons work only on the latest message
+  onSuggestion: (text: string) => void;
 }) {
   const suggestion = steps?.find((e) => e.type === "skill_suggestion");
   const [rating, setRating] = useState<number | null>(m.rating);
@@ -307,6 +308,13 @@ function MessageView({ m, steps, busy, onSuggestion }: {
         <div className="content">
           <RichText text={m.content} sources={sourcesFromText(m.content)} />
         </div>
+        {last && m.meta.choices && m.meta.choices.length > 0 && (
+          <div className="choices">
+            {m.meta.choices.map((c) => (
+              <button key={c} className="btn" disabled={busy} onClick={() => onSuggestion(c)}>{c}</button>
+            ))}
+          </div>
+        )}
         <div className="msg-footer">
           {m.meta.models && m.meta.models.length > 0 && <span className="muted small">{m.meta.models.join(", ")}</span>}
           <span className="spacer" />

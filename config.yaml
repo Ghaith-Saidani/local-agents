@@ -159,6 +159,9 @@ coder:
     timeout_seconds: 300
     allow_host_fallback: true    # Docker off: run on this PC, but only after your approval
 
+builder:                         # Phase 18: new projects built from Chat after an interview
+  projects_dir: ~/Desktop/Projects # each new project gets its own folder and git repo here
+
 briefing:
   time: "08:00"                  # daily; if the PC was off then, it runs when Vision starts
 

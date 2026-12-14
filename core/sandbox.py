@@ -75,19 +75,29 @@ class Sandbox:
             self._docker_checked = time.time()
         return self._docker_ok
 
-    def image_for(self, project_dir: Path, name: str) -> str:
-        """Image with the project's dependencies; rebuilt only when requirements.txt or
-        this recipe change (both are part of the image tag)."""
-        req = project_dir / "requirements.txt"
-        reqs = req.read_text(encoding="utf-8") if req.is_file() else ""
+    def image_for(self, project_dir: Path, name: str, base_image: str = "") -> str:
+        """Image with the project's dependencies; rebuilt only when its dependency file or
+        this recipe change (both are part of the image tag). Python projects install
+        requirements.txt; Node ones (a `node:` image) package.json, outside /work."""
+        base = base_image or self.base_image
+        node = base.startswith("node:")
+        dep_file = "package.json" if node else "requirements.txt"
+        req = project_dir / dep_file
+        reqs = req.read_text(encoding="utf-8") if req.is_file() else ("{}" if node else "")
+        install = (
+            "WORKDIR /deps\nCOPY package.json /deps/package.json\nRUN npm install --silent\n"
+            "ENV NODE_PATH=/deps/node_modules PATH=/deps/node_modules/.bin:$PATH\n"
+            if node
+            else "COPY requirements.txt /tmp/requirements.txt\n"
+            "RUN pip install -q -r /tmp/requirements.txt\n"
+        )
         dockerfile = (
-            f"FROM {self.base_image}\n"
+            f"FROM {base}\n"
             "ENV PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1\n"
             # git: many projects' tests use it (this one's do)
             "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends git"
             " > /dev/null && rm -rf /var/lib/apt/lists/*\n"
-            "COPY requirements.txt /tmp/requirements.txt\n"
-            "RUN pip install -q -r /tmp/requirements.txt\n"
+            f"{install}"
             "WORKDIR /work\n"
         )
         digest = hashlib.sha256(f"{dockerfile}\n{reqs}".encode()).hexdigest()[:12]
@@ -96,19 +106,24 @@ class Sandbox:
             return tag
         log_event("sandbox_build", image=tag)
         with tempfile.TemporaryDirectory() as ctx:
-            Path(ctx, "requirements.txt").write_text(reqs, encoding="utf-8")
+            Path(ctx, dep_file).write_text(reqs, encoding="utf-8")
             r = _run(["docker", "build", "-q", "-t", tag, "-f", "-", ctx], 900, stdin=dockerfile)
         if r.returncode != 0:
             raise RuntimeError(f"Docker image build failed: {tail(r.stderr, 1500)}")
         return tag
 
     def run_docker(
-        self, project_dir: Path, name: str, command: str, image_dir: Path | None = None
+        self,
+        project_dir: Path,
+        name: str,
+        command: str,
+        image_dir: Path | None = None,
+        base_image: str = "",
     ) -> RunResult:
         """`image_dir`: whose requirements.txt builds the image (default: `project_dir`);
         a pull request's code is tested with the project's own dependencies, so a stranger
         can't make the image build install packages."""
-        image = self.image_for(image_dir or project_dir, name)
+        image = self.image_for(image_dir or project_dir, name, base_image)
         cmd = [
             "docker", "run", "--rm",
             "--network", "none",

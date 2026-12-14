@@ -27,7 +27,7 @@ from .config import load_config
 from .db import SQLiteStore, new_id, now_str
 from .language import NAMES, reply_language
 from .logger import log_event
-from .projects import CodeWorkspace, GitError, Project, get_project, load_projects
+from .projects import WALK_SKIP, CodeWorkspace, GitError, Project, get_project, load_projects
 from .research import bm25_rank
 from .router import Router, ask
 from .sandbox import RunResult, Sandbox, tail
@@ -37,7 +37,7 @@ CODE_SUFFIXES = {
     ".cfg", ".ini", ".md", ".css", ".scss", ".html", ".java", ".kt", ".cs", ".go", ".rs",
     ".php", ".rb", ".c", ".h", ".cpp", ".hpp", ".sql", ".sh", ".ps1", ".txt",
 }  # fmt: skip
-SKIP_DIRS = {"node_modules", "dist", "build", ".venv", "venv", "__pycache__", "vendor"}
+SKIP_DIRS = WALK_SKIP
 MAX_FILE_BYTES = 150_000
 WINDOW, STEP = 40, 30  # lines per code snippet, and how far the next one starts
 # code names in a task: snake_case, camelCase or PascalCase words (safe_path, getUser...)
@@ -108,6 +108,46 @@ Question: {question}
 
 Code excerpts:
 {context}"""
+
+# Phase 18: ask before a vague change (the model judges; leaning towards "clear")
+CLARIFY_SCHEMA = {
+    "type": "object",
+    "properties": {"clear": {"type": "boolean"}, "question": {"type": "string"}},
+    "required": ["clear", "question"],
+}
+CLARIFY_PROMPT = """A user asks for a change in their code project "{project}" ({n} code files;
+folders: {folders}).
+Request: {task}
+
+Could a developer start this change without asking anything? It is clear when it says what
+should change or what should happen, even briefly and without naming files. It is unclear only
+when it is too vague to know what to change. When in doubt, it is clear.
+If unclear, write one short question to ask the user, in the language of the request;
+otherwise leave the question empty.
+Return JSON {{"clear": true or false, "question": "..."}}"""
+VAGUE_WORDS = 5
+VAGUE = re.compile(
+    r"\b(?:it|this|that|things?|everything|stuff|the code|the project|le|la|les|ça|ca|"
+    r"tout|le code|le projet)\b",
+    re.IGNORECASE,
+)
+VAGUE_EN = (
+    "What exactly should change? Say what is wrong or missing now and what should happen "
+    "instead (a file or feature name helps)."
+)
+VAGUE_FR = (
+    "Qu'est-ce qui doit changer exactement ? Dis ce qui ne va pas ou ce qui manque, et ce qui "
+    "devrait se passer (un nom de fichier ou de fonction aide)."
+)
+NEW_PROJECT_EN = (
+    "This asks for a new project, not a change to this one. Start it in Chat (“build me a "
+    "…”): Vision asks a few questions, shows a plan, then creates it in its own folder."
+)
+NEW_PROJECT_FR = (
+    "Ça demande un nouveau projet, pas une modification de celui-ci. Lance-le dans le Chat "
+    "(« construis-moi un… ») : Vision pose quelques questions, montre un plan, puis le crée "
+    "dans son propre dossier."
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS code_tasks (
@@ -417,7 +457,9 @@ class Coder:
             full = command
             if project.format_command:
                 full = f"{project.format_command} > /dev/null 2>&1; {command}"
-            result = await asyncio.to_thread(self.sandbox.run_docker, ws.path, project.name, full)
+            result = await asyncio.to_thread(
+                self.sandbox.run_docker, ws.path, project.name, full, None, project.base_image
+            )
             result.command = command
         elif (
             self.host_fallback
@@ -436,6 +478,48 @@ class Coder:
                     "seconds": result.seconds, "output": tail(result.output, 1500)})  # fmt: skip
         return result
 
+    async def clarify(
+        self, task: str, project: Project, emit: Emit, allow_cloud: bool
+    ) -> str | None:
+        """A question to ask the user before a vague change, else None (Phase 18). A new
+        project typed as a change is sent to Chat (decided in code)."""
+        from .builder import NEW_PROJECT, names
+
+        fr = reply_language(task) == "fr"
+        if NEW_PROJECT.search(task) and not names(task, project.name):
+            return NEW_PROJECT_FR if fr else NEW_PROJECT_EN
+        # "fix it", "make it better": the local model called these clear, so a short request
+        # about a vague target that names no file or code is asked about in code
+        named = FILE_REF.search(task) or IDENTIFIER.search(task)
+        if len(task.split()) <= VAGUE_WORDS and VAGUE.search(task) and not named:
+            return VAGUE_FR if fr else VAGUE_EN
+        ws = CodeWorkspace.read_only(project)
+        files = await asyncio.to_thread(code_files, ws)
+        folders = sorted({f.split("/")[0] for f in files if "/" in f})[:12]
+        prompt = CLARIFY_PROMPT.format(
+            project=project.name,
+            n=len(files),
+            folders=", ".join(folders) or "none",
+            task=task[:1500],
+        )
+        try:
+            res = await ask(
+                self.router,
+                prompt,
+                CLARIFY_SCHEMA,
+                max_tokens=150,
+                profile="code" if allow_cloud else "general",
+                allow_cloud=allow_cloud,
+            )
+            await self._report(res, emit)
+            data = res.json()
+        except Exception as e:  # can't tell: go ahead, as before Phase 18
+            log_event("clarify_error", error=repr(e))
+            return None
+        question = str(data.get("question", "")).strip()
+        log_event("clarify", clear=bool(data.get("clear", True)), asked=bool(question))
+        return question[:300] if data.get("clear") is False and question else None
+
     async def fix(
         self,
         task: str,
@@ -445,10 +529,18 @@ class Coder:
         allow_cloud: bool = False,
         name: str = "",
         base: str = "",
+        clarify: bool = False,
     ) -> dict:
         """Do a coding task in a new worktree; returns the task record. `name` names the
-        branch; `base` starts it from that GitHub branch (its PR then goes there too)."""
+        branch; `base` starts it from that GitHub branch (its PR then goes there too).
+        `clarify` (a request the user typed): a vague one gets a question back instead,
+        as {"status": "needs_info", "question": ...}, and no task is made."""
         proj: Project = get_project(project)
+        if clarify:
+            question = await self.clarify(task, proj, emit, allow_cloud)
+            if question:
+                await emit({"type": "code_clarify", "question": question})
+                return {"status": "needs_info", "question": question}
         tid = new_id()
         ws = await asyncio.to_thread(CodeWorkspace.create, proj, task, tid, name, base)
         await asyncio.to_thread(self.tasks.create, proj.name, task, ws, tid, base)

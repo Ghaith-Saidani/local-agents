@@ -12,6 +12,8 @@ Pushing and opening pull requests are separate steps that need your approval.
 from __future__ import annotations
 
 import contextlib
+import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -22,6 +24,8 @@ from .safety import SafetyError
 
 GIT_TIMEOUT = 120
 MAX_SEARCH_LINES = 60
+# Folders never read as code (also when git can't list the files).
+WALK_SKIP = {"node_modules", "dist", "build", ".venv", "venv", "__pycache__", "vendor"}
 
 
 class GitError(Exception):
@@ -151,17 +155,43 @@ class Project:
     test_command: str
     base_branch: str
     format_command: str = ""  # run before the tests, so edits follow the project's style
+    cloud: bool = False  # a public project: its code may go to a free cloud model
+    base_image: str = ""  # Docker image its tests run on (default: coder.sandbox.base_image)
+
+
+def registry_file() -> Path:
+    """Projects Vision built (Phase 18): kept out of git, next to the memory."""
+    return project_path(load_config()["paths"]["memory_dir"]) / "projects.json"
+
+
+def built_projects() -> dict[str, dict]:
+    f = registry_file()
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+def register_project(name: str, entry: dict) -> None:
+    """Add a project Vision built, so the Coder can work on it."""
+    if name in load_projects():
+        raise SafetyError(f"There is already a project named '{name}'.")
+    projects = {**built_projects(), name: entry}
+    registry_file().write_text(json.dumps(projects, indent=2), encoding="utf-8")
 
 
 def load_projects() -> dict[str, Project]:
+    """config.yaml's projects first (the default one stays first), then those Vision built
+    (config.yaml wins a name clash)."""
+    listed = load_config().get("coder", {}).get("projects") or {}
+    built = {n: p for n, p in built_projects().items() if n not in listed}
     out = {}
-    for name, p in (load_config().get("coder", {}).get("projects") or {}).items():
+    for name, p in {**listed, **built}.items():
         out[name] = Project(
             name=name,
             path=(PROJECT_ROOT / p["path"]).resolve(),
             test_command=p.get("test_command", "python -m pytest -q"),
             base_branch=p.get("base_branch", "main"),
             format_command=p.get("format_command", ""),
+            cloud=bool(p.get("cloud")),
+            base_image=p.get("base_image", ""),
         )
     return out
 
@@ -217,8 +247,11 @@ class CodeWorkspace:
 
     @classmethod
     def read_only(cls, project: Project) -> CodeWorkspace:
-        """The project's own checkout, for questions (never edited)."""
-        branch = run_git(project.path, "branch", "--show-current").strip()
+        """The project's own checkout, for questions (never edited). The branch is only a
+        label: a folder git can't read (a worktree copy inside Docker) still answers."""
+        branch = ""
+        with contextlib.suppress(GitError):
+            branch = run_git(project.path, "branch", "--show-current").strip()
         return cls(project, branch, project.path)
 
     def exists(self) -> bool:
@@ -244,9 +277,19 @@ class CodeWorkspace:
         return target
 
     def files(self) -> list[str]:
-        """Tracked files plus new untracked ones (respects .gitignore)."""
-        out = run_git(self.path, "ls-files", "--cached", "--others", "--exclude-standard")
-        return sorted(set(out.splitlines()))
+        """Tracked files plus new untracked ones (respects .gitignore). Where git can't read
+        the folder (a worktree copy inside Docker), every file outside hidden and build
+        folders."""
+        try:
+            out = run_git(self.path, "ls-files", "--cached", "--others", "--exclude-standard")
+            return sorted(set(out.splitlines()))
+        except GitError:
+            found = []
+            for root, dirs, names in os.walk(self.path):
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d not in WALK_SKIP]
+                rel = Path(root).relative_to(self.path)
+                found += [(rel / n).as_posix() for n in names if not n.startswith(".")]
+            return sorted(found)
 
     def read(self, relative: str) -> str:
         p = self.resolve(relative)

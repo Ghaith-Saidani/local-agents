@@ -341,7 +341,7 @@ class RecordingSandbox:
     def docker_ok(self):
         return True
 
-    def run_docker(self, path, name, command, image_dir=None):
+    def run_docker(self, path, name, command, image_dir=None, base_image=""):
         self.runs.append((path, command, image_dir, (path / "app.py").read_text()))
         return RunResult(command, 0 if "pytest" in command else 1, "3 passed\n", 1.0, "docker")
 

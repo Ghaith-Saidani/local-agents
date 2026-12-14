@@ -53,7 +53,7 @@ class FakeSandbox:
     def docker_ok(self):
         return self.docker
 
-    def run_docker(self, path, name, command):
+    def run_docker(self, path, name, command, image_dir=None, base_image=""):
         self.runs.append(command)
         ns = {}
         exec((path / "app" / "stats.py").read_text(encoding="utf-8"), ns)
@@ -264,7 +264,7 @@ def test_chat_routes_code_questions_and_changes_to_the_coder(store, repo):
             self.calls.append(("ask", question))
             return "average() is in app/stats.py:1"
 
-        async def fix(self, task, project, emit, approve, allow_cloud):
+        async def fix(self, task, project, emit, approve, allow_cloud, clarify=False):
             self.calls.append(("fix", task))
             return {
                 "id": "t1", "status": "ready", "attempts": 1, "branch": "vision/x",
@@ -329,3 +329,19 @@ def test_a_task_can_start_from_a_github_branch_and_its_pr_goes_there(repo, tmp_p
         open_pr=lambda title, body, base: asked.append(base) or "URL",
     )
     assert coder.open_pr(t["id"]) == "URL" and asked == ["my-feature"]
+
+
+def test_read_only_answers_in_a_folder_git_cannot_read(tmp_path):
+    # A Vision worktree inside Docker: its .git points to a Windows path that isn't there.
+    (tmp_path / ".git").write_text("gitdir: C:/nowhere/.git/worktrees/x\n", encoding="utf-8")
+    ws = CodeWorkspace.read_only(Project("proj", tmp_path, "python -m pytest -q", "main"))
+    assert ws.path == tmp_path and ws.branch == ""
+
+
+def test_files_listed_without_git(tmp_path):
+    (tmp_path / ".git").write_text("gitdir: C:/nowhere/.git/worktrees/x\n", encoding="utf-8")
+    for f in ("app.py", "core/a.py", "node_modules/x.js", ".venv/y.py", ".env"):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x", encoding="utf-8")
+    ws = CodeWorkspace.read_only(Project("proj", tmp_path, "python -m pytest -q", "main"))
+    assert ws.files() == ["app.py", "core/a.py"]

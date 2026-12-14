@@ -24,6 +24,7 @@ export interface Message {
     models?: string[];
     memories_used?: string[];
     screen?: { text: string; title?: string; app?: string } | boolean;
+    choices?: string[]; // answer buttons (new-project interview, Phase 18)
   };
   created_at: string;
   rating: number | null;
@@ -271,6 +272,7 @@ export type CodeEvent =
   | { type: "code_test"; ok: boolean; where: string; seconds: number; output: string }
   | { type: "code_done"; task: CodeTask }
   | { type: "code_answer"; content: string }
+  | { type: "code_clarify"; question: string }
   | { type: "briefing"; step: string };
 
 // ---------- self-improvement (core/skills.py, core/finetune.py) ----------
@@ -405,7 +407,7 @@ export type ChatEvent =
   | { type: "tool_result"; agent: string; id: string; tool: string; result: string }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; tier: number; agent: string }
   | { type: "approval_decided"; id: string; status: string }
-  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean; listen?: boolean }
+  | { type: "answer"; message_id: string; content: string; models: string[]; web?: boolean; listen?: boolean; choices?: string[] }
   | { type: "memories_saved"; items: Pick<Memory, "id" | "kind" | "content">[] }
   | ResearchEvent
   | { type: "research_saved"; id: string; title: string; kind: string; sources: number }
