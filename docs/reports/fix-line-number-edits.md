@@ -92,7 +92,9 @@ model answers against the new code, offline:
   in code, is still the fix for that, as Phase 19 said.
 - **The kept version was measured once** (main twice). The model's answers vary a little
   even at temperature 0. The gap (17% vs 38% rejected, both main runs alike) is much larger
-  than that, but a second run after 06:30 would confirm it, along with rules 2 and 3 live.
+  than that. A second run was planned to confirm it and rules 2 and 3 live; it was skipped
+  so the fix could land the same day. **Rules 2 and 3 were checked only by replaying the
+  saved answers of the measured run** (see above), not in a live run.
 - **Syntax errors from bad indentation remain**: 1 task never applied (bug-search, in the
   measured run). Code doesn't try to guess indentation: a guess that compiles can still be
   wrong.
