@@ -315,3 +315,8 @@ nightly:                         # Phase 20: learning nights (core/nightly.py)
   min_gain: 1.0                  # the check half must go up by this much (checks, or practice points)
   code_fixes: true               # a log mistake that needs code becomes one Coder task (its branch waits for you)
   code_fix_min: 5                # ...when seen at least this often
+  quiz: true                     # Phase 21: answer the coding + security quiz, graded by a free
+                                 # cloud model (core/grader.py); no cloud quota: nothing graded
+  quiz_min_gain: 2.0             # a quiz lesson is kept if the quiz's check half gains this (/100)...
+  quiz_drop: 5.0                 # ...no topic falls by more than this (grades are a little noisy)
+  real_max: 6                    # your answers that are not personal graded a night, at most

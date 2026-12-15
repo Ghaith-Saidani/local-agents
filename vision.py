@@ -13,6 +13,8 @@ python vision.py briefing                   build today's briefing now
 python vision.py recap [--eval]             build the weekly recap now (--eval: run the eval first)
 python vision.py night [--hours 3]          run a learning night now (Phase 20)
 python vision.py night --try eval:tool "a lesson"    put one given fix through the gate
+python vision.py night --quiz-only         eval + graded quiz only, no coding practice (Phase 21)
+python vision.py quiz --write              write the quiz once with a free cloud model (Phase 21)
 python vision.py schedule "every day at 18:00 remind me to ..."   add a scheduled task
 python vision.py jobs                       list scheduled tasks (unschedule <id> to delete)
 python vision.py pc                         PC health
@@ -179,8 +181,21 @@ def _operator(vision, args) -> None:
                 print(f"{f['status']}: {f['reason']}")
         else:
             until = datetime.now() + timedelta(hours=args.hours)
-            asyncio.run(run_night(vision, until))
+            asyncio.run(run_night(vision, until, practice_on=not args.quiz_only))
             print(briefing_section(vision.nights) or "No night recorded.")
+    elif args.cmd == "quiz":
+        from core import grader as gr
+
+        if args.write:
+            asyncio.run(gr.write_quiz(vision.router))
+        qs = gr.load_quiz()
+        for topic in gr.TOPICS:
+            print(f"{topic}: {sum(q.topic == topic for q in qs)}/{gr.TOPICS[topic][1]}")
+        bad = [(q.id, gr.check_question(q, qs)) for q in qs]
+        for qid, why in bad:
+            if why:
+                print(f"refused {qid}: {why}")
+        print(f"{len(qs)} questions in {gr.QUIZ_FILE}")
     elif args.cmd == "schedule":
         try:
             spec = asyncio.run(parse_schedule(vision, args.request))
@@ -304,6 +319,7 @@ OPERATOR_COMMANDS = (
     "briefing",
     "recap",
     "night",
+    "quiz",
     "schedule",
     "jobs",
     "unschedule",
@@ -511,6 +527,9 @@ def main() -> None:
     nt.add_argument("--hours", type=float, default=3, help="stop after this long")
     nt.add_argument("--try", dest="try_kind", help="eval:<kind> or practice:<kind>")
     nt.add_argument("text", nargs="?", help="the lesson or guide text to try")
+    nt.add_argument("--quiz-only", action="store_true", help="eval + graded quiz, no practice")
+    qz = sub.add_parser("quiz", help="the graded quiz (Phase 21): counts, or write it once")
+    qz.add_argument("--write", action="store_true", help="fill each topic with a free cloud model")
     sc = sub.add_parser("schedule", help="add a scheduled task from your own words")
     sc.add_argument("request")
     sub.add_parser("jobs", help="list scheduled tasks")

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#9ca3af">
+<rect width="640" height="240" rx="10" fill="#15151b"/>
+<text x="20" y="26" font-size="15" font-weight="600" fill="#e5e7eb">Quiz grade (out of 100)</text>
+<rect x="20" y="36" width="10" height="10" fill="#ff4d4d"/><text x="34" y="45">all</text>
+<rect x="110" y="36" width="10" height="10" fill="#60a5fa"/><text x="124" y="45">coding</text>
+<rect x="200" y="36" width="10" height="10" fill="#34d399"/><text x="214" y="45">security</text>
+<rect x="290" y="36" width="10" height="10" fill="#fbbf24"/><text x="304" y="45">rules</text>
+<line x1="48" x2="616" y1="200" y2="200" stroke="#33333d"/><text x="42" y="204" text-anchor="end">0</text>
+<line x1="48" x2="616" y1="128" y2="128" stroke="#33333d"/><text x="42" y="132" text-anchor="end">50</text>
+<line x1="48" x2="616" y1="56" y2="56" stroke="#33333d"/><text x="42" y="60" text-anchor="end">100</text>
+<polyline points="48,89 332,85 616,85" fill="none" stroke="#60a5fa" stroke-width="1.5"/>
+<circle cx="48" cy="89" r="2.5" fill="#60a5fa"/>
+<circle cx="332" cy="85" r="2.5" fill="#60a5fa"/>
+<circle cx="616" cy="85" r="2.5" fill="#60a5fa"/>
+<polyline points="48,67 332,60 616,70" fill="none" stroke="#34d399" stroke-width="1.5"/>
+<circle cx="48" cy="67" r="2.5" fill="#34d399"/>
+<circle cx="332" cy="60" r="2.5" fill="#34d399"/>
+<circle cx="616" cy="70" r="2.5" fill="#34d399"/>
+<polyline points="332,56 616,56" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+<circle cx="332" cy="56" r="2.5" fill="#fbbf24"/>
+<circle cx="616" cy="56" r="2.5" fill="#fbbf24"/>
+<polyline points="48,80 332,70 616,73" fill="none" stroke="#ff4d4d" stroke-width="2.5"/>
+<circle cx="48" cy="80" r="3.5" fill="#ff4d4d"/>
+<circle cx="332" cy="70" r="3.5" fill="#ff4d4d"/>
+<circle cx="616" cy="73" r="3.5" fill="#ff4d4d"/>
+<text x="48" y="71" text-anchor="middle" fill="#ffffff">83.5</text><text x="48" y="218" text-anchor="middle">12-15</text>
+<text x="332" y="61" text-anchor="middle" fill="#ffffff">90.6</text><text x="332" y="218" text-anchor="middle">12-15</text>
+<text x="616" y="64" text-anchor="middle" fill="#ffffff">87.9</text><text x="616" y="218" text-anchor="middle">12-15</text>
+</svg>

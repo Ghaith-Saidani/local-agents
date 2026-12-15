@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 250" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">
+<rect width="860" height="250" rx="12" fill="#ffffff"/>
+<text x="20" y="28" font-size="16" font-weight="600" fill="#111827">The three live nights (eval check half 34/34 every night)</text>
+<text x="20" y="46" fill="#6b7280">a quiz lesson is kept only if the quiz check half gains 2+, no topic falls more than 5 and the eval does not fall</text>
+<text x="20" y="80" font-weight="600" fill="#111827">Night 1 (03:07)</text>
+<text x="20" y="98">19 of 40 graded: Groq per-minute limit, Gemini 503, OpenRouter empty</text>
+<text x="500" y="80" fill="#9ca3af" font-weight="600">debugging lesson: not judged (no grades)</text>
+<text x="20" y="135" font-weight="600" fill="#111827">Night 2 (03:37)</text>
+<text x="20" y="153">40 of 40 graded (retry after a short wait)</text>
+<text x="500" y="135" fill="#dc2626" font-weight="600">debugging lesson: DROPPED, docker 95.6 -> 83.8</text>
+<text x="20" y="190" font-weight="600" fill="#111827">Night 3, seeded (04:08)</text>
+<text x="20" y="208">40 of 40 + your TCP/UDP answer (100/100)</text>
+<text x="500" y="190" fill="#059669" font-weight="600">debugging lesson: KEPT, check half 87 -> 90.3</text>
+</svg>

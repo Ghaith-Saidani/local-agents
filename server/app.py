@@ -927,8 +927,9 @@ async def nightly():
     from core import nightly as n
 
     store = state["vision"].nights
-    points, last = n.trend(store), n.card(store)
+    points, last, quiz = n.trend(store), n.card(store), n.quiz_trend(store)
     return {"last": last, "trend": points, "chart": n.trend_svg(points),
+            "quiz_trend": quiz, "quiz_chart": n.quiz_trend_svg(quiz),
             "in_use": n.in_use(store, last["id"] if last else ""),
             "checks": list(store.checks().values()), "running": _night["running"]}  # fmt: skip
 
