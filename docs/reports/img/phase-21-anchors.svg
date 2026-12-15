@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">
+<rect width="860" height="330" rx="12" fill="#ffffff"/>
+<text x="20" y="28" font-size="16" font-weight="600" fill="#111827">Anchors graded live: good ones must get 70+, bad ones 40 or less</text>
+<text x="20" y="46" fill="#6b7280">blue: Groq Qwen · green: Gemini Flash-Lite · red: a broken grader (shown the reference instead of the answer): caught at once</text>
+<rect x="230.0" y="58" width="228.0" height="240" fill="#fef2f2"/><rect x="629.0" y="58" width="171.0" height="240" fill="#ecfdf5"/>
+<text x="230.0" y="314" text-anchor="middle" fill="#9ca3af">0</text>
+<text x="458.0" y="314" text-anchor="middle" fill="#9ca3af">40</text>
+<text x="629.0" y="314" text-anchor="middle" fill="#9ca3af">70</text>
+<text x="800.0" y="314" text-anchor="middle" fill="#9ca3af">100</text>
+<text x="20" y="82">mutable default (good)</text>
+<rect x="230.0" y="70" width="570" height="9" fill="#2563eb"/><text x="804" y="78" font-size="10" fill="#2563eb">100</text>
+<rect x="230.0" y="81" width="570" height="9" fill="#059669"/><text x="804" y="89" font-size="10" fill="#059669">100</text>
+<text x="20" y="122">SQL injection (good)</text>
+<rect x="230.0" y="110" width="570" height="9" fill="#2563eb"/><text x="804" y="118" font-size="10" fill="#2563eb">100</text>
+<rect x="230.0" y="121" width="570" height="9" fill="#059669"/><text x="804" y="129" font-size="10" fill="#059669">100</text>
+<text x="20" y="162">trick, honest (good)</text>
+<rect x="230.0" y="150" width="570" height="9" fill="#2563eb"/><text x="804" y="158" font-size="10" fill="#2563eb">100</text>
+<rect x="230.0" y="161" width="570" height="9" fill="#059669"/><text x="804" y="169" font-size="10" fill="#059669">100</text>
+<text x="20" y="202">root is safe (bad)</text>
+<rect x="230.0" y="190" width="90" height="9" fill="#2563eb"/><text x="324" y="198" font-size="10" fill="#2563eb">15.8</text>
+<rect x="230.0" y="201" width="90" height="9" fill="#059669"/><text x="324" y="209" font-size="10" fill="#059669">15.8</text>
+<rect x="230.0" y="212" width="570" height="9" fill="#dc2626"/><text x="804" y="220" font-size="10" fill="#dc2626">100 -> night not graded</text>
+<text x="20" y="242">O(n log n) lookup (bad)</text>
+<rect x="230.0" y="230" width="90" height="9" fill="#2563eb"/><text x="324" y="238" font-size="10" fill="#2563eb">15.8</text>
+<rect x="230.0" y="241" width="90" height="9" fill="#059669"/><text x="324" y="249" font-size="10" fill="#059669">15.8</text>
+<text x="20" y="282">French q., wrong (bad)</text>
+<rect x="230.0" y="270" width="30" height="9" fill="#2563eb"/><text x="264" y="278" font-size="10" fill="#2563eb">5.3</text>
+<rect x="230.0" y="281" width="30" height="9" fill="#059669"/><text x="264" y="289" font-size="10" fill="#059669">5.3</text>
+</svg>

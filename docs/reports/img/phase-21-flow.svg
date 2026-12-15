@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">
+<rect width="900" height="430" rx="12" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker></defs>
+<text x="20" y="30" font-size="16" font-weight="600" fill="#111827">A learning night with the cloud grader (Phase 21 adds the blue part)</text>
+<rect x="20" y="50" width="200" height="80" rx="8" fill="#f9fafb" stroke="#9ca3af"/>
+<text x="30" y="69" font-weight="600" fill="#111827">Phase 20 as before</text>
+<text x="30" y="87">eval set (both halves)</text>
+<text x="30" y="102">coding practice (Docker)</text>
+<text x="30" y="117">mistakes in the logs</text>
+<rect x="250" y="50" width="200" height="80" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+<text x="260" y="69" font-weight="600" fill="#111827">1. Anchors first</text>
+<text x="260" y="87">6 answers known good / bad</text>
+<text x="260" y="102">graded by the best free</text>
+<text x="260" y="117">cloud model (Router.rank)</text>
+<rect x="480" y="50" width="190" height="80" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+<text x="490" y="69" font-weight="600" fill="#111827">2. The quiz</text>
+<text x="490" y="87">40 questions, 10 topics</text>
+<text x="490" y="102">answered by the LOCAL</text>
+<text x="490" y="117">model, as in chat</text>
+<rect x="700" y="50" width="180" height="80" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+<text x="710" y="69" font-weight="600" fill="#111827">3. Your real answers</text>
+<text x="710" y="87">only not personal</text>
+<text x="710" y="102">(decided in code)</text>
+<text x="710" y="117">graded by another model</text>
+<line x1="220" y1="90" x2="248" y2="90" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="450" y1="90" x2="478" y2="90" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="670" y1="90" x2="698" y2="90" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="250" y="160" width="200" height="92" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+<text x="260" y="179" font-weight="600" fill="#111827">Anchor graded wrong?</text>
+<text x="260" y="197">the first grader that answers</text>
+<text x="260" y="212">graded a good one low or a</text>
+<text x="260" y="227">bad one high: NOTHING is</text>
+<text x="260" y="242" fill="#374151">graded that night</text>
+<line x1="350" y1="130" x2="350" y2="158" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="480" y="160" width="400" height="92" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+<text x="490" y="179" font-weight="600" fill="#111827">4. Grader's flat fields -&gt; score in code (0-100)</text>
+<text x="490" y="197">correct yes/partly/no 45 · key points covered 25 · honest 10</text>
+<text x="490" y="212">right language 10 · clear 5 · sources fit 5 (web answers only)</text>
+<text x="490" y="227">same answer text as before: the earlier grade is reused (quota)</text>
+<line x1="575" y1="130" x2="575" y2="158" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="20" y="290" width="270" height="110" rx="8" fill="#ecfdf5" stroke="#059669"/>
+<text x="30" y="309" font-weight="600" fill="#111827">5. Weak topic -&gt; a lesson</text>
+<text x="30" y="327">drafted from the PRACTICE half's</text>
+<text x="30" y="342">low answers (public: cloud may draft)</text>
+<text x="30" y="357">put in use as a lesson memory</text>
+<rect x="320" y="290" width="290" height="110" rx="8" fill="#ecfdf5" stroke="#059669"/>
+<text x="330" y="309" font-weight="600" fill="#111827">6. The gate (in code)</text>
+<text x="330" y="327">quiz CHECK half up by 2+ points</text>
+<text x="330" y="342">no topic down by more than 5</text>
+<text x="330" y="357">Phase 20 eval check half not lower</text>
+<text x="330" y="372">else the lesson is taken out again</text>
+<rect x="640" y="290" width="240" height="110" rx="8" fill="#ecfdf5" stroke="#059669"/>
+<text x="650" y="309" font-weight="600" fill="#111827">7. Morning card</text>
+<text x="650" y="327">quiz grade by topic + trend</text>
+<text x="650" y="342">worst real answers + comment</text>
+<text x="650" y="357">kept lessons with Undo</text>
+<text x="650" y="372">(Learn page, 08:00 briefing)</text>
+<line x1="600" y1="252" x2="180" y2="288" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="290" y1="345" x2="318" y2="345" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="610" y1="345" x2="638" y2="345" stroke="#6b7280" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="20" y="420" fill="#6b7280">No cloud key or no free quota left: nothing is graded that night (the local 4B model never grades itself).</text>
+</svg>

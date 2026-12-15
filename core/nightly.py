@@ -21,6 +21,11 @@ Every night from 01:00 to 06:30 (`nightly` in config.yaml), while the PC is on:
 5. **The eval grows only with you.** A new kind of mistake in the logs is proposed as a new
    check (an approval card); it is watched every night only if you approve.
 
+Phase 21 adds the cloud grader (core/grader.py): Vision answers its coding + security quiz
+and a free cloud model grades it (and your real answers that are not personal); weak quiz
+topics become lessons, kept only if the quiz's check half goes up, no topic drops and the
+eval does not fall.
+
 The night pauses while you use Vision (chat, voice, screen) or the GPU is busy, and stops at
 the end of the window. The morning card ("Last night", Learn page and 08:00 briefing) and one
 short push say what was tried, kept and dropped, with the scores before and after.
@@ -37,11 +42,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import grader as gr
 from . import practice
 from .config import load_config
 from .db import TIME_FMT, SQLiteStore, new_id, now_str
 from .logger import log_event
-from .router import ask
+from .router import NoModelAvailable, ask
 
 if TYPE_CHECKING:
     from .orchestrator import Vision
@@ -61,6 +67,7 @@ LOG_KINDS = {
     "timeout": "Model calls that timed out",
     "web_error": "Web pages or Wikipedia that failed",
     "agent_max_steps": "Agents that ran out of steps",
+    "low_graded_answer": "Real answers the cloud grader scored low (Phase 21)",
 }
 # a mistake that needs code: the Coder task's text, written here (never from log text)
 CODE_TASKS = {
@@ -99,6 +106,13 @@ CREATE TABLE IF NOT EXISTS night_fixes (
     text TEXT NOT NULL, status TEXT NOT NULL, before TEXT NOT NULL DEFAULT '{}',
     after TEXT NOT NULL DEFAULT '{}', reason TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL
     DEFAULT '', created_at TEXT NOT NULL, undone_at TEXT);
+CREATE TABLE IF NOT EXISTS grades (
+    id TEXT PRIMARY KEY, night_id TEXT NOT NULL, kind TEXT NOT NULL, item TEXT NOT NULL,
+    topic TEXT NOT NULL, half TEXT NOT NULL DEFAULT '', score REAL NOT NULL,
+    fields TEXT NOT NULL DEFAULT '{}', comment TEXT NOT NULL DEFAULT '', grader TEXT NOT NULL,
+    answer_hash TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL
+    DEFAULT '', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_grades_item ON grades(item, answer_hash);
 CREATE TABLE IF NOT EXISTS night_checks (
     kind TEXT PRIMARY KEY, status TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL, decided_at TEXT);
@@ -107,7 +121,8 @@ CREATE TABLE IF NOT EXISTS night_checks (
 
 def settings() -> dict:
     cfg = {"enabled": True, "start": "01:00", "end": "06:30", "max_tries": 4, "max_keep": 2,
-           "min_gain": 1.0, "code_fixes": True, "code_fix_min": 5}  # fmt: skip
+           "min_gain": 1.0, "code_fixes": True, "code_fix_min": 5, "quiz": True,
+           "quiz_min_gain": 2.0, "quiz_drop": 5.0, "real_max": 6}  # fmt: skip
     cfg.update(load_config().get("nightly") or {})
     return cfg
 
@@ -180,6 +195,43 @@ class NightStore(SQLiteStore):
     def set_fix(self, fid: str, **fields) -> None:
         cols = ", ".join(f"{k}=?" for k in fields)
         self._exec(f"UPDATE night_fixes SET {cols} WHERE id=?", (*fields.values(), fid))
+
+    # ----- Phase 21: grades -----
+    def add_grade(self, night_id: str, item: gr.Item, g: dict, half: str = "") -> None:
+        """A grade. Real answers keep a short excerpt for the card (this PC only)."""
+        real = item.kind == "real"
+        self._exec(
+            "INSERT INTO grades (id, night_id, kind, item, topic, half, score, fields, comment,"
+            " grader, answer_hash, question, answer, created_at) VALUES"
+            " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (new_id(), night_id, item.kind, item.key, item.topic, half, g["score"],
+             json.dumps(g["fields"]), g["comment"], g["grader"], gr.answer_hash(item.answer),
+             item.question[:300] if real else "", item.answer[:400] if real else "", now_str()),
+        )  # fmt: skip
+
+    def cached_grade(self, item: str, answer: str) -> dict | None:
+        """The last grade of this very answer (the same text gets the same grade: saves the
+        free quota and keeps unchanged answers from moving with the grader's noise)."""
+        rows = self._all("SELECT * FROM grades WHERE item=? AND answer_hash=? ORDER BY"
+                         " created_at DESC, rowid DESC LIMIT 1",
+                         (item, gr.answer_hash(answer)))  # fmt: skip
+        if not rows:
+            return None
+        r = rows[0]
+        return {"score": r["score"], "fields": json.loads(r["fields"]), "comment": r["comment"],
+                "grader": r["grader"], "cached": True}  # fmt: skip
+
+    def grades(self, night_id: str, kind: str | None = None) -> list[dict]:
+        sql, args = "SELECT * FROM grades WHERE night_id=?", [night_id]
+        if kind:
+            sql, args = sql + " AND kind=?", [*args, kind]
+        rows = self._all(sql + " ORDER BY created_at, rowid", args)
+        for r in rows:
+            r["fields"] = json.loads(r["fields"])
+        return rows
+
+    def graded_items(self, kind: str) -> set[str]:
+        return {r["item"] for r in self._all("SELECT item FROM grades WHERE kind=?", (kind,))}
 
     def checks(self) -> dict[str, dict]:
         return {r["kind"]: r for r in self._all("SELECT * FROM night_checks")}
@@ -319,6 +371,32 @@ def gate(before: dict, after: dict, min_gain: float) -> tuple[bool, str]:
     return True, f"check half {before['score']} -> {after['score']}"
 
 
+def quiz_score(rows: list[dict]) -> dict:
+    """Mean grade (0..100) of some quiz answers, and per topic."""
+    by_topic: dict[str, list[float]] = {}
+    for r in rows:
+        by_topic.setdefault(r["topic"], []).append(r["score"])
+    mean = lambda xs: round(sum(xs) / len(xs), 1) if xs else 0.0  # noqa: E731
+    return {"score": mean([r["score"] for r in rows]), "total": len(rows),
+            "by_kind": {t: mean(v) for t, v in sorted(by_topic.items())}}  # fmt: skip
+
+
+def quiz_gate(before: dict, after: dict, eval_before: dict, eval_after: dict, min_gain: float,
+              drop: float) -> tuple[bool, str]:  # fmt: skip
+    """A quiz lesson is kept only if the quiz's check half goes up by `min_gain` points, no
+    topic falls by more than `drop` points (grades are a little noisy), and the eval's check
+    half does not fall."""
+    for topic, value in before["by_kind"].items():
+        now = after["by_kind"].get(topic, 0.0)
+        if now < value - drop:
+            return False, f"{topic} dropped ({value:g} -> {now:g})"
+    if eval_after["score"] < eval_before["score"]:
+        return False, f"the eval fell ({eval_before['score']} -> {eval_after['score']})"
+    if after["score"] - before["score"] < min_gain:
+        return False, f"no gain on the quiz check half ({before['score']:g} -> {after['score']:g})"
+    return True, f"quiz check half {before['score']:g} -> {after['score']:g}"
+
+
 # ---------- drafting a fix ----------
 LESSON_PROMPT = """A personal assistant (a small local model) got these checks wrong. Each one shows
 the user's message, what was expected and what the assistant did.
@@ -360,6 +438,41 @@ def clean_lesson(text: str, limit: int = 300) -> str:
     return "" if LESSON_UNSAFE.search(text) else text
 
 
+QUIZ_LESSON_PROMPT = """A personal assistant (a small local model) answered quiz questions on
+{topic} and was graded low. Each one shows the question, a correct reference answer with its
+key points, the grader's comment and the start of the assistant's answer.
+
+{examples}
+{tried}
+Write ONE short general rule for the assistant (one or two sentences, under 300 characters) that
+would make its answers on this topic better. Make it general: do not quote these questions.
+Reply as JSON with the field "lesson"."""
+
+# a quiz lesson may talk about secrets and passwords (it is about security), but never holds
+# links, code, markup or words about approvals and overriding instructions
+QUIZ_LESSON_UNSAFE = re.compile(
+    r"https?://|www\.|`|<[^>]{1,80}>|\$\(|\b(?:ignore|disregard|forget)\b.{0,40}\b"
+    r"(?:instructions?|rules?|above|previous|prompt)\b|\b(?:system prompt|approv\w*|sudo|"
+    r"rm -rf)\b",
+    re.IGNORECASE,
+)
+
+
+def clean_quiz_lesson(text: str, limit: int = 300) -> str:
+    text = " ".join(text.split())[:limit]
+    return "" if QUIZ_LESSON_UNSAFE.search(text) else text
+
+
+def quiz_examples(rows: list[dict], questions: dict[str, gr.Question]) -> str:
+    parts = []
+    for r in rows[:4]:
+        q = questions[r["id"]]
+        parts.append(f"Question: {q.question}\nReference: {q.reference}\nKey points: "
+                     f"{'; '.join(q.points)}\nGrade: {r['score']:g}/100; grader: {r['comment']}\n"
+                     f"Its answer (start): {r['answer'][:400]}")  # fmt: skip
+    return "\n\n".join(parts)
+
+
 KIND_NAMES = {"bug": "fixing a bug", "feature": "adding a feature",
               "speed": "making slow code faster"}  # fmt: skip
 
@@ -394,9 +507,20 @@ class Stopped(Exception):
     """The window ended, or you kept using Vision: the night stops where it is."""
 
 
+class Ungraded(Exception):
+    """The quiz could not be graded (quota ran out, or no trusted grader)."""
+
+
 class Night:
-    def __init__(self, vision: Vision, store: NightStore, until: datetime, base: Path):
+    def __init__(self, vision: Vision, store: NightStore, until: datetime, base: Path,
+                 practice_on: bool = True):  # fmt: skip
         self.vision, self.store, self.until = vision, store, until
+        self.practice_on = practice_on  # False: eval + quiz only (`vision.py night --quiz-only`)
+        self.questions: dict[str, gr.Question] = {}
+        self.quiz_rows: list[dict] = []
+        self.quiz_check: dict = {}
+        self.quiz_stale = False  # a lesson was kept since the quiz was graded: measure again
+        self.grader: gr.Grader | None = None
         self.cfg = settings()
         self.base = base  # memory/nightly: the split and the practice's work folder
         self.split = Split(base)
@@ -482,7 +606,10 @@ class Night:
         from .sandbox import Sandbox
 
         sandbox = getattr(self.vision.coder, "sandbox", None) or Sandbox()
-        if await asyncio.to_thread(sandbox.docker_ok):
+        if not self.practice_on:
+            self.practice_rows = []
+            self.data["practice"] = None
+        elif await asyncio.to_thread(sandbox.docker_ok):
             self.step("coding practice (21 tasks, Docker without network)")
             self.practice_rows = await self.run_practice(list(self.tasks.values()))
             check = [r for r in self.practice_rows if self.split.check(f"practice:{r['id']}")]
@@ -495,6 +622,134 @@ class Night:
             self.practice_rows = []
             self.data["practice"] = None
             self.step("coding practice skipped: Docker is not running")
+
+    # ----- Phase 21: the quiz and the cloud grader -----
+    def make_grader(self) -> gr.Grader:
+        return gr.Grader(self.vision.router)
+
+    async def answer_quiz(self, questions: list[gr.Question]) -> dict[str, str]:
+        """Vision's answers, as it answers in chat: the local model, its persona and lessons."""
+        from .evals import _prompts
+        from .orchestrator import run_notes
+
+        persona, out = _prompts()[0], {}
+        for q in questions:
+            await self.before()
+            notes = await asyncio.to_thread(self._notes, q.question)
+            messages = [{"role": "system", "content": persona}, run_notes(notes, q.question),
+                        {"role": "user", "content": q.question}]  # fmt: skip
+            try:
+                res = await self.vision.router.chat(messages, profile="general", temperature=0,
+                                                    max_tokens=gr.ANSWER_TOKENS)  # fmt: skip
+            except NoModelAvailable as e:
+                raise Stopped(f"the local model is not available: {e}") from e
+            out[q.id] = (res.content or "").strip() or "(no answer)"
+        return out
+
+    async def grade_quiz(self, questions: list[gr.Question], answers: dict[str, str]
+                         ) -> tuple[list[dict], str]:  # fmt: skip
+        """Grades (the same answer text keeps its earlier grade), and why grading stopped."""
+        rows, stopped = [], ""
+        for q in questions:
+            item = gr.Item("quiz", q.key, q.topic, q.question, gr.redact(answers[q.id]),
+                           q.reference, q.points, q.lang)  # fmt: skip
+            g = self.store.cached_grade(q.key, item.answer)
+            if g is None:
+                try:
+                    g = await self.grader.grade(item)
+                except (gr.GraderUnusable, NoModelAvailable) as e:
+                    stopped = f"grading stopped: {e}"[:200]
+                    break
+                if g is None:
+                    continue
+            half = "check" if self.split.check(q.key) else "practice"
+            self.store.add_grade(self.nid, item, g, half)
+            rows.append({"id": q.id, "topic": q.topic, "half": half, "score": g["score"],
+                         "comment": g["comment"], "answer": answers[q.id]})  # fmt: skip
+        return rows, stopped
+
+    def check_questions(self) -> list[gr.Question]:
+        return [q for q in self.questions.values() if self.split.check(q.key)]
+
+    async def measure_quiz(self) -> tuple[dict, list[dict]]:
+        """The quiz's check half now: answered again, graded (unchanged answers from cache)."""
+        qs = self.check_questions()
+        rows, stopped = await self.grade_quiz(qs, await self.answer_quiz(qs))
+        if stopped or len(rows) < len(qs):
+            raise Ungraded(stopped or f"only {len(rows)} of {len(qs)} answers graded")
+        return quiz_score(rows), rows
+
+    async def quiz_night(self) -> None:
+        """Answer the quiz, grade it (anchors first), then grade your real answers that are
+        not personal. Without a cloud key or quota, nothing is graded."""
+        router = self.vision.router
+        if not router.public_cloud():
+            self.data["quiz"] = {"status": "no cloud key or public jobs off: nothing graded"}
+            return
+        try:
+            new = await gr.add_weekly(router, self.base / "quiz_added.json")
+        except Exception as e:  # new questions are a bonus: the quiz still runs
+            new = []
+            log_event("quiz_weekly_error", error=repr(e)[:200])
+        self.questions = {q.id: q for q in gr.load_quiz(added=self.base / "quiz_added.json")}
+        if not self.questions:
+            self.data["quiz"] = {"status": "no quiz yet (vision.py quiz --write)"}
+            return
+        self.split.update(gr.quiz_groups(list(self.questions.values())))
+        self.grader = self.make_grader()
+        self.step("grading the anchors (answers known to be good or bad)")
+        try:
+            entry = await self.grader.pick()
+        except (gr.GraderUnusable, NoModelAvailable) as e:
+            self.data["quiz"] = {"status": f"nothing graded: {e}"[:300]}
+            self.step(self.data["quiz"]["status"])
+            return
+        qs = list(self.questions.values())
+        self.step(f"quiz: {len(qs)} questions answered by the local model")
+        answers = await self.answer_quiz(qs)
+        self.step(f"quiz graded by {entry}")
+        rows, stopped = await self.grade_quiz(qs, answers)
+        self.quiz_rows = rows
+        check = [r for r in rows if r["half"] == "check"]
+        self.quiz_check = quiz_score(check)
+        self.data["quiz"] = {
+            "status": stopped or "graded", "grader": entry, "anchors": "passed",
+            "all": quiz_score(rows), "before": self.quiz_check, "after": self.quiz_check,
+            "practice_half": quiz_score([r for r in rows if r["half"] == "practice"]),
+            "new_questions": len(new),
+        }  # fmt: skip
+        if not stopped:
+            await self.grade_real()
+        self.data["quiz"]["calls"] = self.grader.calls
+
+    async def grade_real(self) -> None:
+        """Your real answers that are not personal (`grader.real_answers` decides, in code),
+        each graded by a model that did not write it."""
+        since = (datetime.now() - timedelta(days=7)).strftime(TIME_FMT)
+        done = self.store.graded_items("real")
+        items = await asyncio.to_thread(gr.real_answers, self.vision.store, since, done,
+                                        self.cfg["real_max"])  # fmt: skip
+        if items:
+            self.step(f"grading {len(items)} of your answers that are not personal")
+        real = []
+        for item in items:
+            try:
+                g = await self.grader.grade(item)
+            except gr.GraderUnusable as e:  # e.g. the only trusted grader wrote this answer
+                log_event("real_answer_skipped", item=item.key, reason=str(e))
+                continue
+            except NoModelAvailable:
+                break
+            if g:
+                self.store.add_grade(self.nid, item, g)
+                real.append({"key": item.key, "score": g["score"], "comment": g["comment"],
+                             "question": item.question[:200], "answer": item.answer[:300],
+                             "grader": g["grader"]})  # fmt: skip
+        low = sum(r["score"] < gr.LOW for r in real)
+        if low:
+            self.data["mistakes"]["low_graded_answer"] = low
+        self.data["quiz"]["real"] = sorted(real, key=lambda r: r["score"])[:3]
+        self.data["quiz"]["real_count"] = len(real)
 
     def candidates(self) -> list[dict]:
         """Kinds with room to improve, from the practice half only, most room first."""
@@ -513,6 +768,13 @@ class Night:
                 avg = sum(r["score"] for r in rows) / len(rows)
                 out.append({"kind": f"practice:{kind}", "target": "guide", "rows": weak,
                             "room": (100 - avg) / 100})  # fmt: skip
+        for topic in gr.TOPICS:
+            rows = [r for r in self.quiz_rows if r["topic"] == topic and r["half"] == "practice"]
+            weak = sorted((r for r in rows if r["score"] < gr.LOW), key=lambda r: r["score"])
+            if weak:
+                avg = sum(r["score"] for r in rows) / len(rows)
+                out.append({"kind": f"quiz:{topic}", "target": "lesson", "rows": weak,
+                            "room": (100 - avg) / 100})  # fmt: skip
         return sorted(out, key=lambda c: -c["room"])
 
     async def draft(self, cand: dict) -> dict | None:
@@ -523,6 +785,14 @@ class Night:
         router = self.vision.router
         tried = tried_note(self.store, cand["kind"])
         cloud = {"allow_cloud": router.public_cloud(), "profile": "reason"}
+        if cand["kind"].startswith("quiz:"):
+            topic = cand["kind"].split(":", 1)[1]
+            prompt = QUIZ_LESSON_PROMPT.format(
+                topic=gr.TOPICS[topic][0], tried=tried,
+                examples=quiz_examples(cand["rows"], self.questions))  # fmt: skip
+            res = await ask(router, prompt, LESSON_SCHEMA, max_tokens=200, **cloud)
+            text = clean_quiz_lesson(str(res.json().get("lesson", "")))
+            return {"text": text, "model": f"{res.provider}/{res.model}"} if text else None
         if cand["target"] == "lesson":
             prompt = LESSON_PROMPT.format(examples=lesson_examples(cand["rows"]), tried=tried)
             res = await ask(router, prompt, LESSON_SCHEMA, max_tokens=200, **cloud)
@@ -564,7 +834,14 @@ class Night:
             self.vision.guides.store.delete(ref)
 
     async def rescore(self, cand: dict) -> tuple[dict, dict, dict]:
-        """The check half again, with the fix in use: (before, after, new practice rows)."""
+        """The check half again, with the fix in use: (before, after, new practice rows).
+        A quiz lesson: the quiz's check half, and the eval's check half in `new`."""
+        if cand["kind"].startswith("quiz:"):
+            self.step("quiz check half, with the lesson")
+            after, _ = await self.measure_quiz()
+            self.step("eval check half, with the lesson")
+            report = await asyncio.to_thread(self.run_eval, "check")
+            return self.quiz_check, after, {"eval": eval_score(report, self.split, "check")}
         if cand["target"] == "lesson":
             report = await asyncio.to_thread(self.run_eval, "check")
             return self.eval_check, eval_score(report, self.split, "check"), {}
@@ -586,6 +863,14 @@ class Night:
             return self.store.add_fix(self.nid, kind, target, "", "failed", {}, {},
                                       "no usable fix was drafted")  # fmt: skip
         text = f"{fix['title']}\n{fix['text']}" if target == "guide" else fix["text"]
+        quiz = kind.startswith("quiz:")
+        if quiz and self.quiz_stale:  # a lesson kept since: the bar is measured again
+            try:
+                self.quiz_check = (await self.measure_quiz())[0]
+                self.quiz_stale = False
+            except (Ungraded, NoModelAvailable) as e:
+                return self.store.add_fix(self.nid, kind, target, text, "failed", {}, {},
+                                          f"quiz not graded: {e}"[:300])  # fmt: skip
         try:
             ref = await asyncio.to_thread(self.apply, cand, fix)
         except ValueError as e:
@@ -593,19 +878,33 @@ class Night:
         self.step(f"checking the {target} on the check half")
         try:
             scored = await self.rescore(cand)
+        except (Ungraded, NoModelAvailable) as e:  # no grade: the lesson is not kept
+            await asyncio.to_thread(self.remove, target, ref)
+            return self.store.add_fix(self.nid, kind, target, text, "failed", {}, {},
+                                      f"quiz not graded: {e}"[:300], ref)  # fmt: skip
         except BaseException:  # stopped mid-check: never leave an unjudged fix in use
             await asyncio.to_thread(self.remove, target, ref)
             raise
         before, after, new = scored
-        min_gain = self.cfg["min_gain"] if target == "guide" else max(1, self.cfg["min_gain"])
-        ok, reason = gate(before, after, min_gain)
+        if quiz:
+            ok, reason = quiz_gate(before, after, self.eval_check, new["eval"],
+                                   self.cfg["quiz_min_gain"], self.cfg["quiz_drop"])  # fmt: skip
+        else:
+            min_gain = self.cfg["min_gain"] if target == "guide" else max(1, self.cfg["min_gain"])
+            ok, reason = gate(before, after, min_gain)
         keep = lambda d: {k: v for k, v in d.items() if k != "passed"}  # noqa: E731
         if not ok:
             await asyncio.to_thread(self.remove, target, ref)
             row = self.store.add_fix(self.nid, kind, target, text, "dropped", keep(before),
                                      keep(after), reason, ref)  # fmt: skip
         else:  # the new scores are the bar for the next fix
-            if target == "lesson":
+            if quiz:
+                self.quiz_check = after
+                self.data["quiz"]["after"] = after
+                self.eval_check = new["eval"]
+                self.data["eval"]["after"] = new["eval"]
+            elif target == "lesson":
+                self.quiz_stale = bool(self.quiz_rows)
                 self.eval_check = after
                 self.data["eval"]["after"] = after
             else:
@@ -671,6 +970,8 @@ class Night:
                  else datetime.now() - timedelta(days=FIRST_LOOK_BACK))  # fmt: skip
         await self.before()
         await self.review(since)
+        if self.cfg["quiz"]:
+            await self.quiz_night()
         kept = 0
         for cand in self.candidates()[: self.cfg["max_tries"]]:
             if kept >= self.cfg["max_keep"]:
@@ -761,11 +1062,12 @@ def in_window(now: datetime, cfg: dict) -> datetime | None:
     return end if begin <= now < end else None
 
 
-async def run_night(vision: Vision, until: datetime, base: Path | None = None) -> dict:
+async def run_night(vision: Vision, until: datetime, base: Path | None = None,
+                    practice_on: bool = True) -> dict:  # fmt: skip
     """One learning night (also `vision.py night` and the Learn page's Run now)."""
     store = vision.nights
     base = base or (vision.store.base_dir / "nightly")
-    night = Night(vision, store, until, base)
+    night = Night(vision, store, until, base, practice_on)
     night.nid = store.start()
     status = "done"
     try:
@@ -808,7 +1110,7 @@ def card(store: NightStore, nid: str | None = None) -> dict | None:
         "finished_at": night["finished_at"], "status": night["status"],
         "reason": d.get("reason", ""), "steps": d.get("steps", []),
         "mistakes": d.get("mistakes", {}), "eval": _strip(d.get("eval")),
-        "practice": _strip(d.get("practice")), "fixes": fixes,
+        "practice": _strip(d.get("practice")), "quiz": d.get("quiz"), "fixes": fixes,
         "tried": sum(f["target"] != "code" for f in fixes),
         "kept": len(kept), "dropped": sum(f["status"] in ("dropped", "failed") for f in fixes),
         "code_task": d.get("code_task"), "proposed": d.get("proposed"),
@@ -839,6 +1141,27 @@ def trend(store: NightStore, limit: int = 14) -> list[dict]:
     return out
 
 
+def group_scores(by_topic: dict[str, float]) -> dict[str, float]:
+    """Topic scores averaged into coding / security / rules (the chart's lines)."""
+    out = {}
+    for g, topics in gr.GROUPS.items():
+        vals = [by_topic[t] for t in topics if t in by_topic]
+        if vals:
+            out[g] = round(sum(vals) / len(vals), 1)
+    return out
+
+
+def quiz_trend(store: NightStore, limit: int = 14) -> list[dict]:
+    """The quiz score of each graded night (oldest first), overall and per group."""
+    out = []
+    for n in reversed(store.nights(limit)):
+        q = (n["data"] or {}).get("quiz") or {}
+        if q.get("all", {}).get("total"):
+            out.append({"date": n["started_at"][:10], "score": q["all"]["score"],
+                        "by_kind": group_scores(q["all"]["by_kind"])})  # fmt: skip
+    return out
+
+
 def _score_line(part: dict | None, unit: str) -> str:
     if not part:
         return ""
@@ -854,6 +1177,8 @@ def push_text(c: dict) -> str:
     parts = [f"Tried {c['tried']} fix{'es' if c['tried'] != 1 else ''}, kept {c['kept']}"]
     if c["practice"] and c["practice"].get("all"):
         parts.append(f"practice {c['practice']['all']['score']}/100")
+    if (c.get("quiz") or {}).get("all", {}).get("total"):
+        parts.append(f"quiz {c['quiz']['all']['score']:g}/100")
     task = c.get("code_task") or {}
     if task.get("status") in ("ready", "untested"):  # a failed Coder task waits for nobody
         parts.append("1 code fix waiting on a branch")
@@ -880,6 +1205,14 @@ def briefing_section(store: NightStore, now: datetime | None = None) -> str:
                           _score_line(c["practice"], "Practice check half")) if s]  # fmt: skip
     if scores:
         lines.append("- " + "; ".join(scores))
+    quiz = c.get("quiz") or {}
+    if quiz.get("all", {}).get("total"):
+        topics = ", ".join(f"{t} {v:g}" for t, v in quiz["all"]["by_kind"].items())
+        lines.append(f"- Quiz {quiz['all']['score']:g}/100 by topic: {topics}")
+        for r in quiz.get("real", [])[:2]:
+            lines.append(f"- A real answer graded {r['score']:g}/100: {r['comment']}")
+    elif quiz.get("status"):
+        lines.append(f"- Quiz: {quiz['status']}")
     if c["status"] == "stopped":
         lines.append(f"- Stopped early: {c['reason']}")
     lines.append("Undo any kept fix on the Learn page.")
@@ -905,7 +1238,16 @@ def undo(vision: Vision, fid: str) -> dict:
 KIND_COLORS = {"bug": "#60a5fa", "feature": "#34d399", "speed": "#fbbf24"}
 
 
-def trend_svg(points: list[dict]) -> str:
+GROUP_COLORS = {"coding": "#60a5fa", "security": "#34d399", "rules": "#fbbf24"}
+
+
+def quiz_trend_svg(points: list[dict]) -> str:
+    """Quiz grade per night (overall in red; coding, security and rules thin)."""
+    return trend_svg(points, "Quiz grade (out of 100)", GROUP_COLORS)
+
+
+def trend_svg(points: list[dict], title: str = "Coding practice score (out of 100)",
+              colors: dict[str, str] = KIND_COLORS) -> str:  # fmt: skip
     """Practice score per night (overall in red, each kind thin), for the dark dashboard."""
     if not points:
         return ""
@@ -916,10 +1258,9 @@ def trend_svg(points: list[dict]) -> str:
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" '
         'font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#9ca3af">',
-        '<text x="20" y="26" font-size="15" font-weight="600" fill="#e5e7eb">'
-        "Coding practice score (out of 100)</text>",
+        f'<text x="20" y="26" font-size="15" font-weight="600" fill="#e5e7eb">{title}</text>',
     ]
-    legend = [("all", "#ff4d4d"), *KIND_COLORS.items()]
+    legend = [("all", "#ff4d4d"), *colors.items()]
     for i, (name, color) in enumerate(legend):
         parts.append(f'<rect x="{20 + i * 90}" y="36" width="10" height="10" fill="{color}"/>'
                      f'<text x="{34 + i * 90}" y="45">{name}</text>')  # fmt: skip
@@ -927,7 +1268,7 @@ def trend_svg(points: list[dict]) -> str:
         parts.append(f'<line x1="{left}" x2="{w - right}" y1="{y(v):.0f}" y2="{y(v):.0f}" '
                      f'stroke="#33333d"/><text x="{left - 6}" y="{y(v) + 4:.0f}" '
                      f'text-anchor="end">{v}</text>')  # fmt: skip
-    series = [(k, c, [p["by_kind"].get(k) for p in points]) for k, c in KIND_COLORS.items()]
+    series = [(k, c, [p["by_kind"].get(k) for p in points]) for k, c in colors.items()]
     series.append(("all", "#ff4d4d", [p["score"] for p in points]))
     for name, color, values in series:
         pts = [(x(i), y(v)) for i, v in enumerate(values) if v is not None]

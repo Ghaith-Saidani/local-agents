@@ -464,4 +464,12 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .link-btn { background: none; border: 0; padding: 0; color: var(--a2); cursor: pointer; }
 .link-btn:hover { text-decoration: underline; }
 .last-night .recap-chart svg { max-width: 640px; display: block; }
+.night-quiz { border-top: 1px solid var(--border); padding: 8px 0 10px; }
+.quiz-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 18px; margin: 8px 0 10px; }
+.quiz-topic { display: grid; grid-template-columns: 110px 1fr 28px; align-items: center; gap: 8px; }
+.quiz-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.quiz-bar > div { height: 100%; background: #34d399; }
+.quiz-bar > div.low { background: #ff4d4d; }
+.quiz-real { padding: 6px 0; }
+.quiz-real .row { gap: 8px; }
 .night-earlier { margin: 14px 0 2px; font-size: 13px; color: var(--muted); }

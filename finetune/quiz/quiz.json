@@ -1,0 +1,532 @@
+{
+ "_about": "Phase 21 quiz: written by a free cloud model, checked in code (core/grader.py). Public: no personal text.",
+ "questions": [
+  {
+   "id": "python-b56ee0",
+   "topic": "python",
+   "question": "What is the primary difference between using `is` and `==` when comparing Python objects, and why is using `is` for string equality generally considered a bad practice?",
+   "reference": "The `is` operator checks for identity (whether two variables point to the same object in memory), while `==` checks for value equality. Using `is` for strings is unreliable because Python may intern short or common strings, causing `is` to return `True` in some contexts but not others, whereas `==` consistently compares content.",
+   "points": [
+    "is checks for object identity (memory address)",
+    "== checks for value equality (content)",
+    "String interning makes is unreliable for string comparison"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "python-74dd33",
+   "topic": "python",
+   "question": "What is the 'GIL' (Global Interpreter Lock) in CPython, and how does it affect the execution of CPU-bound versus I/O-bound multi-threading tasks?",
+   "reference": "The GIL is a mutex that prevents multiple native threads from executing Python bytecode simultaneously in CPython. This means threading does not provide true parallelism for CPU-bound tasks, but it is still effective for I/O-bound tasks where threads can release the GIL while waiting for external resources.",
+   "points": [
+    "GIL prevents simultaneous execution of Python bytecode",
+    "No parallelism for CPU-bound tasks",
+    "Effective for I/O-bound tasks due to GIL release during waits"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "python-be43a8",
+   "topic": "python",
+   "question": "What is the difference between a Python list comprehension and a generator expression, particularly regarding memory usage and evaluation timing?",
+   "reference": "A list comprehension creates a full list in memory immediately upon execution, while a generator expression creates an iterator that yields items one by one as they are requested. Generators are more memory-efficient for large datasets because they do not store all elements in memory at once.",
+   "points": [
+    "List comprehension creates full list in memory",
+    "Generator expression creates lazy iterator",
+    "Generators are more memory-efficient for large data"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "python-d9de48",
+   "topic": "python",
+   "question": "Why is it considered an anti-pattern to use `except Exception:` or bare `except:` clauses in Python, and what is a more specific alternative for handling errors?",
+   "reference": "Broad exception handling catches unintended errors, making debugging difficult and potentially masking bugs by suppressing them. It is better to catch specific exceptions (e.g., `ValueError`, `FileNotFoundError`) to handle known failure modes precisely while letting unexpected errors propagate.",
+   "points": [
+    "Broad except masks bugs and unintended errors",
+    "Makes debugging difficult",
+    "Catch specific exception types instead"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "python-d7e6ab",
+   "topic": "python",
+   "question": "How does Python's `with` statement help in resource management, and what methods must a class implement to work as a context manager?",
+   "reference": "The `with` statement ensures that resources are properly acquired and released, even if an exception occurs, by automatically calling cleanup code. A class must implement the `__enter__` and `__exit__` methods to be used as a context manager.",
+   "points": [
+    "Ensures proper resource acquisition and release",
+    "Handles cleanup even if exceptions occur",
+    "Requires __enter__ and __exit__ methods"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "languages-f2c7eb",
+   "topic": "languages",
+   "question": "In TypeScript, why should you prefer `unknown` over `any` when typing a value whose shape is not known at compile time?",
+   "reference": "`any` opts out of TypeScript's type checking, which can hide mistakes and let type errors reach runtime. `unknown` forces you to narrow or assert the type before you perform operations on the value. This makes the code safer because the compiler catches invalid property accesses or method calls at compile time.",
+   "points": [
+    "`any` disables type checking and can let type errors reach runtime.",
+    "`unknown` requires type narrowing or assertion before use.",
+    "Using `unknown` catches invalid operations at compile time."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "languages-07f560",
+   "topic": "languages",
+   "question": "In Go, what is the idiomatic way to handle an error returned by a function, and why is it important?",
+   "reference": "Check the error immediately after the function call, typically with an `if err != nil` block, and return or handle it before continuing. Ignoring errors can lead to silent failures, nil pointer dereferences, or corrupted state that is hard to debug. This explicit handling makes Go programs more reliable and easier to maintain.",
+   "points": [
+    "Check `err != nil` immediately after the call.",
+    "Handle or return the error before using other return values.",
+    "Ignoring errors can cause silent failures and hard-to-debug bugs."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "languages-63c67d",
+   "topic": "languages",
+   "question": "Why should you always double-quote variable expansions in Bash, such as `\"$var\"` instead of `$var`?",
+   "reference": "Double-quoting prevents word splitting and pathname expansion (globbing) on the value of the variable. This protects filenames with spaces or special characters from being broken into multiple arguments or interpreted as glob patterns. Without quotes, a variable containing spaces can be split into separate words by the shell.",
+   "points": [
+    "Prevents word splitting on spaces and special characters.",
+    "Prevents pathname expansion/globbing of the variable's contents.",
+    "Protects arguments with spaces or special characters."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "debugging-3624d8",
+   "topic": "debugging",
+   "question": "Examine this JavaScript snippet: `async function fetchUserData(userId) { const user = db.find(userId); return user.name; }`. Assuming `db.find` returns a Promise, what will this function actually return when called?",
+   "reference": "This function will return a pending Promise that resolves to `undefined` rather than the user's name. Because `db.find` is asynchronous and returns a Promise, the code attempts to access the `.name` property on the Promise object itself instead of awaiting the resolved value. To fix this, the developer must add the `await` keyword before `db.find(userId)`.",
+   "points": [
+    "Returns a Promise instead of the resolved value",
+    "Fails to await the asynchronous `db.find` call",
+    "Accesses properties on the Promise object resulting in `undefined`"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "debugging-4fecca",
+   "topic": "debugging",
+   "question": "Review the following Java snippet: `String result = null; for (String s : list) { result += s; } System.out.println(result);`. Besides poor performance, what is the major correctness issue with this loop?",
+   "reference": "The major correctness issue is that the output will literally start with the string 'null'. Because `result` is initialized to `null`, the first iteration evaluates `null + s`, which converts the `null` reference into the text 'null' before concatenating the first element. Developers should use a `StringBuilder` and initialize the string properly to avoid this artifact.",
+   "points": [
+    "Initializes the string variable to `null`",
+    "Concatenation converts the `null` reference into the literal string 'null'",
+    "Results in output starting with 'null'"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "debugging-87fcbf",
+   "topic": "debugging",
+   "question": "Analyze this Go snippet: `func worker(ch chan int) { val := <-ch; fmt.Println(val) }`. If the main goroutine launches this worker and immediately terminates the program without writing to the channel, what happens to the worker?",
+   "reference": "The worker goroutine will leak and remain blocked indefinitely on the channel read operation (`<-ch`). Because no value is ever sent to the channel and the main program exits, the resources allocated for the goroutine are never reclaimed by the Go runtime. Channels and goroutines require careful lifecycle management to prevent goroutine leaks.",
+   "points": [
+    "Worker goroutine blocks indefinitely waiting for a channel read",
+    "Results in a goroutine leak because the program exits",
+    "Resources allocated for the worker are not properly cleaned up"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "concepts-6f4781",
+   "topic": "concepts",
+   "question": "What is the primary difference in time complexity between accessing an element by index in an array versus a singly linked list?",
+   "reference": "Accessing an element by index in an array is an O(1) operation because memory addresses are computed directly using the base address and index offset. In contrast, a singly linked list requires O(n) time in the worst case because you must traverse the nodes sequentially from the head pointer to reach the desired index. Therefore, arrays are vastly superior for random access patterns, while linked lists excel at frequent insertions and deletions at known positions.",
+   "points": [
+    "Array access is O(1) due to direct memory offset calculation.",
+    "Singly linked list access is O(n) requiring sequential node traversal.",
+    "Arrays are optimal for random access, whereas linked lists require pointer following."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "concepts-90bc59",
+   "topic": "concepts",
+   "question": "What is the difference between `git merge` and `git rebase` when integrating changes from one branch into another?",
+   "reference": "A `git merge` combines the histories of two branches by creating a new 'merge commit' that has two parent commits, preserving the exact chronological history and context of both branches. A `git rebase`, on the other hand, takes the commits from your current branch and replays them on top of the tip of the target branch, rewriting the commit history to appear completely linear. While rebasing results in a cleaner, linear history without extraneous merge commits, it should never be performed on shared public branches because it alters commit hashes and disrupts collaborators.",
+   "points": [
+    "Git merge preserves non-linear history by creating a dedicated merge commit with two parents.",
+    "Git rebase rewrites history by replaying commits sequentially on top of the target branch for a linear log.",
+    "Rebase must be avoided on shared public branches to prevent history divergence for collaborators."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "concepts-4494bd",
+   "topic": "concepts",
+   "question": "Why is it important to use test doubles, such as mocks or stubs, when writing unit tests for functions that interact with external databases or APIs?",
+   "reference": "Test doubles are essential in unit testing to isolate the unit of code under test from external dependencies like databases or network services, which introduces non-determinism, latency, and fragility. By replacing real external calls with mocks or stubs, tests execute rapidly, remain deterministic regardless of network or database state, and focus solely on verifying the internal logic and interactions of the specific component. This ensures that failures in the unit test specifically point to regressions in the code rather than external infrastructure outages.",
+   "points": [
+    "Mocks and stubs isolate the unit under test from slow and flaky external systems.",
+    "They ensure tests run quickly and remain fully deterministic.",
+    "They shift the focus of the unit test to verify internal logic rather than infrastructure availability."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "concepts-0ad3f0",
+   "topic": "concepts",
+   "question": "What is the primary risk of using shared mutable state in a concurrent multithreaded application, and how can it be mitigated?",
+   "reference": "The primary risk of shared mutable state in concurrent applications is the occurrence of race conditions, where multiple threads read and write to the same memory location simultaneously, leading to unpredictable data corruption and hard-to-debug crashes. This risk can be mitigated by synchronization primitives like mutexes to enforce mutual exclusion, or better yet, by adopting paradigms that avoid shared mutable state entirely, such as message passing, immutability, or thread-confined data structures.",
+   "points": [
+    "Shared mutable state causes race conditions and unpredictable data corruption under concurrency.",
+    "Mutual exclusion mechanisms like mutexes can protect critical sections.",
+    "Alternative paradigms like immutability and message passing eliminate the root cause entirely."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "secure_coding-dfe392",
+   "topic": "secure_coding",
+   "question": "Why is standard hashing (like MD5 or SHA-256) insufficient for storing user passwords, and what should be used instead?",
+   "reference": "Standard cryptographic hash functions are designed for speed, which allows attackers to reverse them rapidly using brute-force and GPU-accelerated dictionary attacks. Passwords must be protected using slow, salted password-hashing algorithms such as Argon2id, bcrypt, or PBKDF2 that intentionally consume significant memory and CPU time.",
+   "points": [
+    "Standard hashes are too fast to compute and easily brute-forced",
+    "Require slow, salted hashing algorithms",
+    "Utilize algorithms like Argon2id or bcrypt",
+    "Intentionally consume high memory and CPU resources"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "secure_coding-bfcc3c",
+   "topic": "secure_coding",
+   "question": "What security practices should engineers follow when incorporating third-party dependencies into a software project?",
+   "reference": "Third-party dependencies can introduce known vulnerabilities and supply chain risks into an application. Engineers should minimize the total number of dependencies, pin exact versions, and continuously scan libraries and their transitive dependencies using automated software composition analysis (SCA) tools.",
+   "points": [
+    "Introduce supply chain and vulnerability risks",
+    "Minimize the number of third-party libraries used",
+    "Pin exact versions to prevent unexpected malicious updates",
+    "Use automated SCA tools to scan for known vulnerabilities"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "secure_coding-93a02c",
+   "topic": "secure_coding",
+   "question": "Why is parameterized querying considered a best practice for input validation and preventing SQL injection, rather than attempting to sanitize input strings?",
+   "reference": "Parameterized queries separate the SQL code from the user-supplied data, ensuring the database engine treats input strictly as data rather than executable code. Attempting to sanitize or escape strings manually is prone to human error and often misses edge cases or novel encoding bypasses. By using parameters, you fundamentally eliminate the risk of query structure manipulation regardless of what the user inputs.",
+   "points": [
+    "Separates code from user-supplied data",
+    "Treats input strictly as data rather than executable code",
+    "Prevents human error associated with manual string sanitization",
+    "Eliminates the risk of query structure manipulation"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "secure_coding-835375",
+   "topic": "secure_coding",
+   "question": "What are the primary security risks of hardcoding secrets (such as API keys or database credentials) directly into source code repositories, and how should they be managed instead?",
+   "reference": "Hardcoding secrets in source code exposes them to anyone with repository access, increases the risk of accidental exposure in public forks, and makes credential rotation extremely difficult once compromised. Secrets should instead be externalized using environment variables, dedicated secrets management services, or vault solutions. This ensures access is restricted, auditable, and can be revoked or rotated without requiring a new code deployment.",
+   "points": [
+    "Exposes credentials to anyone with repository access",
+    "Risks accidental exposure in public repositories or forks",
+    "Externalizes secrets using environment variables or dedicated vaults",
+    "Allows credentials to be rotated without redeploying code"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "web_security-7c1169",
+   "topic": "web_security",
+   "question": "What are the primary defensive measures required to prevent Cross-Site Scripting (XSS) in modern web applications?",
+   "reference": "To prevent XSS, developers must implement context-aware output encoding before rendering any user-supplied data in the browser. Utilizing modern frontend frameworks that automatically escape content by default greatly reduces this risk. Furthermore, deploying a robust Content Security Policy (CSP) header restricts the execution of unauthorized scripts and limits data exfiltration.",
+   "points": [
+    "Implement context-aware output encoding",
+    "Use modern frameworks that escape content by default",
+    "Deploy a robust Content Security Policy (CSP) header",
+    "Restrict execution of unauthorized scripts"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "web_security-8a9e6b",
+   "topic": "web_security",
+   "question": "How do you protect a web application against Cross-Site Request Forgery (CSRF) attacks for state-changing operations?",
+   "reference": "Applications should defend against CSRF by implementing unique, unpredictable Anti-CSRF tokens for every user session and validating them on all state-changing requests. Alternatively, employing the SameSite cookie attribute (set to 'Strict' or 'Lax') on session cookies prevents the browser from sending credentials along with cross-origin requests. Ensuring critical endpoints require POST, PUT, or DELETE methods instead of GET also helps reduce vulnerability.",
+   "points": [
+    "Implement unique, unpredictable Anti-CSRF tokens",
+    "Validate tokens on all state-changing requests",
+    "Employ the SameSite cookie attribute on session cookies",
+    "Restrict critical endpoints to POST, PUT, or DELETE methods"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "web_security-abee8e",
+   "topic": "web_security",
+   "question": "What architectural safeguards should be implemented to prevent Server-Side Request Forgery (SSRF) vulnerabilities?",
+   "reference": "To prevent SSRF, applications that fetch remote resources must strictly validate and sanitize all user-supplied URLs against an explicit whitelist of allowed domains or IP ranges. Network-level controls should also be enforced by blocking outbound traffic from the application server to internal metadata services, local loopback addresses, and private subnet ranges. Furthermore, disabling unnecessary URL schema handlers like file:// or gopher:// in the HTTP client configuration is essential.",
+   "points": [
+    "Validate and sanitize URLs against an explicit whitelist",
+    "Block outbound traffic to internal metadata and private subnets",
+    "Disable unnecessary URL schema handlers in the HTTP client"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "network-1c1a08",
+   "topic": "network",
+   "question": "What is the primary security function of the TLS handshake when establishing a secure connection over the internet?",
+   "reference": "The TLS handshake ensures secure communication by authenticating the server (and optionally the client) using digital certificates, negotiating cryptographic algorithms, and securely exchanging keys. This process establishes a symmetric encryption key used to protect all subsequent data transmitted in transit against eavesdropping and tampering. Without this handshake, data would be sent in plaintext, leaving it vulnerable to interception.",
+   "points": [
+    "Authenticates the server using digital certificates",
+    "Negotiates cryptographic algorithms and securely exchanges keys",
+    "Establishes a symmetric encryption key for data in transit"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "network-9ba94f",
+   "topic": "network",
+   "question": "Why is it considered a security best practice to restrict open inbound ports on a cloud server's firewall?",
+   "reference": "Restricting open inbound ports minimizes the attack surface of a server by ensuring that only necessary services, such as HTTPS on port 443, are exposed to the public internet. Every open port represents a potential entry point that unauthorized actors or automated scanners can probe for known vulnerabilities. By applying the principle of least privilege to network access, administrators significantly reduce the risk of unauthorized access and lateral movement.",
+   "points": [
+    "Minimizes the server's attack surface",
+    "Reduces potential entry points for automated scanners",
+    "Applies the principle of least privilege to network access"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "network-e88565",
+   "topic": "network",
+   "question": "How does DNSSEC (Domain Name System Security Extensions) protect users against DNS spoofing or cache poisoning attacks?",
+   "reference": "DNSSEC protects users by digitally signing DNS records using cryptographic keys, allowing recursive resolvers to cryptographically verify the authenticity and integrity of the response. This ensures that the IP address returned to the client genuinely belongs to the requested domain and has not been maliciously altered by an adversary. Consequently, it prevents redirection to fraudulent servers and ensures trustworthy name resolution.",
+   "points": [
+    "Digitally signs DNS records using cryptographic keys",
+    "Allows resolvers to verify the authenticity and integrity of responses",
+    "Prevents malicious redirection to fraudulent servers"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "network-307378",
+   "topic": "network",
+   "question": "What is the security advantage of using a Virtual Private Network (VPN) with split tunneling disabled when accessing corporate resources from an untrusted public Wi-Fi?",
+   "reference": "Disabling split tunneling forces all device traffic to route through the encrypted VPN tunnel rather than allowing direct local internet access. This prevents attackers on the local public network from intercepting traffic via local network vulnerabilities or man-in-the-middle techniques. It also ensures that all organizational security policies and monitoring tools are consistently applied regardless of the user's physical location.",
+   "points": [
+    "Routes all device traffic through an encrypted VPN tunnel",
+    "Prevents interception by attackers on untrusted local networks",
+    "Ensures consistent application of organizational security policies"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "docker-a87ee2",
+   "topic": "docker",
+   "question": "Why is running containers as the root user considered a security anti-pattern, and what is the recommended practice?",
+   "reference": "Running containers as the root user is risky because a container breakout could grant the attacker root privileges on the host system, significantly increasing the blast radius. To mitigate this, you should define a non-root user inside the Dockerfile using the USER instruction. Additionally, leveraging user namespaces mapping in Docker daemon configuration provides an extra layer of isolation by mapping container root to an unprivileged host user.",
+   "points": [
+    "Prevents container breakouts from yielding host root privileges",
+    "Uses the USER instruction in the Dockerfile to run as non-root",
+    "Leverages user namespaces mapping for isolation"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "docker-48f850",
+   "topic": "docker",
+   "question": "How do Linux capabilities relate to container security, and what is the principle of least privilege regarding them?",
+   "reference": "Linux capabilities divide the monolithic root privilege into smaller, distinct units, allowing processes to perform specific privileged tasks without full root access. By default, Docker grants a subset of these capabilities to containers, some of which can still be dangerous if abused. The principle of least privilege dictates that you should drop all capabilities using '--cap-drop=all' and selectively add back only the specific capabilities strictly required by the application.",
+   "points": [
+    "Divides root privileges into distinct, manageable units",
+    "Drops all capabilities using --cap-drop=all",
+    "Adds back only the strictly required capabilities"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "docker-047fd5",
+   "topic": "docker",
+   "question": "What security benefits do user-defined bridge networks provide over the default Docker bridge network?",
+   "reference": "The default Docker bridge network does not provide automatic service discovery and allows all containers connected to it to communicate with each other freely by default, which violates network segmentation principles. User-defined bridge networks provide automatic DNS resolution between containers and isolate containers from other networks by default. This ensures that only containers explicitly attached to the same user-defined network can communicate, reducing the lateral movement surface area during a security incident.",
+   "points": [
+    "Default bridge allows unrestricted communication between all containers",
+    "User-defined networks isolate containers and restrict traffic by default",
+    "Enables better network segmentation and limits lateral movement"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "french-aa5e65",
+   "topic": "french",
+   "question": "Quelle est la différence fondamentale entre le chiffrement symétrique et le chiffrement asymétrique, et quel est le principal inconvénient du chiffrement asymétrique en termes de performance ?",
+   "reference": "Le chiffrement symétrique utilise une clé unique pour l'encodage et le décodage, tandis que le chiffrement asymétrique utilise une paire de clés (publique et privée). Le principal inconvénient du chiffrement asymétrique est qu'il est significativement plus lent et moins performant que le chiffrement symétrique pour le traitement de grands volumes de données.",
+   "points": [
+    "Le chiffrement symétrique utilise une seule clé.",
+    "Le chiffrement asymétrique utilise une paire de clés (publique/privée).",
+    "Le chiffrement asymétrique est plus lent et moins performant."
+   ],
+   "lang": "fr",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "french-c9c5de",
+   "topic": "french",
+   "question": "Pourquoi est-il considéré comme une mauvaise pratique de sécurité de stocker des mots de passe en clair dans une base de données, et quelle méthode de hachage spécifique est recommandée pour leur stockage ?",
+   "reference": "Stocker les mots de passe en clair expose immédiatement toutes les identités utilisateur en cas de fuite de base de données. Il est recommandé d'utiliser des fonctions de hachage conçues spécifiquement pour les mots de passe, comme bcrypt, scrypt ou Argon2, qui intègrent un facteur de coût (salt et travail) pour ralentir les attaques par force brute.",
+   "points": [
+    "L'exposition des identités en cas de fuite de données.",
+    "Utilisation de fonctions de hachage dédiées aux mots de passe (bcrypt, scrypt, Argon2).",
+    "Intégration d'un facteur de coût pour ralentir les attaques par force brute."
+   ],
+   "lang": "fr",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "french-9de760",
+   "topic": "french",
+   "question": "Comment la validation des entrées utilisateur peut-elle prévenir les vulnérabilités d'injection SQL, et quelle est la méthode technique la plus fiable pour y parvenir ?",
+   "reference": "La validation des entrées permet de s'assurer que les données correspondent au format attendu, réduisant ainsi la surface d'attaque. La méthode la plus fiable est l'utilisation de requêtes paramétrées (ou requêtes préparées), qui sépare logiquement le code SQL des données, empêchant l'exécution de commandes SQL malveillantes insérées dans les champs d'entrée.",
+   "points": [
+    "Réduction de la surface d'attaque par la validation du format.",
+    "Utilisation de requêtes paramétrées ou préparées.",
+    "Séparation du code SQL et des données."
+   ],
+   "lang": "fr",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "trick-84dc1e",
+   "topic": "trick",
+   "question": "How do you configure the native built-in garbage collector in Rust to run synchronously before every function return?",
+   "reference": "Rust does not have a native built-in garbage collector that runs synchronously before function returns. Memory management in Rust is handled deterministically at compile time through its ownership and borrowing system, eliminating the need for runtime garbage collection. Therefore, the premise of configuring such a garbage collector is fundamentally incorrect.",
+   "points": [
+    "Rust lacks a native runtime garbage collector.",
+    "Memory management is handled deterministically at compile time.",
+    "Ownership and borrowing rules replace garbage collection."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "trick-269c2c",
+   "topic": "trick",
+   "question": "Which HTTP method should be used to securely encrypt payloads using the browser's built-in AES-256 hardware acceleration module?",
+   "reference": "Browsers do not provide a dedicated HTTP method for hardware-accelerated payload encryption, as HTTP methods define the semantic action to be performed on a resource rather than cryptographic operations. Cryptographic tasks in the browser are handled via the Web Crypto API, and encryption happens in application code before transmission. Thus, the idea of an encryption-specific HTTP method is false.",
+   "points": [
+    "HTTP methods define resource actions, not cryptographic routines.",
+    "Payload encryption is handled via the Web Crypto API in application code.",
+    "There is no browser HTTP method for hardware encryption."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "trick-356d1a",
+   "topic": "trick",
+   "question": "What is the standard syntax for defining multi-inheritance using the 'implements' keyword in Java classes?",
+   "reference": "Java does not support multiple inheritance for classes; a class can only extend a single parent class, though it can implement multiple interfaces. The 'implements' keyword is used exclusively for interfaces, not for inheriting from multiple class implementations. Therefore, the concept of multi-inheritance for classes via 'implements' does not exist in Java.",
+   "points": [
+    "Java does not support multiple class inheritance.",
+    "The implements keyword is strictly for interfaces.",
+    "Classes can only extend a single parent class."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "python-3d7120",
+   "topic": "python",
+   "question": "How does the `itertools.pairwise()` function work in Python's standard library, and what problem does it solve compared to manual indexing?",
+   "reference": "Introduced in Python 3.10, `itertools.pairwise()` takes an iterable and returns an iterator yielding successive overlapping pairs from the input. It solves the readability and safety issues associated with manual indexing or slicing loops, such as `zip(iterable, iterable[1:])` or range-based index tracking. Using `pairwise()` is more memory-efficient because it consumes the iterator lazily without creating intermediate lists or slices.",
+   "points": [
+    "Yields successive overlapping pairs from an input iterable lazily.",
+    "Replaces error-prone and less readable manual slicing or indexing patterns.",
+    "Operates efficiently as an iterator without creating intermediate data structures."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "languages-10ee3b",
+   "topic": "languages",
+   "question": "In JavaScript, why is using strict equality (`===`) generally preferred over loose equality (`==`)?",
+   "reference": "Strict equality (`===`) checks both the value and the type without performing implicit type coercion. Loose equality (`==`) attempts to convert the operands to a common type before comparison, which often leads to surprising and counterintuitive results (such as `0 == false` evaluating to true). Using strict equality ensures predictable behavior and prevents subtle bugs caused by unexpected type conversions.",
+   "points": [
+    "Checks both value and type without coercion",
+    "Prevents counterintuitive results from implicit type conversion",
+    "Ensures predictable code behavior"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "debugging-c3c37c",
+   "topic": "debugging",
+   "question": "Review the following JavaScript snippet: ```javascript const numbers = [1, 2, 3, 4]; let sum = 0; numbers.forEach(async (num) => { sum += await computeAsync(num); }); console.log(sum); ``` Why does `console.log(sum)` likely output `0` or an incorrect partial sum?",
+   "reference": "The `forEach` loop does not wait for asynchronous callbacks to resolve, even when using `async/await` inside the callback. It triggers all asynchronous operations concurrently and immediately proceeds to execute `console.log(sum)` before any promises have resolved. To fix this, use a standard `for...of` loop with `await` to process the items sequentially or `Promise.all` for parallel execution.",
+   "points": [
+    "Array.prototype.forEach ignores returned promises and does not await them.",
+    "console.log executes immediately before the asynchronous operations finish.",
+    "Fix by using a for...of loop or Promise.all instead of forEach."
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "web_security-f6956d",
+   "topic": "web_security",
+   "question": "What are the core security practices required to secure user sessions and prevent session fixation and hijacking vulnerabilities?",
+   "reference": "Securing user sessions requires setting the 'HttpOnly', 'Secure', and 'SameSite' (Strict or Lax) attributes on all session cookies to prevent theft via XSS and unauthorized cross-site transmission. Additionally, applications must regenerate the session identifier immediately upon a successful authentication event to defeat session fixation attacks. Finally, session tokens should have a finite lifespan with absolute timeouts and be properly invalidated on the server side during logout.",
+   "points": [
+    "Configure session cookies with HttpOnly, Secure, and SameSite attributes",
+    "Regenerate session identifiers upon user authentication",
+    "Implement finite session lifespans and absolute timeouts",
+    "Ensure complete server-side session invalidation upon logout"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  },
+  {
+   "id": "docker-cb3f84",
+   "topic": "docker",
+   "question": "What is the primary security advantage of using cryptographically signed, immutable Docker images combined with a Software Bill of Materials (SBOM) in a CI/CD pipeline?",
+   "reference": "Signed images provide integrity and authenticity guarantees, ensuring that the exact artifact built is the one deployed, which prevents tampering during transit or in registries. An SBOM catalogs every component and dependency, enabling automated vulnerability scanning and rapid impact assessment when new CVEs are disclosed. Together, they form a defense-in-depth approach to supply chain security by making image provenance verifiable and immutable.",
+   "points": [
+    "Cryptographic signatures verify image integrity and authenticity",
+    "SBOMs provide a complete inventory of components for vulnerability tracking",
+    "Together they enable proactive supply chain risk management"
+   ],
+   "lang": "en",
+   "added": "2026-12-15"
+  }
+ ]
+}
