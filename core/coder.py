@@ -679,6 +679,7 @@ class Coder:
         for attempts in range(1, self.max_attempts + 1):
             await emit({"type": "code_step", "step": "locate", "detail": f"attempt {attempts}"})
             context = await self._context(ws, f"{task}\n{output[-2000:]}", found, emit, budget)
+            ws.show(context)  # a loose copy is looked for only in what the model saw
             tests = ""
             if output:
                 command = ws.project.test_command
