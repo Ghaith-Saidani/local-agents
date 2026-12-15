@@ -3,11 +3,12 @@ import sys
 
 import pytest
 
+if sys.platform != "win32":  # pystray needs a display on Linux (CI), and consoles are Windows
+    pytest.skip("console windows exist only on Windows", allow_module_level=True)
 pytest.importorskip("pystray")
 from server.tray import hide_consoles
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="console windows exist only on Windows")
 def test_programs_started_from_the_tray_open_no_window(monkeypatch):
     seen = []
     monkeypatch.setattr(subprocess.Popen, "__init__", lambda self, *a, **kw: seen.append(kw))
