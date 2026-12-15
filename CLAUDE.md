@@ -15,6 +15,8 @@ Phase 17 (model choice: Auto mode, best cloud model ranked live) is done.
 Phase 18 (new projects: built from Chat after an interview; ask when a code request is unclear) is done.
 Phase 19 (skills: written guides chosen in code, public SKILL.md import, learned guides) is done.
 Phase 20 (learning nights: own mistakes + coding practice, fixes kept only past a held-out gate) is done.
+Phase 21 (cloud grader: nightly coding + security quiz and non-personal answers graded by a free
+cloud model, anchors, quiz lessons past a held-out gate) is done.
 Second audit (`docs/reports/audit-2.md`): the API answers only this PC and the Tailscale
 name, screen text stays out of the logs, long jobs no longer hold up reminders.
 
@@ -95,6 +97,20 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
   nothing that passed fails (`gate`). Lessons (answers) and guides (coding) are kept with Undo;
   log mistakes needing code become one Coder task a night. The GPU check looks twice: right after
   the night's own model call the GPU still reads ~90% busy.
+- **Cloud grader** (Phase 21, `core/grader.py`): the quiz (`finetune/quiz/quiz.json`, 40, written
+  once by a cloud model) is checked in code (duplicates by word overlap of question + reference:
+  repeats scored 0.19-0.23, others under 0.12; key points must be in the reference; French; trick
+  answers must say "not"). Weekly new questions go to `memory/nightly/quiz_added.json` (out of
+  git). The grader returns flat fields, the score is computed in code, and a grader is trusted
+  only after grading 6 anchors right (a model that does not answer is skipped; one that grades an
+  anchor wrong stops the night's grading). Real answers are chosen in code (`real_answers`):
+  never a local-mode or personal conversation, screen text, a memory other than a lesson or
+  skill, or a reply written in code; your name and user folder are taken out. Same answer text
+  = cached grade.
+- **Coder edits** (`fix-line-number-edits`): showing numbered lines ("12| code") made the local
+  model's indentation worse (practice score 61 -> 47), so edits stay copy-based; a copy that
+  matches nowhere is placed in code by likeness among the shown lines (`replace_near`, checked:
+  shown, not stale, 80% alike, clearly best). Measure Coder changes with `scripts/edit_bench.py`.
 - Inside Docker a Vision worktree's `.git` points to a Windows path: code that lists or reads
   files must not need git there (`CodeWorkspace.files` walks the folder instead).
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
@@ -111,6 +127,7 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
 | `core/runner.py` | Run a built project in Docker after a card, or say how; "stop it" |
 | `core/guides.py`, `skills/guides/` | Phase 19: written guides (picked in code), SKILL.md import (cleaned), learned guides (approval card) |
 | `core/nightly.py`, `core/practice.py` | Phase 20: learning nights (mistake review, split, gated fixes, Undo, morning card); coding practice graded in Docker |
+| `core/grader.py`, `finetune/quiz/` | Phase 21: quiz (checked in code), cloud grader with anchors, which real answers may be graded |
 | `core/model_choice.py` | Phase 17: Auto / Local / Cloud per conversation, personal and hard checks, weekly cloud scores |
 | `core/memory.py`, `core/db.py` | SQLite memory + vectors; shared store base class |
 | `core/research.py`, `core/web.py`, `core/library.py` | Web research, safe fetching, library + news watches |

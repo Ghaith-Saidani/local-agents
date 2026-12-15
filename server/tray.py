@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -224,6 +225,23 @@ def start_voice(app, url: str, get_icon: Callable[[], pystray.Icon]):
     return voice
 
 
+def hide_consoles() -> None:
+    """pythonw.exe has no console, so every program it starts (nvidia-smi for the night's GPU
+    check, git, docker, ruff...) flashed a terminal window. Start them all with no window,
+    unless a call sets its own flags."""
+    if sys.platform != "win32" or getattr(subprocess.Popen, "_no_window", False):
+        return
+    start = subprocess.Popen.__init__
+
+    def no_window(self, *args, **kwargs):
+        if len(args) < 14 and not kwargs.get("creationflags"):  # args[13]: creationflags
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        start(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = no_window
+    subprocess.Popen._no_window = True
+
+
 def run_tray(quiet: bool = False) -> None:
     """`quiet`: started by the watchdog task, so no browser tab when Vision already runs."""
     cfg = load_config()["server"]
@@ -236,6 +254,7 @@ def run_tray(quiet: bool = False) -> None:
 
     if sys.stdout is None:  # pythonw.exe has no console: keep server output in logs/
         sys.stdout = sys.stderr = reliability.RotatingLog(logs_dir() / "tray.log")
+        hide_consoles()
 
     from server.app import app  # imported late: the console redirect must come first
 

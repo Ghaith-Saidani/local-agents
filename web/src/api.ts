@@ -352,12 +352,42 @@ export interface NightCard {
   dropped: number;
   code_task: { kind: string; status: string; id: string } | null;
   proposed: { kind: string; count: number } | null;
+  quiz: NightQuiz | null;
+}
+
+/** Phase 21: the cloud grader's part of a night (core/nightly.py `quiz_night`). */
+export interface QuizScore {
+  score: number;
+  total: number;
+  by_kind: Record<string, number>;
+}
+export interface RealGrade {
+  key: string;
+  score: number;
+  comment: string;
+  question: string;
+  answer: string;
+  grader: string;
+}
+export interface NightQuiz {
+  status: string;
+  grader?: string;
+  anchors?: string;
+  all?: QuizScore;
+  before?: QuizScore;
+  after?: QuizScore;
+  real?: RealGrade[];
+  real_count?: number;
+  calls?: number;
+  new_questions?: number;
 }
 
 export interface Nightly {
   last: NightCard | null;
   trend: { date: string; score: number; by_kind: Record<string, number> }[];
   chart: string;
+  quiz_trend: { date: string; score: number; by_kind: Record<string, number> }[];
+  quiz_chart: string;
   checks: { kind: string; status: string; count: number }[];
   in_use: NightFix[];
   running: boolean;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type NightCard, type NightFix, type Nightly, type NightScore } from "../api";
+import { api, type NightCard, type NightFix, type Nightly, type NightQuiz, type NightScore } from "../api";
 import Icon from "./Icon";
 
 const STATUS: Record<NightFix["status"], { label: string; cls: string }> = {
@@ -68,7 +68,7 @@ export default function LastNight() {
           only if a held-out check gets better.
         </p>
       ) : (
-        <NightBody c={c} chart={data.chart} open={open} setOpen={setOpen} undo={undo} />
+        <NightBody c={c} chart={data.chart} quizChart={data.quiz_chart} open={open} setOpen={setOpen} undo={undo} />
       )}
       {data.in_use.length > 0 && (
         <>
@@ -80,8 +80,9 @@ export default function LastNight() {
   );
 }
 
-function NightBody({ c, chart, open, setOpen, undo }: {
-  c: NightCard; chart: string; open: boolean; setOpen: (v: boolean) => void; undo: (f: NightFix) => void;
+function NightBody({ c, chart, quizChart, open, setOpen, undo }: {
+  c: NightCard; chart: string; quizChart: string; open: boolean; setOpen: (v: boolean) => void;
+  undo: (f: NightFix) => void;
 }) {
   const mistakes = Object.entries(c.mistakes);
   return (
@@ -95,7 +96,11 @@ function NightBody({ c, chart, open, setOpen, undo }: {
         {c.practice && <Score label="Coding (practice check half)" before={c.practice.before} after={c.practice.after} />}
         {c.practice?.all && <div className="night-score"><span className="muted small">Practice, all 21 tasks</span>
           <b>{c.practice.all.score}/100</b></div>}
+        {c.quiz?.before && c.quiz.after && (
+          <Score label="Quiz (check half, graded)" before={c.quiz.before} after={c.quiz.after} outOf={100} />
+        )}
       </div>
+      {c.quiz && <Quiz q={c.quiz} />}
       {c.fixes.map((f) => <Fix key={f.id} f={f} undo={undo} />)}
       {c.proposed && (
         <p className="muted small">
@@ -103,6 +108,7 @@ function NightBody({ c, chart, open, setOpen, undo }: {
           every night.
         </p>
       )}
+      {quizChart && <div className="recap-chart" dangerouslySetInnerHTML={{ __html: quizChart }} />}
       {chart && <div className="recap-chart" dangerouslySetInnerHTML={{ __html: chart }} />}
       <button className="link-btn small" onClick={() => setOpen(!open)}>
         {open ? "Hide" : "Show"} the mistakes and steps
@@ -135,8 +141,10 @@ function Fix({ f, undo }: { f: NightFix; undo: (f: NightFix) => void }) {
   );
 }
 
-function Score({ label, before, after }: { label: string; before: NightScore; after: NightScore }) {
-  const total = before.total ? `/${before.total}` : "";
+function Score({ label, before, after, outOf }: {
+  label: string; before: NightScore; after: NightScore; outOf?: number;
+}) {
+  const total = outOf ? `/${outOf}` : before.total ? `/${before.total}` : "";
   const up = after.score > before.score;
   return (
     <div className="night-score">
@@ -144,6 +152,49 @@ function Score({ label, before, after }: { label: string; before: NightScore; af
       <b>
         {before.score}{total} → <span className={up ? "st-ready" : ""}>{after.score}{total}</span>
       </b>
+    </div>
+  );
+}
+
+const TOPIC: Record<string, string> = {
+  python: "Python", languages: "Other languages", debugging: "Debugging", concepts: "Concepts",
+  secure_coding: "Secure coding", web_security: "Web flaws", network: "Network", docker: "Docker",
+  french: "In French", trick: "Trick questions",
+};
+
+/** Phase 21: the quiz graded by a free cloud model, by topic, and the worst real answers. */
+function Quiz({ q }: { q: NightQuiz }) {
+  if (!q.all?.total) return <p className="muted small">Quiz: {q.status}.</p>;
+  const topics = Object.entries(q.all.by_kind);
+  return (
+    <div className="night-quiz">
+      <div className="row">
+        <b>Quiz grades by topic</b>
+        <span className="muted small">
+          {q.all.score}/100 over {q.all.total} questions · graded by {q.grader} · anchors {q.anchors}
+          {q.status !== "graded" && ` · ${q.status}`}
+        </span>
+      </div>
+      <div className="quiz-topics">
+        {topics.map(([t, v]) => (
+          <div key={t} className="quiz-topic">
+            <span className="small">{TOPIC[t] ?? t}</span>
+            <div className="quiz-bar"><div style={{ width: `${v}%` }} className={v < 60 ? "low" : ""} /></div>
+            <b className="small">{Math.round(v)}</b>
+          </div>
+        ))}
+      </div>
+      {q.real && q.real.length > 0 && (
+        <>
+          <b className="small">Your answers graded ({q.real_count}), lowest first</b>
+          {q.real.map((r) => (
+            <div key={r.key} className="quiz-real small">
+              <div className="row"><b>{Math.round(r.score)}/100</b><span className="muted">{r.question}</span></div>
+              <div className="muted">Grader: {r.comment}</div>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }

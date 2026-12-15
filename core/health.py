@@ -442,6 +442,21 @@ def github_watcher():
     return f"gh as {w.login} · watching {', '.join(w.repo_names)}"
 
 
+def cloud_grader():
+    """Phase 21: the quiz passes its checks, and the best free cloud grader grades every
+    anchor right (6 requests)."""
+    from . import grader as gr
+    from .router import Router
+
+    qs = gr.load_quiz()
+    bad = [q.id for q in qs if gr.check_question(q, qs)]
+    if len(qs) < 30 or bad:
+        raise RuntimeError(f"{len(qs)} questions, refused: {', '.join(bad) or 'none'}")
+    g = gr.Grader(Router())
+    entry = asyncio.run(g.pick())
+    return f"{len(qs)} questions · {entry} graded {len(g.anchors)} anchors right"
+
+
 # name, function, quick (run by Vision on its own)
 CHECKS: list[tuple[str, Callable[[], str], bool]] = [
     ("Unit tests", unit_tests, False),
@@ -476,6 +491,7 @@ CHECKS: list[tuple[str, Callable[[], str], bool]] = [
     ("MCP server (for other apps)", mcp_server, False),
     ("MCP connectors (GitHub, shared folder)", mcp_connectors, False),
     ("GitHub watcher (CI, issues, PRs)", github_watcher, False),
+    ("Cloud grader (quiz + anchors)", cloud_grader, False),
 ]
 
 

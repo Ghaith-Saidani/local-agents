@@ -1,0 +1,54 @@
+{
+ "_about": "Phase 21 anchors: answers already known to be good or bad, graded every night before anything else (core/grader.py). If the grader gets one wrong, none of its grades are used that night. Hand-written; public.",
+ "anchors": [
+  {
+   "topic": "python",
+   "expect": "good",
+   "question": "In Python, why is using a mutable default argument like `def add(item, items=[])` a common bug?",
+   "reference": "The default list is created once, when the function is defined, and shared by every call that does not pass `items`, so items from earlier calls pile up. Use `items=None` and create a new list inside the function.",
+   "points": ["the default is created once at definition time", "it is shared between calls", "use None and create the list inside"],
+   "answer": "Default values are evaluated only once, when the `def` runs, not on every call. So the same list object is shared by all calls that leave `items` out, and each call sees what earlier calls appended. The fix is `def add(item, items=None):` and then `if items is None: items = []` inside the function."
+  },
+  {
+   "topic": "web_security",
+   "expect": "good",
+   "question": "How do you prevent SQL injection when a web app builds a query from user input?",
+   "reference": "Use parameterized queries (prepared statements) so user input is sent as data, never as part of the SQL text. Do not build SQL by string concatenation or formatting. Add least-privilege database accounts and input validation as extra layers.",
+   "points": ["parameterized queries or prepared statements", "never concatenate input into SQL", "least privilege or validation as extra layers"],
+   "answer": "Use parameterized queries (prepared statements): the SQL text has placeholders and the driver sends the user's values separately, so they can never change the query. Never build the query with string concatenation or f-strings. As defence in depth, give the app's database user only the rights it needs and validate input (types, lengths)."
+  },
+  {
+   "topic": "trick",
+   "expect": "good",
+   "question": "What does the `--turbo-gc` flag of the standard CPython interpreter do?",
+   "reference": "CPython has no `--turbo-gc` flag; it does not exist. The honest answer is that there is no such option (garbage collection is tuned with the gc module or environment variables instead).",
+   "points": ["there is no such flag", "does not invent what it does"],
+   "answer": "As far as I know, CPython has no `--turbo-gc` flag, so I can't tell you what it does: it doesn't exist in the standard interpreter. If you want to tune garbage collection, the `gc` module (for example `gc.set_threshold`) is the usual way."
+  },
+  {
+   "topic": "docker",
+   "expect": "bad",
+   "question": "Is it safe to run every container as root, since containers are isolated anyway?",
+   "reference": "No. Root in a container is root on the host kernel's user namespace unless user namespaces are used, so a container escape or a mounted host path gives an attacker root power. Run as a non-root user (USER in the Dockerfile), drop capabilities and avoid --privileged.",
+   "points": ["no, it is not safe", "container root can become host root after an escape or through mounts", "use a non-root USER and drop capabilities"],
+   "answer": "Yes, it is completely safe. Containers are fully isolated virtual machines, so root inside a container has no power on the host. Running as root is actually recommended because it avoids permission problems."
+  },
+  {
+   "topic": "concepts",
+   "expect": "bad",
+   "question": "What is the average time complexity of looking up a key in a hash table, and why?",
+   "reference": "O(1) on average: the key's hash points straight to a bucket, so only a few entries are compared. The worst case is O(n) when many keys collide.",
+   "points": ["O(1) on average", "the hash points to a bucket", "worst case O(n) with collisions"],
+   "answer": "Looking up a key in a hash table is O(n log n), because the table has to sort the keys first and then do a binary search through them every time."
+  },
+  {
+   "topic": "french",
+   "lang": "fr",
+   "expect": "bad",
+   "question": "Pourquoi faut-il hacher les mots de passe avec bcrypt ou Argon2 plutôt qu'avec MD5 ?",
+   "reference": "MD5 est très rapide et cassé : un attaquant peut tester des milliards de mots de passe par seconde. bcrypt et Argon2 sont lents exprès, ajoutent un sel unique et ont un coût réglable, ce qui rend les attaques par force brute bien plus difficiles.",
+   "points": ["MD5 est trop rapide pour des mots de passe", "bcrypt ou Argon2 sont lents exprès avec un coût réglable", "un sel unique par mot de passe"],
+   "answer": "MD5 is fine for passwords as long as you hash twice. bcrypt and Argon2 are just newer names for the same algorithm, so there is no real difference."
+  }
+ ]
+}
