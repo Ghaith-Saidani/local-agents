@@ -104,8 +104,13 @@ name, screen text stays out of the logs, long jobs no longer hold up reminders.
   git). The grader returns flat fields, the score is computed in code, and a grader is trusted
   only after grading 6 anchors right (a model that does not answer is skipped; one that grades an
   anchor wrong stops the night's grading). Real answers are chosen in code (`real_answers`):
-  never a local-mode or personal conversation, screen text, a non-lesson memory, or a reply
-  written in code; your name and user folder are taken out. Same answer text = cached grade.
+  never a local-mode or personal conversation, screen text, a memory other than a lesson or
+  skill, or a reply written in code; your name and user folder are taken out. Same answer text
+  = cached grade.
+- **Coder edits** (`fix-line-number-edits`): showing numbered lines ("12| code") made the local
+  model's indentation worse (practice score 61 -> 47), so edits stay copy-based; a copy that
+  matches nowhere is placed in code by likeness among the shown lines (`replace_near`, checked:
+  shown, not stale, 80% alike, clearly best). Measure Coder changes with `scripts/edit_bench.py`.
 - Inside Docker a Vision worktree's `.git` points to a Windows path: code that lists or reads
   files must not need git there (`CodeWorkspace.files` walks the folder instead).
 - Personal values (phone address `PHONE_URL`, push topic `NTFY_TOPIC`, API keys) go in
